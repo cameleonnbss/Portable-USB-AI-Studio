@@ -1,0 +1,159 @@
+# 📚 Full Tutorial — Uncensored AI Studio
+
+A complete walkthrough: from first launch to advanced AI-agent workflows.
+
+---
+
+## 1. First Launch
+
+1. Copy the project folder to your PC or USB drive.
+2. Double-click the launcher for your platform:
+   - **Windows:** `windows.bat`
+   - **Linux:** `./linux.sh` (run `chmod +x linux.sh` first)
+   - **macOS:** `./mac.sh` (run `chmod +x mac.sh` first)
+3. On first run the setup downloads a **portable Node.js** runtime and the **GPU/CPU backends** (stable-diffusion.cpp, llama.cpp, whisper.cpp, Kokoro). Everything is stored inside `app/` — nothing is installed system-wide.
+4. Your browser opens **http://localhost:1420**.
+
+> If nothing opens, look at the terminal window — it prints the URL and any errors.
+
+---
+
+## 2. Install Components
+
+Open the **Install & History** tab:
+
+- It shows the install status of all 6 components (Frontend, Node, Image backend, Text backend, Speech backend, TTS runtime).
+- It shows **model counts** per category and **free disk space**.
+- The **Model History** list shows every model you've loaded with timestamps.
+
+If a component shows *missing*, the setup scripts were interrupted — rerun the platform launcher and it will finish the download.
+
+---
+
+## 3. Download Your First Model
+
+### Text model (chat)
+1. Open the **Model Manager** tab.
+2. Switch to the **Text** type.
+3. Click a recommended model (e.g. *Qwen2.5 Coder 0.5B*) → **Download**.
+4. When it finishes, open **Text Chat**, pick the model, and chat.
+
+### Uncensored models
+- In the **Text** type, scroll to the **Uncensored** group — one-click downloads of Gemma 2 Abliterated, Qwen 3.5 9B Aggressive, NemoMix 12B, Dolphin, Mistral, and more.
+- In the **Image** type, the uncensored group includes **Pony Diffusion V6 XL**.
+
+### Image model
+1. Model Manager → **Image** type.
+2. Download e.g. *DreamShaper XL* or *Juggernaut XL*.
+3. Open **Image Generation**, select the model, write a prompt.
+
+### Speech + TTS models
+1. Model Manager → **Speech** type → download a **Whisper Multilingual** model (needed for non-English transcription).
+2. Model Manager → **TTS** type → download a Kokoro model.
+
+---
+
+## 4. Paste Any Hugging Face Link
+
+You don't need to use the curated library:
+
+1. Go to any model page on Hugging Face (e.g. `https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`).
+2. Open the **Files** tab, click the file you want (a `.gguf`, `.safetensors` or `.bin`).
+3. Copy the URL (it looks like `https://huggingface.co/<org>/<repo>/resolve/main/<file>`).
+4. In the Model Manager, paste it into the **download URL** box and press **Download**.
+5. The studio **detects the type automatically** (GGUF → Text, safetensors → Image, bin → Speech) and saves it into the right folder.
+
+---
+
+## 5. Video Generation
+
+1. Open the **Video Generator** tab.
+2. Get a **MiniMax API key** (platform.minimaxi.com) or use any OpenAI-compatible video endpoint.
+3. Paste the key in **Settings** (it's masked on the network — only the last 4 characters are ever shown).
+4. Write a prompt, choose resolution/duration/aspect ratio, press **Generate**.
+5. Finished videos appear in the history and are saved in `app/videos/`.
+
+---
+
+## 6. AI Agents (local coding agents)
+
+The **AI Agents** tab lets you run real terminal coding agents from the web UI:
+
+1. Open **AI Agents**.
+2. Pick an agent:
+   - **Qwen Code** — `npm install -g @qwen-code/qwen-code --prefix "<studio>\app\agents\bin"`
+   - **Aider** — `pip install aider-chat` (works with your local llama-server via `--openai-api-base http://127.0.0.1:10086/v1`)
+   - **OpenCode** — `npm install -g opencode-ai --prefix "<studio>\app\agents\bin"`
+   - **Claude Code** — `npm install -g @anthropic-ai/claude-code --prefix "<studio>\app\agents\bin"` (needs Anthropic API key)
+   - **Codex** — `npm install -g @openai/codex --prefix "<studio>\app\agents\bin"` (needs OpenAI API key)
+3. Run the install command in a terminal, then press **Refresh** in the tab.
+4. Once *Installed*, write a prompt and press **Run** — output streams into the console.
+
+> 💡 For local-only agents, point them at your local llama-server:
+> `aider --openai-api-base http://127.0.0.1:10086/v1 --openai-api-key local`
+
+---
+
+## 7. Voice Chat (multi-language)
+
+1. In **Text Chat**, press the **Voice** button (🎤) and pick a language (FR, EN, ES, DE, IT, PT, JA, ZH, KO, HI).
+2. Speak into your microphone — your words are transcribed into the input box.
+3. Press **Talk** to enable spoken replies: after the model answers, the reply is read aloud in your chosen language.
+4. The studio works fully with Whisper Multilingual for transcription.
+
+---
+
+## 8. Web Search in Chat
+
+1. In **Text Chat**, press the **Web** button to enable web search.
+2. Ask a question — the model searches DuckDuckGo and answers with up-to-date sources shown under its reply.
+
+---
+
+## 9. Plugins & Appearance
+
+- **Plugins tab:** browse the **33-plugin library** grouped in 5 categories (Generation, Conversation & Agents, Internet & Models, Hardware & Backends, Interface & UX), toggle each with its checkbox, and press **Save Changes**. Disabling a gated plugin hides that feature from the interface.
+- **Appearance:** use the theme switcher in the Settings tab to flip between Light / Dark / High-contrast / AMOLED looks.
+- **Desktop launcher:** press the *Create desktop launcher* button to drop a shortcut on your desktop.
+- **LAN access:** your terminal prints a `Network: http://<your-ip>:1420` line — open it from any phone/PC on the same WiFi.
+
+---
+
+## 10. Where Are My Files?
+
+| Content | Folder |
+|---|---|
+| Image models | `app/models/` |
+| Text (GGUF) models | `app/llm-models/` |
+| Speech models | `app/speech-models/` |
+| TTS models | `app/tts-models/` |
+| Generated images | `app/outputs/` |
+| Videos | `app/videos/` |
+| TTS audio | `app/tts-outputs/` |
+| Transcriptions | `app/transcriptions/` |
+| Chat history | `app/chat-history/` |
+| Config (plugins, video key…) | `app/config/` |
+| Agent installs | `app/agents/` |
+
+---
+
+## 11. Update / Re-setup
+
+- Rerun the platform launcher (`windows.bat` / `linux.sh` / `mac.sh`) — it repairs missing components without deleting your models.
+- To reset everything except your models, delete `app/backend/`, `app/llm-backend/`, `app/speech-backend/`, `app/tts-runtime/`, and `app/tools/`, then rerun the launcher.
+
+---
+
+## 12. FAQ
+
+**Q: The web UI doesn't open?**  
+A: Check the terminal. Port 1420 may be busy — close other instances or free the port.
+
+**Q: Where are my chats stored?**  
+A: In `app/chat-history/` as JSON, one file per conversation.
+
+**Q: Can I run two instances?**  
+A: No — the server binds one port. Close the first before launching again.
+
+**Q: Does it need internet?**  
+A: Only for first-run downloads and optional web search / cloud agents. After setup, everything runs offline.

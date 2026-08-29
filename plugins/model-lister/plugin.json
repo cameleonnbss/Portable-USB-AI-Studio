@@ -1,0 +1,8 @@
+{
+  "key": "model-lister",
+  "label": "Installed Models Report",
+  "description": "Scans your app/models folder and lists every downloaded text (GGUF) and image (safetensors/ckpt) model with its size, so you can see what you actually have.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs"
+}

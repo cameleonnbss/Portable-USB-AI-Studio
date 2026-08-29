@@ -1,0 +1,9 @@
+{
+  "key": "endpoint-tester",
+  "label": "Endpoint Tester",
+  "description": "Ping any endpoint (your local llama.cpp server, an external API) and get status code + latency + a snippet of the body. Handy to verify your studio server is reachable before connecting agents. Disabled by default.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs",
+  "enabledByDefault": false
+}

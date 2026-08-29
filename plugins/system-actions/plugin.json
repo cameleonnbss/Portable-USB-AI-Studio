@@ -1,0 +1,9 @@
+{
+  "key": "system-actions",
+  "label": "PC Interaction (system-actions)",
+  "description": "Interact with the PC from the studio: run any shell command in the project folder and get the output, or get disk/storage info. Like the Terminal tab, but as a reusable plugin. Disabled by default.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs",
+  "enabledByDefault": false
+}

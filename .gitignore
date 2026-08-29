@@ -1,0 +1,34 @@
+# ---- Build / deps ----
+node_modules/
+app/frontend/node_modules/
+app/dist/
+app/frontend/.active_modules_os
+
+# ---- Models & backends (big binaries, downloaded at setup) ----
+app/models/
+app/llm-models/
+app/speech-models/
+app/tts-models/
+app/backend/
+app/llm-backend/
+app/speech-backend/
+app/tts-backend/
+app/agents/
+app/openvino-models/
+app/tools/
+*.part
+
+# ---- User data / personal content ----
+app/chat-history/
+app/config/
+app/outputs/
+app/tts-outputs/
+app/transcriptions/
+app/videos/
+app/tts-cache/
+app/tts-runtime/
+app/cache/
+
+# ---- Misc ----
+.DS_Store
+Thumbs.db

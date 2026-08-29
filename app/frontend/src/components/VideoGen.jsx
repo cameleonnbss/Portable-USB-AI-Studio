@@ -1,0 +1,349 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ */
+
+import React, { memo, useState, useEffect, useRef, useCallback } from "react";
+import { Clapperboard, Play, Trash2, Settings2, LoaderCircle, KeyRound, Video } from "lucide-react";
+import {
+  getVideoConfig,
+  saveVideoConfig,
+  generateVideo,
+  getVideoTasks,
+  listVideoHistory,
+  deleteVideo,
+} from "../services/api";
+
+const RATIOS = ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"];
+
+function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, plugins = null }) {
+  const videoHistoryEnabled = plugins ? plugins.videoHistory?.enabled !== false : true;
+  const [config, setConfig] = useState({
+    provider: "local",
+    apiKey: "",
+    apiKeySet: false,
+    apiKeyHint: "",
+    baseUrl: "https://api.minimax.io",
+    model: "MiniMax-H3",
+    resolution: "768P",
+    duration: 5,
+    ratio: "16:9",
+    frames: 8,
+    fps: 4,
+    width: 512,
+    height: 512,
+    steps: 20,
+    seed: 42,
+    negativePrompt: "",
+  });
+  const [prompt, setPrompt] = useState("");
+  const [configOpen, setConfigOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [tasks, setTasks] = useState([]);
+  const [videos, setVideos] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [isLocalMode, setIsLocalMode] = useState(false);
+  const pollRef = useRef(null);
+
+  useEffect(() => {
+    const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
+    setIsLocalMode(!isTauriDesktop);
+  }, []);
+
+  const refreshVideos = useCallback(async () => {
+    try {
+      const [tasksRes, videosRes] = await Promise.all([getVideoTasks(), listVideoHistory()]);
+      setTasks(tasksRes.tasks || []);
+      setVideos(videosRes.videos || []);
+    } catch (err) {
+      console.warn("Could not load video state:", err.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isLocalMode) return;
+    (async () => {
+      try {
+        const res = await getVideoConfig();
+        setConfig((prev) => ({ ...prev, ...(res.config || {}) }));
+      } catch (_) {}
+      await refreshVideos();
+    })();
+    pollRef.current = setInterval(refreshVideos, 8000);
+    return () => clearInterval(pollRef.current);
+  }, [isLocalMode, refreshVideos]);
+
+  const handleSaveConfig = async () => {
+    setSaving(true);
+    try {
+      const res = await saveVideoConfig(config);
+      const saved = res.config || {};
+      setConfig((prev) => ({ ...prev, ...saved, apiKey: "", apiKeySet: Boolean(saved.apiKeySet), apiKeyHint: saved.apiKeyHint || "" }));
+      showAlert({ title: "Settings Saved", message: "Video provider settings saved." });
+    } catch (err) {
+      showAlert({ title: "Save Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!prompt.trim()) {
+      showAlert({ title: "Prompt Required", message: "Write a prompt describing the video you want.", danger: true });
+      return;
+    }
+    const isLocal = config.provider === "local";
+    if (!isLocal && !config.apiKey.trim() && !config.apiKeySet) {
+      showAlert({
+        title: "API Key Required",
+        message: "Open the provider settings (gear icon) and add your MiniMax API key first. Or switch to the Local provider — no key needed.",
+        danger: true,
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      // Pass the full form config so Generate uses current settings even if not saved.
+      const res = await generateVideo({
+        prompt,
+        ratio: config.ratio,
+        provider: config.provider,
+        model: config.model,
+        resolution: config.resolution,
+        duration: config.duration,
+        baseUrl: config.baseUrl,
+        frames: config.frames,
+        fps: config.fps,
+        width: config.width,
+        height: config.height,
+        steps: config.steps,
+        seed: config.seed,
+        negativePrompt: config.negativePrompt,
+      });
+      if (!res.ok) throw new Error(res.error || "Generation failed");
+      showAlert({
+        title: isLocal ? "Local Video Started" : "Video Task Started",
+        message: isLocal
+          ? `Generating ${config.frames || 8} local frames with your image model — 100% offline, no API key. This takes a minute per frame.`
+          : `Task ${res.task?.id || ""} queued with ${res.task?.model || config.model}. Videos usually take a few minutes. Progress shows below.`,
+      });
+      await refreshVideos();
+    } catch (err) {
+      showAlert({ title: "Generation Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async (video) => {
+    const ok = await showConfirm({
+      title: "Delete Video",
+      message: `Delete \"${video.prompt || video.id}\"? This cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteVideo(video.id);
+      await refreshVideos();
+    } catch (err) {
+      showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+    }
+  };
+
+  if (!isLocalMode) {
+    return (
+      <div style={{ padding: 24 }}>
+        <div className="m3-card">
+          Video generation requires the local server. Launch the studio via windows.bat / linux.sh / mac.sh.
+        </div>
+      </div>
+    );
+  }
+
+  const activeTasks = tasks.filter((t) => t.status === "starting" || t.status === "running");
+
+  return (
+    <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16, overflowY: "auto" }}>
+      <div className="m3-card" style={{ margin: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+          <Clapperboard size={22} />
+          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Video Generation</h2>
+          <button
+            className="m3-btn m3-btn-outlined"
+            onClick={() => setConfigOpen(!configOpen)}
+            style={{ display: "flex", alignItems: "center", gap: 6 }}
+          >
+            <Settings2 size={15} /> Provider Settings
+          </button>
+        </div>
+
+        {configOpen && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", marginBottom: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Provider
+                <select className="m3-input" value={config.provider} onChange={(e) => setConfig({ ...config, provider: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
+                  <option value="local">🖥️ Local (Stable Diffusion — offline, no key)</option>
+                  <option value="minimax">MiniMax Hailuo (H3)</option>
+                  <option value="custom">Custom / Generic Endpoint</option>
+                </select>
+              </label>
+              {config.provider !== "local" && (
+                <>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                API Key
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <KeyRound size={14} />
+                  <input className="m3-input" type="password" value={config.apiKey} placeholder={config.apiKeySet ? `${config.apiKeyHint} (saved — leave blank to keep)` : "sk-..."} onChange={(e) => setConfig({ ...config, apiKey: e.target.value })} style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                </div>
+              </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Model
+                    <input className="m3-input" value={config.model} placeholder="MiniMax-H3" onChange={(e) => setConfig({ ...config, model: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Base URL {config.provider === "custom" ? "(required)" : ""}
+                    <input className="m3-input" value={config.baseUrl} onChange={(e) => setConfig({ ...config, baseUrl: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Resolution
+                    <select className="m3-input" value={config.resolution} onChange={(e) => setConfig({ ...config, resolution: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
+                      <option value="768P">768P</option>
+                      <option value="2K">2K</option>
+                      <option value="1080P">1080P</option>
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Duration (seconds)
+                    <input className="m3-input" type="number" min={1} max={15} value={config.duration} onChange={(e) => setConfig({ ...config, duration: Number(e.target.value) || 5 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                </>
+              )}
+              {config.provider === "local" && (
+                <>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Frames (2–48)
+                    <input className="m3-input" type="number" min={2} max={48} value={config.frames} onChange={(e) => setConfig({ ...config, frames: Number(e.target.value) || 8 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    FPS (1–12)
+                    <input className="m3-input" type="number" min={1} max={12} value={config.fps} onChange={(e) => setConfig({ ...config, fps: Number(e.target.value) || 4 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Width
+                    <input className="m3-input" type="number" min={256} max={1024} step={64} value={config.width} onChange={(e) => setConfig({ ...config, width: Number(e.target.value) || 512 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Height
+                    <input className="m3-input" type="number" min={256} max={1024} step={64} value={config.height} onChange={(e) => setConfig({ ...config, height: Number(e.target.value) || 512 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Steps
+                    <input className="m3-input" type="number" min={5} max={60} value={config.steps} onChange={(e) => setConfig({ ...config, steps: Number(e.target.value) || 20 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                    Start seed
+                    <input className="m3-input" type="number" value={config.seed} onChange={(e) => setConfig({ ...config, seed: Number(e.target.value) || 42 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem", gridColumn: "1 / -1" }}>
+                    Negative prompt
+                    <input className="m3-input" value={config.negativePrompt} placeholder="blurry, jitter, distortion" onChange={(e) => setConfig({ ...config, negativePrompt: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  </label>
+                </>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="m3-btn m3-btn-filled" onClick={handleSaveConfig} disabled={saving}>
+                {saving ? "Saving..." : "Save Settings"}
+              </button>
+              <span style={{ fontSize: "0.72rem", alignSelf: "center", color: "var(--md-sys-color-outline)" }}>
+                Keys are stored locally in app/config/video-config.json on your drive.
+              </span>
+            </div>
+          </div>
+        )}
+
+        <textarea
+          className="m3-input"
+          rows={4}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="Describe the video. Example: A cinematic drone shot flying over a misty mountain valley at sunrise, 4k, smooth motion..."
+          style={{ width: "100%", padding: 12, borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)", resize: "vertical", boxSizing: "border-box" }}
+        />
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 10, flexWrap: "wrap" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.78rem" }}>
+            Aspect ratio
+            <select className="m3-input" value={config.ratio} onChange={(e) => setConfig({ ...config, ratio: e.target.value })} style={{ padding: 6, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
+              {RATIOS.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </label>
+          <button className="m3-btn m3-btn-filled" onClick={handleGenerate} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {busy ? <LoaderCircle size={16} className="progress-spinner" /> : <Play size={16} />}
+            {busy ? "Starting..." : "Generate Video"}
+          </button>
+          <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+            {config.provider === "local"
+              ? "100% local — generates animated frames with your installed image model, no internet, no API key."
+              : config.provider === "minimax"
+                ? `Uses MiniMax ${config.model} — requires internet and your API key.`
+                : `Uses custom endpoint ${config.model || "(no model)"} — requires internet and your API key.`}
+          </span>
+        </div>
+      </div>
+
+      {activeTasks.length > 0 && (
+        <div className="m3-card" style={{ margin: 0 }}>
+          <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Active Tasks</h3>
+          {activeTasks.map((task) => (
+            <div key={task.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--md-sys-color-outline-variant)" }}>
+              <LoaderCircle size={16} className="progress-spinner" />
+              <span style={{ flex: 1, fontSize: "0.82rem" }}>{task.prompt?.slice(0, 80) || task.id}</span>
+              <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", textTransform: "capitalize" }}>{task.status} ({task.model})</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {videoHistoryEnabled && (
+      <div className="m3-card" style={{ margin: 0 }}>
+        <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Video History</h3>
+        {videos.length === 0 ? (
+          <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>
+            No videos yet. Generated videos are saved to app/videos/ on your drive.
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
+            {videos.map((video) => (
+              <div key={video.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
+                {video.url && String(video.url).toLowerCase().endsWith(".gif") ? (
+                  <img src={video.url} alt="Local animated video" style={{ width: "100%", borderRadius: 8, background: "#000" }} />
+                ) : (
+                  <video src={video.url} controls preload="metadata" style={{ width: "100%", borderRadius: 8, background: "#000" }} />
+                )}
+                <span style={{ fontSize: "0.74rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--md-sys-color-on-surface-variant)" }} title={video.prompt}>
+                  {video.prompt || video.id}
+                </span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)" }}>{video.model} • {new Date(video.createdAt).toLocaleString()}</span>
+                  <button className="m3-btn m3-btn-outlined" onClick={() => handleDelete(video)} style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: "0.72rem" }}>
+                    <Trash2 size={13} /> Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      )}
+
+      <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", display: "flex", alignItems: "center", gap: 6 }}>
+        <Video size={12} /> Local: offline animated frames via Stable Diffusion (GIF output). MiniMax H3: text-to-video, image-to-video, reference-to-video at 768P / 2K. Custom: any API accepting a model + prompt payload.
+      </div>
+    </div>
+  );
+}
+
+export default memo(VideoGen);

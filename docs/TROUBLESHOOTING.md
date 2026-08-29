@@ -1,0 +1,158 @@
+# 🛠️ Troubleshooting & Common Errors
+
+Every known error, its cause, and the fix. If your issue isn't listed, open an issue on GitHub with the **exact** terminal error.
+
+---
+
+## Launcher / Startup
+
+### `windows.bat` closes immediately
+- **Cause:** a setup step failed (download or extraction).
+- **Fix:** reopen a terminal in the project folder and run `windows.bat` manually — the error stays on screen. Common culprits: blocked downloads (antivirus) or no internet on first run.
+
+### Browser doesn't open after launch
+- **Cause:** port 1420 is already used, or Node download failed.
+- **Fix:** open `http://localhost:1420` manually. If nothing loads, check the terminal — it shows `EADDRINUSE` if the port is taken. Close other instances.
+
+### `node is not recognized` (Windows)
+- **Cause:** the portable Node runtime is missing or the PATH wasn't set.
+- **Fix:** delete `app/tools/node*` and rerun `windows.bat` — it re-downloads Node.
+
+### `chmod` errors on Linux/macOS
+- **Fix:** run `chmod +x linux.sh` / `chmod +x mac.sh` before launching.
+
+---
+
+## Image Generation
+
+### "server is not responding or crashed"
+- **Cause:** the stable-diffusion.cpp backend process died.
+- **Fix:** check the launch terminal for the exact error. Common causes:
+  - **Missing Vulkan driver** → update GPU driver, rerun setup to restore `app/backend/win/vulkan/`.
+  - **Out of memory** → pick a smaller model (SD 1.5 instead of SDXL), reduce resolution in Settings.
+  - **glibc mismatch (Linux)** → use a newer distro or the CPU backend.
+
+### Windows exits with code `3221225781` (0xC0000135)
+- **Cause:** a required DLL (CUDA/Vulkan runtime) is missing.
+- **Fix:** update your GPU driver, then rerun the setup script to restore backend DLLs.
+
+### Blank / black images
+- **Cause:** model too big for VRAM, or the wrong VAE.
+- **Fix:** lower resolution, use fewer steps, or use an SD 1.5 model.
+
+---
+
+## Text Chat (LLMs)
+
+### Chat says "no model loaded"
+- **Fix:** download a GGUF model in Model Manager → Text, then select it in Text Chat and press Load.
+
+### Generation is very slow
+- **Fix:** use a smaller quantized model (Q4_K_M instead of Q8), or enable GPU backend in Settings.
+
+### "server is not responding" in Text Chat
+- **Cause:** llama.cpp backend crashed or port 10086 is busy.
+- **Fix:** close other instances, restart the studio. Check the terminal for OOM errors.
+
+### Web search doesn't return results
+- **Fix:** DuckDuckGo needs internet. Also verify the **External APIs & Internet** plugin is enabled.
+
+---
+
+## Speech-to-Text (Whisper)
+
+### "Foreign Language Detected"
+- **Cause:** you loaded an **English-only** Whisper model (`*.en.bin`).
+- **Fix:** download a **Multilingual** model (Whisper Base Multilingual) from Model Manager → Speech.
+
+### Transcription is empty
+- **Fix:** speak closer to the microphone, reduce background noise. Check the model is loaded (green dot) before recording.
+
+---
+
+## Text-to-Speech (Kokoro)
+
+### First "Speak" takes a long time / looks frozen
+- **Cause:** the first generation downloads the ~80 MB ONNX model from Hugging Face. The studio pre-warms it at startup, but on a slow connection it can take a minute.
+- **Fix:** wait for the first output — later generations are instant. Or open **Install & History** and confirm the TTS runtime shows *installed*.
+
+### "Voice not found" / no voice in the list
+- **Cause:** an outdated browser cache of the voice list.
+- **Fix:** press **Refresh** in the TTS tab. The full voice registry (50+ voices, 9 languages) is served by the backend.
+
+### No audio plays
+- **Fix:** make sure the output WAV loads (`/tts-outputs/...wav`). If you use the **system voice** buttons (🔊 FR, EN…), your browser must have installed system voices (Windows/Edge have them by default).
+
+---
+
+## Video Generation
+
+### "No API key configured"
+- **Fix:** add a MiniMax API key in the Video Generator → Settings. Keys are stored locally in `app/config/video-config.json` and masked on the network.
+
+### Task stuck on "running"
+- **Fix:** the provider may still be processing — generation can take several minutes. Tasks time out after ~20 minutes.
+
+### Videos not playing
+- **Fix:** check `app/videos/` for the `.mp4`. The studio serves videos with range support for in-browser playback.
+
+---
+
+## AI Agents
+
+### Agent shows "Not installed"
+- **Fix:** run the install command shown for the agent, then press **Refresh** in the AI Agents tab.
+
+### Agent output is empty
+- **Cause:** the agent needs a model/API key of its own.
+- **Fix:** for local-only use, point the agent at your local llama-server:
+  - Aider: `aider --openai-api-base http://127.0.0.1:10086/v1 --openai-api-key local`
+  - OpenCode: configure provider `ollama` or the local endpoint.
+  - Claude Code / Codex: add their API keys.
+
+### `npm` / `pip` not found
+- **Fix:** install Node.js LTS (for npm agents) or Python (for Aider), or use a portable Node from `app/tools/`.
+
+---
+
+## Network / LAN
+
+### Phone can't open the studio
+- **Fix:** both devices must be on the **same WiFi**. Use the `Network: http://<ip>:1420` URL printed in the terminal (shown in the startup banner). Some routers isolate clients — disable AP isolation.
+
+### API key visible on the network
+- **Fix:** the video key is masked in every API response (only `••••` + last 4 shown). Keys are stored only on your drive.
+
+---
+
+## Models & Space
+
+### "No space left on device"
+- **Fix:** models are big (SDXL ~7 GB, 7B LLMs ~4-8 GB). Free up space or use a larger USB drive. The **Install & History** tab shows free space.
+
+### Model downloads fail mid-way
+- **Fix:** check internet, then retry. Partially-downloaded files are cleaned automatically.
+
+### Deleted models still appear
+- **Fix:** press Refresh in the Model Manager. Deletion removes the file immediately.
+
+---
+
+## Plugins & Appearance
+
+### Toggled a plugin but nothing changed
+- **Fix:** press **Save Changes** in the Plugins tab, then reload the page. Disabling *Video Generation* hides the Video tab; disabling *Uncensored Library* hides uncensored models; disabling *AI Agents* hides the Agents tab.
+
+### Theme doesn't stick after restart
+- **Fix:** theme is saved in browser `localStorage` — keep the same browser, or re-select it in Settings.
+
+---
+
+## Still stuck?
+
+1. Capture the **exact** error from the terminal window (screenshot or copy).
+2. Open a GitHub issue with:
+   - Your OS and version
+   - GPU model and driver version
+   - The full error text
+   - What you were doing when it failed

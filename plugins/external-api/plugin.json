@@ -1,0 +1,9 @@
+{
+  "key": "external-api",
+  "label": "External API Caller",
+  "description": "Use any external AI API (OpenAI-compatible) from the studio: send a prompt to a provider of your choice and get the reply back. Disabled by default — you must add your own API key/base URL when you run it.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs",
+  "enabledByDefault": false
+}

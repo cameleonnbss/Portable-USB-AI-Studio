@@ -1,0 +1,9 @@
+{
+  "key": "prompt-templates",
+  "label": "Prompt Templates Library",
+  "description": "A ready-made library of reusable image prompt templates (portrait, landscape, cyberpunk, fantasy, still life...) you can copy straight into the Image tab and rework. Disabled by default.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs",
+  "enabledByDefault": false
+}

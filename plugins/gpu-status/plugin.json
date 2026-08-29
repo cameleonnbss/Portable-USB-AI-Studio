@@ -1,0 +1,8 @@
+{
+  "key": "gpu-status",
+  "label": "GPU Status",
+  "description": "Reports your NVIDIA GPU (name, VRAM, driver) via nvidia-smi when available, or simply notes that no NVIDIA GPU was found.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs"
+}

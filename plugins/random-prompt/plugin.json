@@ -1,0 +1,8 @@
+{
+  "key": "random-prompt",
+  "label": "Random Prompt Generator",
+  "description": "Spits out a random photorealistic image prompt (EN or FR) directly in the Plot tab — great for inspiration. Can also batch several prompts at once.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs"
+}

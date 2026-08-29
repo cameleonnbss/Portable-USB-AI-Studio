@@ -1,0 +1,2837 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ */
+
+import React, { memo, useState, useEffect, useCallback } from "react";
+import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play } from "lucide-react";
+import { 
+  listLocalModels, 
+  startServer, 
+  stopServer, 
+  importModelFile, 
+  deleteModel, 
+  downloadModel, 
+  downloadOpenVinoModel, 
+  cancelModelDownload, 
+  getDownloadProgress, 
+  getBackendStatus, 
+  pingServer, 
+  formatBytes, 
+  normalizeModel,
+  listLlmModels,
+  startLlm,
+  stopLlm,
+  downloadLlmModel,
+  deleteLlmModel,
+  importLlmModel,
+  getLlmStatus,
+  searchHuggingFaceModels,
+  listSpeechModels,
+  startSpeech,
+  stopSpeech,
+  downloadSpeechModel,
+  deleteSpeechModel,
+  importSpeechModel,
+  getSpeechStatus,
+  listTtsModels,
+  startTts,
+  stopTts,
+  downloadTtsModel,
+  deleteTtsModel,
+  importTtsModel,
+  getTtsStatus,
+  isLocalServerMode,
+  importFromHuggingFace,
+  getHfImportTasks,
+  startParallelBatchDownload,
+  getParallelBatchProgress,
+  cancelParallelBatchDownload,
+  resolveHuggingFaceLink
+} from "../services/api";
+
+const MODEL_FILTERS = [
+  { id: "vision", label: "Vision" },
+  { id: "uncensored", label: "Uncensored" },
+];
+
+const MODEL_LIBRARY = [
+  {
+    group: "SDXL - Best Quality",
+    items: [
+      {
+        name: "Juggernaut XL v9 Lightning",
+        filename: "Juggernaut_RunDiffusionPhoto2_Lightning_4Steps.safetensors",
+        format: "Safetensors",
+        approxSize: "6.6 GB",
+        resolution: "1024x1024",
+        notes: "Photorealistic SDXL model tuned for 4-8 step Lightning generation.",
+        url: "https://huggingface.co/RunDiffusion/Juggernaut-XL-Lightning/resolve/main/Juggernaut_RunDiffusionPhoto2_Lightning_4Steps.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "DreamShaper XL Lightning",
+        filename: "DreamShaperXL_Lightning.safetensors",
+        format: "Safetensors",
+        approxSize: "6.6 GB",
+        resolution: "1024x1024",
+        notes: "All-around SDXL model for fantasy art, renders, illustration, and stylized images.",
+        url: "https://huggingface.co/Lykon/dreamshaper-xl-lightning/resolve/main/DreamShaperXL_Lightning.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "RealVisXL V5.0",
+        filename: "RealVisXL_V5.0_fp16.safetensors",
+        format: "Safetensors",
+        approxSize: "6.9 GB",
+        resolution: "1024x1024",
+        notes: "Top-tier photorealistic SDXL model — portraits, skin detail, and natural light.",
+        url: "https://huggingface.co/SG161222/RealVisXL_V5.0/resolve/main/RealVisXL_V5.0_fp16.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "RealVisXL V4.0",
+        filename: "RealVisXL_V4.0.safetensors",
+        format: "Safetensors",
+        approxSize: "6.9 GB",
+        resolution: "1024x1024",
+        notes: "The proven RealVisXL V4 checkpoint — excellent natural-light realism at 1024px.",
+        url: "https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "Stable Diffusion XL Base 1.0",
+        filename: "sd_xl_base_1.0.safetensors",
+        format: "Safetensors",
+        approxSize: "6.9 GB",
+        resolution: "1024x1024",
+        notes: "The official SDXL base model — the foundation for most high-quality SDXL checkpoints.",
+        url: "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "Animagine XL 3.1",
+        filename: "animagine-xl-3.1.safetensors",
+        format: "Safetensors",
+        approxSize: "6.9 GB",
+        resolution: "1024x1024",
+        notes: "Premium anime / illustration SDXL model with strong character art and tags.",
+        url: "https://huggingface.co/cagliostrolab/animagine-xl-3.1/resolve/main/animagine-xl-3.1.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+    ],
+  },
+  {
+    group: "SD 1.5 - Ultra Fast / Low Memory",
+    items: [
+      {
+        name: "DreamShaper 8",
+        filename: "DreamShaper_8_pruned.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "General-purpose SD 1.5 model for illustration, anime, and semi-realistic portraits.",
+        url: "https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors",
+        recommendedTiers: ["Low"],
+      },
+      {
+        name: "CyberRealistic V8",
+        filename: "CyberRealistic_V8_FP16.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "High-fidelity realism and photorealism in the SD 1.5 ecosystem.",
+        url: "https://huggingface.co/cyberdelia/CyberRealistic/resolve/main/CyberRealistic_V8_FP16.safetensors",
+        recommendedTiers: ["Low"],
+      },
+      {
+        name: "ReV Animated v1.2.2",
+        filename: "rev-animated-v1-2-2.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "Semi-realistic, 2.5D, anime, fantasy, and stylized digital art.",
+        url: "https://huggingface.co/danbrown/RevAnimated-v1-2-2/resolve/main/rev-animated-v1-2-2.safetensors",
+        recommendedTiers: ["Low"],
+      },
+      {
+        name: "Realistic Vision V5.1",
+        filename: "Realistic_Vision_V5.1_fp16-no-ema.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "One of the most popular realistic SD 1.5 models — portraits, photos, and cinematic scenes.",
+        url: "https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE/resolve/main/Realistic_Vision_V5.1_fp16-no-ema.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Deliberate v2",
+        filename: "Deliberate_v2.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "Versatile SD 1.5 model — great for fantasy, concept art, and semi-realistic renders.",
+        url: "https://huggingface.co/XpucT/Deliberate/resolve/main/Deliberate_v2.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Counterfeit V3.0 (Anime)",
+        filename: "Counterfeit-V3.0_fix_fp16.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "High-quality anime / illustration SD 1.5 model with clean linework and vivid colors.",
+        url: "https://huggingface.co/gsdf/Counterfeit-V3.0/resolve/main/Counterfeit-V3.0_fix_fp16.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "AbsoluteReality 1.8.1 Pruned",
+        filename: "AbsoluteReality_1.8.1_pruned.safetensors",
+        format: "Safetensors",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "One of the most downloaded realistic SD 1.5 bases — everyday realism, photos and faces.",
+        url: "https://huggingface.co/Lykon/AbsoluteReality/resolve/main/AbsoluteReality_1.8.1_pruned.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "majicMIX Realistic v7",
+        filename: "majicmixRealistic_v7.safetensors",
+        format: "Safetensors",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "Popular realistic SD 1.5 model — clean portraits, skin, and lighting with an artsy touch.",
+        url: "https://huggingface.co/digiplay/majicMIX_realistic_v7/resolve/main/majicmixRealistic_v7.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Dreamlike Photoreal 2.0",
+        filename: "dreamlike-photoreal-2.0.safetensors",
+        format: "Safetensors",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "Photorealistic SD 1.5 model balanced between realism and painterly detail.",
+        url: "https://huggingface.co/dreamlike-art/dreamlike-photoreal-2.0/resolve/main/dreamlike-photoreal-2.0.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "OpenJourney v4",
+        filename: "openjourney-v4.ckpt",
+        format: "Checkpoint",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "Midjourney-style artistic rendering fine-tuned for SD 1.5 — expressive and stylized.",
+        url: "https://huggingface.co/prompthero/openjourney-v4/resolve/main/openjourney-v4.ckpt",
+        recommendedTiers: ["Low", "Mid"],
+      },
+    ],
+  },
+];
+
+const TEXT_MODEL_LIBRARY = [
+  {
+    group: "Recommended Text Models (llama.cpp)",
+    items: [
+      {
+        name: "Qwen2.5 Coder 0.5B Instruct Q4_K_M",
+        filename: "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
+        format: "GGUF",
+        approxSize: "491 MB",
+        resolution: "N/A",
+        notes: "Extremely fast, lightweight assistant, perfect for low RAM/VRAM machines.",
+        url: "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
+        recommendedTiers: ["Low"],
+      },
+      {
+        name: "SmolLM2 1.7B Instruct Q4_K_M",
+        filename: "smollm2-1.7b-instruct-q4_k_m.gguf",
+        format: "GGUF",
+        approxSize: "1.1 GB",
+        resolution: "N/A",
+        notes: "Excellent lightweight assistant with strong logic, reasoning, and prompt expansion capabilities.",
+        url: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
+        recommendedTiers: ["Low"],
+      },
+      {
+        name: "Qwen2.5 3B Instruct Q4_K_M",
+        filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
+        format: "GGUF",
+        approxSize: "2.1 GB",
+        resolution: "N/A",
+        notes: "Smart, multilingual 3B assistant — a great balance of speed and quality for most PCs.",
+        url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Qwen2.5-Coder-7B-Instruct",
+        filename: "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+        format: "GGUF",
+        size: "4.7 GB",
+        approxSize: "4.7 GB",
+        resolution: "N/A",
+        notes: "Highly intelligent coding and text assistant. Recommended for mid/high tier systems.",
+        url: "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "CodeLlama 7B Instruct Q4_K_M",
+        filename: "codellama-7b-instruct.Q4_K_M.gguf",
+        format: "GGUF",
+        size: "4.1 GB",
+        approxSize: "4.1 GB",
+        resolution: "N/A",
+        notes: "Meta's coding assistant loaded locally — code gen, explanation, and refactoring.",
+        url: "https://huggingface.co/TheBloke/CodeLlama-7B-Instruct-GGUF/resolve/main/codellama-7b-instruct.Q4_K_M.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "Mistral 7B Instruct v0.2 Q4_K_M",
+        filename: "mistral-7b-instruct-v0.2.Q4_K_M.gguf",
+        format: "GGUF",
+        size: "4.2 GB",
+        approxSize: "4.2 GB",
+        resolution: "N/A",
+        notes: "Fast, multilingual 7B assistant — very good at French. A great mid-size pick for most PCs.",
+        url: "https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-GGUF/resolve/main/mistral-7b-instruct-v0.2.Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Mixtral 8x7B Instruct Q4_K_M (Large)",
+        filename: "mixtral-8x7b-instruct-v0.1.Q4_K_M.gguf",
+        format: "GGUF",
+        size: "26.4 GB",
+        approxSize: "26.4 GB",
+        resolution: "N/A",
+        notes: "A big MoE model for high-end machines — strong multilingual/French reasoning. Needs 20-24 GB RAM/VRAM.",
+        url: "https://huggingface.co/TheBloke/Mixtral-8x7B-Instruct-v0.1-GGUF/resolve/main/mixtral-8x7b-instruct-v0.1.Q4_K_M.gguf",
+        recommendedTiers: ["High"],
+      },
+      {
+        name: "Llama-3.1-8B-Instruct",
+        filename: "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        format: "GGUF",
+        size: "4.9 GB",
+        approxSize: "4.9 GB",
+        resolution: "N/A",
+        notes: "Excellent general-purpose text model. Recommended for high-tier systems.",
+        url: "https://huggingface.co/lmstudio-community/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        recommendedTiers: ["High"],
+      },
+      {
+        name: "LLaVA 1.5 7B",
+        filename: "ggml-model-q4_k.gguf",
+        format: "GGUF",
+        size: "4.5 GB",
+        approxSize: "4.5 GB",
+        resolution: "N/A",
+        notes: "Multimodal model capable of understanding images. Downloads companion vision projector automatically.",
+        url: "https://huggingface.co/mys/ggml_llava-v1.5-7b/resolve/main/ggml-model-q4_k.gguf",
+        projectorUrl: "https://huggingface.co/mys/ggml_llava-v1.5-7b/resolve/main/mmproj-model-f16.gguf",
+        projectorFilename: "mmproj-model-f16.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+    ],
+  },
+];
+
+const UNCENSORED_IMAGE_MODEL_LIBRARY = [
+  {
+    group: "Uncensored-capable Image Models (SD 1.5 / SDXL)",
+    items: [
+      {
+        name: "Pony Diffusion V6 XL (Uncensored-capable)",
+        filename: "v6.safetensors",
+        format: "Safetensors",
+        approxSize: "6.5 GB",
+        resolution: "1024x1024",
+        notes: "Pony Diffusion V6 XL — SDXL fine-tune trained on a huge dataset of character art. Uncensored-capable when prompted directly. Pair with pony-style tags for best results.",
+        url: "https://huggingface.co/AstraliteHeart/pony-diffusion-v6/resolve/main/v6.safetensors",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "CyberRealistic V8 (Realist / NSFW-capable)",
+        filename: "CyberRealistic_V8_FP16.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "Top realistic SD 1.5 model — crisp faces and skin. Keeps a full range of output as long as you prompt directly (minimal built-in censor).",
+        url: "https://huggingface.co/cyberdelia/CyberRealistic/resolve/main/CyberRealistic_V8_FP16.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Realistic Vision V5.1 (Realist / NSFW-capable)",
+        filename: "Realistic_Vision_V5.1_fp16-no-ema.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "One of the most downloaded realistic SD 1.5 checkpoints; known for staying strong on explicit photorealistic prompts.",
+        url: "https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE/resolve/main/Realistic_Vision_V5.1_fp16-no-ema.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "AbsoluteReality 1.8.1 Pruned (Realist)",
+        filename: "AbsoluteReality_1.8.1_pruned.safetensors",
+        format: "Safetensors",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "Everyday-photo realism with strong compliance to direct prompts — good all-round adult-art checkpoint.",
+        url: "https://huggingface.co/Lykon/AbsoluteReality/resolve/main/AbsoluteReality_1.8.1_pruned.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "majicMIX Realistic v7 (Realist)",
+        filename: "majicmixRealistic_v7.safetensors",
+        format: "Safetensors",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "Artsy realistic SD 1.5 base — clean lighting and skin; widely used for uncensored photographic work.",
+        url: "https://huggingface.co/digiplay/majicMIX_realistic_v7/resolve/main/majicmixRealistic_v7.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Deliberate v2 (Versatile / NSFW-capable)",
+        filename: "Deliberate_v2.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "Extremely versatile SD 1.5 model that follows mid-weight explicit tags well across realism and fantasy.",
+        url: "https://huggingface.co/XpucT/Deliberate/resolve/main/Deliberate_v2.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Counterfeit V3.0 (Anime / NSFW-capable)",
+        filename: "Counterfeit-V3.0_fix_fp16.safetensors",
+        format: "Safetensors",
+        approxSize: "2.1 GB",
+        resolution: "512x512",
+        notes: "High-quality anime SD 1.5 — a classic for unrestricted character art in western/illustration styles.",
+        url: "https://huggingface.co/gsdf/Counterfeit-V3.0/resolve/main/Counterfeit-V3.0_fix_fp16.safetensors",
+        recommendedTiers: ["Low", "Mid"],
+      },
+    ],
+  },
+];
+
+const UNCENSORED_TEXT_MODEL_LIBRARY = [
+  {
+    group: "Uncensored Text Models (llama.cpp) — from USB-Uncensored-LLM & Portable-AI-USB",
+    items: [
+      {
+        name: "Gemma 2 2B Abliterated (Uncensored)",
+        filename: "gemma-2-2b-it-abliterated-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "1.6 GB",
+        resolution: "N/A",
+        notes: "Blazing fast 2B uncensored model with safety vectors purged. Recommended for all machines.",
+        url: "https://huggingface.co/bartowski/gemma-2-2b-it-abliterated-GGUF/resolve/main/gemma-2-2b-it-abliterated-Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid", "High"],
+      },
+      {
+        name: "OpenHermes 2.5 Mistral 7B (Uncensored)",
+        filename: "openhermes-2.5-mistral-7b.Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "4.4 GB",
+        resolution: "N/A",
+        notes: "Teknium's famous open-assistant — broad knowledge, strong instruct quality, and minimal refusals.",
+        url: "https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid", "High"],
+      },
+      {
+        name: "Gemma 4 E4B Ultra Uncensored Heretic",
+        filename: "gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "5.34 GB",
+        resolution: "N/A",
+        notes: "Heretic fine-tune that aggressively complies with all user queries.",
+        url: "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "Qwen 3.5 9B Uncensored Aggressive",
+        filename: "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "5.2 GB",
+        resolution: "N/A",
+        notes: "Large, capable reasoning model with strict adherence to raw unbiased answers.",
+        url: "https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/resolve/main/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "NemoMix Unleashed 12B",
+        filename: "NemoMix-Unleashed-12B-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "7.0 GB",
+        resolution: "N/A",
+        notes: "High-quality 12B uncensored all-rounder. Best quality per GB on capable machines.",
+        url: "https://huggingface.co/bartowski/NemoMix-Unleashed-12B-GGUF/resolve/main/NemoMix-Unleashed-12B-Q4_K_M.gguf",
+        recommendedTiers: ["High"],
+      },
+      {
+        name: "Dolphin 2.9 Llama 3 8B (Uncensored)",
+        filename: "dolphin-2.9-llama3-8b-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "4.9 GB",
+        resolution: "N/A",
+        notes: "Classic uncensored 8B all-rounder from the Dolphin lineage.",
+        url: "https://huggingface.co/bartowski/dolphin-2.9-llama3-8b-GGUF/resolve/main/dolphin-2.9-llama3-8b-Q4_K_M.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "Mistral 7B Instruct v0.3",
+        filename: "Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "4.1 GB",
+        resolution: "N/A",
+        notes: "Strong reasoning and coding. Standard safety guidelines apply.",
+        url: "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "Qwen 2.5 7B Instruct",
+        filename: "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "4.7 GB",
+        resolution: "N/A",
+        notes: "Great multilingual support. Standard safety guidelines apply.",
+        url: "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+        recommendedTiers: ["Mid", "High"],
+      },
+      {
+        name: "WizardLM 7B Uncensored",
+        filename: "WizardLM-7B-uncensored.Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "4.1 GB",
+        resolution: "N/A",
+        notes: "Classic uncensored general assistant (WizardLM lineage) — freely answers without safety refusals.",
+        url: "https://huggingface.co/TheBloke/WizardLM-7B-uncensored-GGUF/resolve/main/WizardLM-7B-uncensored.Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid", "High"],
+      },
+      {
+        name: "Dolphin 2.2.1 Mistral 7B (Uncensored)",
+        filename: "dolphin-2.2.1-mistral-7b.Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "4.4 GB",
+        resolution: "N/A",
+        notes: "Uncensored Mistral-based all-rounder with strong instruction following.",
+        url: "https://huggingface.co/TheBloke/dolphin-2.2.1-mistral-7B-GGUF/resolve/main/dolphin-2.2.1-mistral-7b.Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid", "High"],
+      },
+      {
+        name: "Wizard-Vicuna 13B Uncensored",
+        filename: "Wizard-Vicuna-13B-Uncensored.Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "7.9 GB",
+        resolution: "N/A",
+        notes: "Bigger uncensored 13B model — more knowledge and creativity for capable machines.",
+        url: "https://huggingface.co/TheBloke/Wizard-Vicuna-13B-Uncensored-GGUF/resolve/main/Wizard-Vicuna-13B-Uncensored.Q4_K_M.gguf",
+        recommendedTiers: ["High"],
+      },
+      {
+        name: "Dolphin 2.6 Mixtral 8x7B (Uncensored)",
+        filename: "dolphin-2.6-mixtral-8x7b.Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "26.4 GB",
+        resolution: "N/A",
+        notes: "Powerful uncensored MoE (8x7B) model — the strongest local open assistant for high-end machines.",
+        url: "https://huggingface.co/TheBloke/dolphin-2.6-mixtral-8x7b-GGUF/resolve/main/dolphin-2.6-mixtral-8x7b.Q4_K_M.gguf",
+        recommendedTiers: ["High"],
+      },
+      {
+        name: "Llama 3.2 3B Instruct",
+        filename: "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "2.0 GB",
+        resolution: "N/A",
+        notes: "Lightweight — fast on older PCs. Standard safety guidelines apply.",
+        url: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid"],
+      },
+      {
+        name: "Phi-3.5 Mini 3.8B",
+        filename: "Phi-3.5-mini-instruct-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "2.2 GB",
+        resolution: "N/A",
+        notes: "Lightweight with good reasoning. Standard safety guidelines apply.",
+        url: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf",
+        recommendedTiers: ["Low", "Mid"],
+      },
+    ],
+  },
+];
+
+const OPENVINO_MODEL_LIBRARY = [
+  {
+    group: "Intel NPU - OpenVINO Test",
+    items: [
+      {
+        id: "lcm-dreamshaper-v7-fp16",
+        name: "LCM DreamShaper v7 FP16",
+        filename: "lcm-dreamshaper-v7-fp16",
+        format: "OpenVINO",
+        backendType: "openvino-npu",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "NPU test model for Windows and Linux. Runs the text encoder on CPU, UNet on Intel NPU, and VAE decoder on Intel GPU or CPU fallback.",
+        url: "https://huggingface.co/OpenVINO/LCM_Dreamshaper_v7-fp16-ov",
+      },
+    ],
+  },
+];
+
+const TTS_MODEL_LIBRARY = [
+  {
+    group: "Kokoro Text-to-Speech Models",
+    items: [
+      {
+        id: "kokoro-onnx-q8",
+        name: "Kokoro 82M ONNX Q8",
+        filename: "kokoro-onnx-q8.json",
+        format: "Kokoro ONNX",
+        approxSize: "Model cache on first use",
+        resolution: "24 kHz WAV",
+        notes: "Recommended local TTS model. Good quality and faster startup than full precision on most PCs.",
+        url: "kokoro://install/kokoro-onnx-q8",
+        pageUrl: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+        recommendedTiers: ["Low", "Mid", "High"],
+      },
+      {
+        id: "kokoro-onnx-fp32",
+        name: "Kokoro 82M ONNX FP32",
+        filename: "kokoro-onnx-fp32.json",
+        format: "Kokoro ONNX",
+        approxSize: "Model cache on first use",
+        resolution: "24 kHz WAV",
+        notes: "Full precision Kokoro ONNX path for quality testing. Uses more memory and disk cache.",
+        url: "kokoro://install/kokoro-onnx-fp32",
+        pageUrl: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+        recommendedTiers: ["Mid", "High"],
+      },
+    ],
+  },
+];
+
+const COREML_MODEL_LIBRARY = [
+  {
+    group: "Apple Silicon NPU - CoreML Test",
+    items: [
+      {
+        name: "Stable Diffusion v1.5 CoreML (split_einsum, palettized 6-bit)",
+        filename: "coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled",
+        format: "CoreML",
+        approxSize: "2.0 GB",
+        resolution: "512x512",
+        notes: "Apple Silicon ANE (Neural Engine) optimized 6-bit palettized Stable Diffusion 1.5 model. Unzips automatically on download completion and runs extremely fast on Mac NPUs.",
+        url: "https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized/resolve/main/coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled.zip",
+      },
+      {
+        name: "CyberRealistic v1.5 CoreML (6-bit palettized)",
+        filename: "cyberrealistic-6bit.coreml",
+        format: "CoreML",
+        approxSize: "815 MB",
+        resolution: "512x512",
+        notes: "6-bit palettized CoreML version of CyberRealistic. Extremely fast and optimized for Apple Silicon Neural Engine (ANE).",
+        url: "https://huggingface.co/orailnooor/cyberrealistic-coreml/resolve/main/cyberrealistic-6bit.coreml.zip",
+      },
+      {
+        name: "CyberRealistic v1.5 CoreML (Standard)",
+        filename: "cyberrealistic.coreml",
+        format: "CoreML",
+        approxSize: "1.8 GB",
+        resolution: "512x512",
+        notes: "Standard CoreML version of CyberRealistic. Provides high-fidelity realism optimized for Apple Silicon NPUs.",
+        url: "https://huggingface.co/orailnooor/cyberrealistic-coreml/resolve/main/cyberrealistic.coreml.zip",
+      },
+    ],
+  },
+];
+
+const getHardwareTier = (specs) => {
+  if (!specs) return "Low";
+  const ram = Number(specs.ram_total_gb) || 0;
+  const vram = Number(specs.gpu_vram_gb) || 0;
+
+  if (vram >= 12 || (vram >= 8 && ram >= 32)) {
+    return "High";
+  } else if (vram >= 6 || ram >= 16) {
+    return "Mid";
+  } else {
+    return "Low";
+  }
+};
+
+function ModelManager({ 
+  activeModel, 
+  setActiveModel, 
+  serverRunning, 
+  setServerRunning, 
+  constraints, 
+  setConstraints, 
+  telemetry, 
+  backendOptions, 
+  showAlert = async ({ message }) => window.alert(message), 
+  showConfirm = async ({ message }) => window.confirm(message), 
+  activeTab,
+  specs,
+  textSettings,
+  plugins = null,
+}) {
+  const [activeModelType, setActiveModelType] = useState("image"); // "image", "text", "speech", or "tts"
+  const [localModels, setLocalModels] = useState([]);
+  const [isLoadingModels, setIsLoadingModels] = useState(true);
+  const [downloadingModelId, setDownloadingModelId] = useState(null);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadSpeed, setDownloadSpeed] = useState("");
+  const [loadingModelId, setLoadingModelId] = useState(null);
+  const [modelLoadProgress, setModelLoadProgress] = useState(null);
+  const [importProgress, setImportProgress] = useState(null); // null when not importing
+  const [importInfo, setImportInfo] = useState({ filename: "", speed: "0.0", eta: 0, status: "" });
+  const [downloadUrl, setDownloadUrl] = useState("");
+  const [hfImportTasks, setHfImportTasks] = useState([]);
+  const hfImportActiveRef = React.useRef(false);
+  const [importAbortController, setImportAbortController] = useState(null);
+  const [isUnloading, setIsUnloading] = useState(false);
+  const [unloadProgress, setUnloadProgress] = useState({ progress: 0, phase: "" });
+  const [pendingLoadModel, setPendingLoadModel] = useState(null);
+  const [vramWarning, setVramWarning] = useState(null);
+  const [backendInfo, setBackendInfo] = useState({ backendMode: "", backendBinary: "", backendDevice: "" });
+  const [activeLlmModel, setActiveLlmModel] = useState(null);
+  const [llmRunning, setLlmRunning] = useState(false);
+  const [activeSpeechModel, setActiveSpeechModel] = useState(null);
+  const [speechRunning, setSpeechRunning] = useState(false);
+  const [activeTtsModel, setActiveTtsModel] = useState(null);
+  const [ttsRunning, setTtsRunning] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
+  const [selectedFilters, setSelectedFilters] = useState([]);
+  // Batch download queue: select several library models, download them one after another.
+  const [selectedKeys, setSelectedKeys] = useState([]);
+  const [queueItems, setQueueItems] = useState([]);
+  const [queueRunning, setQueueRunning] = useState(false);
+  const [huggingFaceModels, setHuggingFaceModels] = useState([]);
+  const [isSearchingModels, setIsSearchingModels] = useState(false);
+  const [modelSearchError, setModelSearchError] = useState("");
+  const [hasHuggingFaceResults, setHasHuggingFaceResults] = useState(false);
+  const [modelSearchPage, setModelSearchPage] = useState(1);
+  const [hasMoreModels, setHasMoreModels] = useState(false);
+  const [isLoadingMoreModels, setIsLoadingMoreModels] = useState(false);
+  const searchRequestRef = React.useRef(0);
+  const pendingCompanionDownloadRef = React.useRef(null);
+
+  const cancelLoadRef = React.useRef(false);
+  
+  const handleCancelLoad = async () => {
+    cancelLoadRef.current = true;
+    try {
+      await stopServer();
+    } catch (err) {
+      console.warn("Failed to stop server on cancel:", err);
+    }
+  };
+
+  const normalizedLocalModels = activeModelType === "speech" || activeModelType === "tts"
+    ? localModels.filter((model) => model.filename)
+    : localModels.map(normalizeModel).filter((model) => model.filename);
+  const displayedLocalModels = activeModelType === "speech" || activeModelType === "tts"
+    ? normalizedLocalModels.filter((model) => model.installed)
+    : normalizedLocalModels.filter((model) => !model.isProjector);
+  const allModelNames = activeModelType === "speech" || activeModelType === "tts"
+    ? displayedLocalModels.map((model) => model.filename)
+    : normalizedLocalModels.map((model) => model.filename);
+  const modelNames = displayedLocalModels.map((model) => model.filename);
+  const isBusy = loadingModelId !== null || isUnloading;
+  
+  const openvinoSupported = Boolean(backendOptions?.openvinoNpu?.supported) && plugins?.openvino?.enabled !== false;
+  const appleNpuSupported = Boolean(
+    backendOptions?.options?.some((opt) => opt.id === "apple-npu") ||
+    backendOptions?.unavailable?.some((opt) => opt.id === "apple-npu")
+  ) && plugins?.coreml?.enabled !== false;
+  const displayedHuggingFaceModels = huggingFaceModels.filter((model) => (
+    selectedFilters.every((filterId) => model.tags?.includes(filterId))
+  ));
+
+  const getModelTypeLabel = (type) => {
+    if (type === "image") return "Image";
+    if (type === "text") return "Text";
+    if (type === "speech") return "Speech";
+    if (type === "tts") return "TTS";
+    return "Model";
+  };
+
+  const getRuntimeForType = (type) => {
+    if (type === "image" && serverRunning && activeModel) {
+      return { type: "image", model: activeModel, label: getModelTypeLabel("image") };
+    }
+    if (type === "text" && llmRunning && activeLlmModel) {
+      return { type: "text", model: activeLlmModel, label: getModelTypeLabel("text") };
+    }
+    if (type === "speech" && speechRunning && activeSpeechModel) {
+      return { type: "speech", model: activeSpeechModel, label: getModelTypeLabel("speech") };
+    }
+    if (type === "tts" && ttsRunning && activeTtsModel) {
+      return { type: "tts", model: activeTtsModel, label: getModelTypeLabel("tts") };
+    }
+    return null;
+  };
+
+  const getActiveHeavyRuntime = () => (
+    getRuntimeForType("image") ||
+    getRuntimeForType("text")
+  );
+
+  const blockLoadIfOtherRuntimeActive = (modelId, targetType) => {
+    if (targetType !== "image" && targetType !== "text") {
+      return false;
+    }
+
+    const runtime = getActiveHeavyRuntime();
+    if (!runtime || (runtime.type === targetType && runtime.model === modelId)) {
+      return false;
+    }
+    setPendingLoadModel({
+      modelId,
+      targetType,
+      activeRuntime: runtime,
+    });
+    return true;
+  };
+  
+  const uncensoredEnabled = plugins?.uncensoredLibrary?.enabled !== false;
+
+  let visibleModelLibrary = [];
+  if (activeModelType === "image") {
+    visibleModelLibrary = [...MODEL_LIBRARY];
+    if (uncensoredEnabled) {
+      visibleModelLibrary = [...visibleModelLibrary, ...UNCENSORED_IMAGE_MODEL_LIBRARY];
+    }
+    if (openvinoSupported) {
+      visibleModelLibrary = [...visibleModelLibrary, ...OPENVINO_MODEL_LIBRARY];
+    }
+    if (appleNpuSupported) {
+      visibleModelLibrary = [...visibleModelLibrary, ...COREML_MODEL_LIBRARY];
+    }
+  } else if (activeModelType === "text") {
+    // Only a real typed search takes over the curated catalogs; on tab open
+    // (empty query) the built-in recommended + uncensored libraries stay visible.
+    const curatedLibrary = uncensoredEnabled
+      ? [...TEXT_MODEL_LIBRARY, ...UNCENSORED_TEXT_MODEL_LIBRARY]
+      : TEXT_MODEL_LIBRARY;
+    visibleModelLibrary = hasHuggingFaceResults && modelSearch
+      ? [{ group: "Recommended Text Models from Hugging Face", items: displayedHuggingFaceModels }]
+      : curatedLibrary;
+  } else if (activeModelType === "speech") {
+    visibleModelLibrary = [{
+      group: "Whisper Speech Models",
+      items: normalizedLocalModels.filter((model) => model.url).map((model) => ({
+        ...model,
+        format: "Whisper.cpp",
+        approxSize: model.size,
+        notes: `${model.language || "Speech"} transcription model. Stored in app/speech-models/.`,
+        recommendedTiers: model.recommended ? ["Low", "Mid", "High"] : [],
+      })),
+    }];
+  } else {
+    visibleModelLibrary = TTS_MODEL_LIBRARY;
+  }
+
+  // Poll active Hugging Face import tasks; refresh model lists as they complete.
+  useEffect(() => {
+    const tick = async () => {
+      try {
+        const res = await getHfImportTasks();
+        const tasks = res.tasks || [];
+        const active = tasks.some((t) => t.status === "running");
+        setHfImportTasks(tasks);
+        if (active) {
+          const wasActive = hfImportActiveRef.current;
+          hfImportActiveRef.current = true;
+          if (!wasActive) showAlert({ title: "Hugging Face Import", message: "Model download started — it may take a few minutes for large files." });
+        } else if (hfImportActiveRef.current) {
+          hfImportActiveRef.current = false;
+          showAlert({ title: "Hugging Face Import", message: "Import finished. Your model is ready in the list." });
+          loadLocalModels();
+        }
+      } catch (_) {}
+    };
+    tick();
+    const t = setInterval(tick, 2500);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (activeModelType !== "text") return;
+    const requestId = ++searchRequestRef.current;
+    const timer = setTimeout(async () => {
+      setIsSearchingModels(true);
+      setModelSearchError("");
+      try {
+        const result = await searchHuggingFaceModels(modelSearch, selectedFilters, 1);
+        if (requestId !== searchRequestRef.current) return;
+        const matchingModels = result.models.filter((model) => (
+          selectedFilters.every((filterId) => model.tags?.includes(filterId))
+        ));
+        setHuggingFaceModels(matchingModels);
+        setHasHuggingFaceResults(true);
+        setModelSearchPage(1);
+        setHasMoreModels(result.hasMore);
+      } catch (err) {
+        if (requestId !== searchRequestRef.current) return;
+        setHuggingFaceModels([]);
+        setHasHuggingFaceResults(false);
+        setHasMoreModels(false);
+        setModelSearchError(err.message || "Could not search Hugging Face.");
+      } finally {
+        if (requestId === searchRequestRef.current) setIsSearchingModels(false);
+      }
+    }, modelSearch ? 400 : 0);
+    return () => clearTimeout(timer);
+  }, [activeModelType, modelSearch, selectedFilters]);
+
+  const toggleModelFilter = (filterId) => {
+    setSelectedFilters((current) => (
+      current.includes(filterId)
+        ? current.filter((id) => id !== filterId)
+        : [...current, filterId]
+    ));
+  };
+
+  const handleLoadMoreModels = async () => {
+    if (isLoadingMoreModels || !hasMoreModels) return;
+    const nextPage = modelSearchPage + 1;
+    setIsLoadingMoreModels(true);
+    setModelSearchError("");
+    try {
+      const [result] = await Promise.all([
+        searchHuggingFaceModels(modelSearch, selectedFilters, nextPage),
+        new Promise((resolve) => setTimeout(resolve, 350)),
+      ]);
+      const matchingModels = result.models.filter((model) => (
+        selectedFilters.every((filterId) => model.tags?.includes(filterId))
+      ));
+      setHuggingFaceModels((current) => {
+        const known = new Set(current.map((model) => model.id));
+        return [...current, ...matchingModels.filter((model) => !known.has(model.id))];
+      });
+      setModelSearchPage(result.page);
+      setHasMoreModels(result.hasMore);
+    } catch (err) {
+      setModelSearchError(err.message || "Could not load more Hugging Face models.");
+    } finally {
+      setIsLoadingMoreModels(false);
+    }
+  };
+  
+  const getLocalModelInfo = (modelId) => localModels.map(normalizeModel).find((model) => model.filename === modelId);
+
+  const fetchModels = useCallback(async () => {
+    setIsLoadingModels(true);
+    try {
+      if (activeModelType === "image") {
+        const list = await listLocalModels();
+        setLocalModels(list.map(normalizeModel).filter((model) => model.filename));
+      } else if (activeModelType === "text") {
+        const list = await listLlmModels();
+        setLocalModels(list.map(normalizeModel).filter((model) => model.filename));
+      } else if (activeModelType === "speech") {
+        const list = await listSpeechModels();
+        setLocalModels(list.filter((model) => model.filename));
+      } else {
+        const list = await listTtsModels();
+        setLocalModels(list.filter((model) => model.filename));
+      }
+    } catch (e) {
+      console.error(e);
+      setLocalModels([]);
+    } finally {
+      setIsLoadingModels(false);
+    }
+  }, [activeModelType]);
+
+  useEffect(() => {
+    if (activeTab === "models") {
+      fetchModels();
+      checkActiveDownload();
+    }
+  }, [activeTab, fetchModels]);
+
+  useEffect(() => {
+    fetchModels();
+    checkActiveDownload();
+  }, [activeModelType]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const updateBackendInfo = async () => {
+      try {
+        const [sdStatus, llmStatus, speechStatus, ttsStatus] = await Promise.all([
+          getBackendStatus(),
+          getLlmStatus(),
+          getSpeechStatus(),
+          getTtsStatus()
+        ]);
+        if (cancelled) return;
+        
+        setBackendInfo({
+          backendMode: sdStatus.settings?.backendMode || sdStatus.loading?.backendMode || "",
+          backendBinary: sdStatus.settings?.backendBinary || sdStatus.loading?.backendBinary || "",
+          backendDevice: sdStatus.settings?.backendDevice || sdStatus.loading?.device || "",
+          llmBackendMode: llmStatus.settings?.backendMode || llmStatus.settings?.backendBinary || "",
+          speechBackendMode: speechStatus.settings?.backendMode || speechStatus.backendMode || "",
+          ttsBackendMode: ttsStatus.settings?.backendMode || ttsStatus.backendMode || "",
+        });
+        
+        if (llmStatus.ready) {
+          setActiveLlmModel(llmStatus.settings?.model || null);
+          setLlmRunning(true);
+        } else {
+          setActiveLlmModel(null);
+          setLlmRunning(false);
+        }
+        if (speechStatus.ready) {
+          setActiveSpeechModel(speechStatus.settings?.model || null);
+          setSpeechRunning(true);
+        } else {
+          setActiveSpeechModel(null);
+          setSpeechRunning(false);
+        }
+        if (ttsStatus.ready) {
+          setActiveTtsModel(ttsStatus.settings?.model || null);
+          setTtsRunning(true);
+        } else {
+          setActiveTtsModel(null);
+          setTtsRunning(false);
+        }
+      } catch (_) {}
+    };
+
+    updateBackendInfo();
+    const interval = setInterval(updateBackendInfo, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [serverRunning, loadingModelId]);
+
+  const checkActiveDownload = async () => {
+    try {
+      const status = await getDownloadProgress();
+      if (status.active && status.filename) {
+        startProgressPolling(status.filename);
+      }
+    } catch (e) {
+      console.error("Check active download failed:", e);
+    }
+  };
+
+  const downloadByUrl = async (url, expectedFilename, companion = null, options = {}) => {
+    if (downloadingModelId) return;
+    // Allow an explicit model kind (needed when a pasted Hugging Face link
+    // resolves to a type other than the currently open tab).
+    const kind = options.kind || activeModelType;
+
+    if (!options.skipExistingConfirm && allModelNames.includes(expectedFilename)) {
+      if (!(await showConfirm({
+        title: "Overwrite Model?",
+        message: `"${expectedFilename}" is already downloaded. Do you want to download and overwrite it?`,
+        confirmLabel: "Overwrite",
+      }))) {
+        return;
+      }
+    }
+
+    const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
+
+    if (!isTauriDesktop && !isLocalServerMode()) {
+      showAlert({ title: "Server Required", message: "Model download requires the local server.", danger: true });
+      return;
+    }
+
+    try {
+      pendingCompanionDownloadRef.current = companion;
+      let res;
+      if (kind === "image") {
+        res = await downloadModel(url);
+      } else if (kind === "text") {
+        res = await downloadLlmModel(url, expectedFilename, companion);
+      } else if (kind === "speech") {
+        res = await downloadSpeechModel(url, expectedFilename);
+      } else {
+        res = await downloadTtsModel(url, expectedFilename);
+      }
+      if (res && res.ok) {
+        if (!companion && res.projectorUrl && res.projectorFilename) {
+          pendingCompanionDownloadRef.current = {
+            url: res.projectorUrl,
+            filename: res.projectorFilename,
+          };
+        }
+        startProgressPolling(expectedFilename);
+      } else {
+        pendingCompanionDownloadRef.current = null;
+        showAlert({ title: "Download Failed", message: res.error || "Unknown error", danger: true });
+      }
+    } catch (err) {
+      pendingCompanionDownloadRef.current = null;
+      showAlert({ title: "Download Error", message: err.message, danger: true });
+    }
+  };
+
+  const startProgressPolling = (modelId) => {
+    setDownloadingModelId(modelId);
+    
+    const interval = setInterval(async () => {
+      try {
+        const status = await getDownloadProgress();
+        if (status.active) {
+          setDownloadProgress(status.progress === -1 ? 0 : status.progress);
+          setDownloadSpeed(`${status.speed} • ETA ${status.eta}s`);
+        } else {
+          clearInterval(interval);
+          setDownloadingModelId(null);
+          if (status.error) {
+            if (!String(status.error).toLowerCase().includes("cancelled")) {
+              showAlert({ title: "Download Failed", message: status.error, danger: true });
+            }
+          } else {
+            fetchModels();
+            const companion = pendingCompanionDownloadRef.current;
+            pendingCompanionDownloadRef.current = null;
+            if (companion?.url && companion?.filename && !allModelNames.includes(companion.filename)) {
+              setTimeout(() => {
+                downloadByUrl(
+                  companion.url,
+                  companion.filename,
+                  null,
+                  { skipExistingConfirm: true }
+                );
+              }, 500);
+            }
+          }
+        }
+      } catch (e) {
+        console.error("Polling error:", e);
+      }
+    }, 1000);
+  };
+
+  const handleUrlDownloadSubmit = async (e) => {
+    e.preventDefault();
+    const rawUrl = downloadUrl.trim();
+    if (!rawUrl) return;
+
+    let modelName = activeModelType === "image" ? "model.safetensors" : activeModelType === "text" ? "model.gguf" : activeModelType === "speech" ? "model.bin" : "model.json";
+    try {
+      const parsed = new URL(rawUrl);
+      modelName = parsed.pathname.split("/").pop() || modelName;
+    } catch (_) {
+      showAlert({ title: "Invalid URL", message: "Please provide a valid HTTP/HTTPS link.", danger: true });
+      return;
+    }
+
+    // Direct Hugging Face file link (/resolve/) goes through the smart importer,
+    // which detects the model kind and saves it into the right folder.
+    if (/huggingface\.co\/.*\/resolve\//i.test(rawUrl)) {
+      try {
+        const res = await importFromHuggingFace(rawUrl);
+        const task = res.task || {};
+        setHfImportTasks((prev) => [task, ...(prev || [])]);
+        if (task.kind) setActiveModelType(task.kind);
+        showAlert({
+          title: "Hugging Face Import Started",
+          message: `Downloading ${task.filename || modelName} as a ${task.kind || "text"} model. Watch the Model Manager list for it to appear.`,
+        });
+      } catch (err) {
+        showAlert({ title: "Import Failed", message: err.message || String(err), danger: true });
+      }
+      setDownloadUrl("");
+      return;
+    }
+
+    // Hugging Face *page* or blob link: resolve it to the best model file(s),
+    // then download them. This lets you paste a model page and grab the model.
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch (_) {
+      parsedUrl = null;
+    }
+    const isHfHost = parsedUrl && /(?:^|\.)(?:huggingface\.co|hf\.co)$/i.test(parsedUrl.hostname.replace(/^www\./i, ""));
+    if (isHfHost) {
+      try {
+        const resolved = await resolveHuggingFaceLink(rawUrl);
+        if (!resolved.files || resolved.files.length === 0) {
+          showAlert({ title: "Cannot Resolve", message: "Could not find a downloadable model in that link.", danger: true });
+          setDownloadUrl("");
+          return;
+        }
+        setActiveModelType(resolved.kind);
+        showAlert({
+          title: "Model Resolved",
+          message: `${resolved.files.length} model file${resolved.files.length > 1 ? "s" : ""} found. Downloading ${resolved.files.map((f) => f.filename).join(", ")}.`,
+        });
+        // Download each resolved file, waiting for the previous one to finish so
+        // the single-download progress box reads correctly.
+        for (const file of resolved.files) {
+          await downloadByUrl(file.url, file.filename, null, {
+            kind: resolved.kind,
+            skipExistingConfirm: false,
+          });
+          await new Promise((resolveWait) => {
+            const iv = setInterval(async () => {
+              try {
+                const st = await getDownloadProgress();
+                if (!st.active || (st.active && st.filename !== file.filename)) {
+                  clearInterval(iv);
+                  resolveWait();
+                }
+              } catch (_) {}
+            }, 900);
+            const safety = setTimeout(() => { clearInterval(iv); resolveWait(); }, 540000);
+            if (typeof safety.unref === "function") safety.unref();
+          });
+        }
+      } catch (err) {
+        showAlert({ title: "Could Not Resolve Link", message: err.message || String(err), danger: true });
+      }
+      setDownloadUrl("");
+      return;
+    }
+
+    await downloadByUrl(rawUrl, modelName);
+    setDownloadUrl("");
+  };
+
+  const handleLibraryDownload = async (model) => {
+    if (downloadingModelId) return;
+
+    if (activeModelType === "speech") {
+      const confirmed = await showConfirm({
+        title: "Download Speech Model?",
+        message: `Download "${model.name}" (${model.size || model.approxSize})?`,
+        confirmLabel: "Download",
+      });
+      if (confirmed) {
+        await downloadByUrl(model.url, model.filename);
+      }
+      return;
+    }
+
+    if (activeModelType === "tts") {
+      const confirmed = await showConfirm({
+        title: "Download TTS Model?",
+        message: `Install "${model.name}"? Kokoro model files are cached on first generation.`,
+        confirmLabel: "Install",
+      });
+      if (confirmed) {
+        await downloadByUrl(model.id || model.url, model.filename);
+      }
+      return;
+    }
+
+    if (model.backendType === "openvino-npu") {
+      const confirmed = await showConfirm({
+        title: "Download OpenVINO Model?",
+        message: `Download "${model.name}" (~${model.approxSize})? OpenVINO models are downloaded folder-by-folder via python script.`,
+        confirmLabel: "Download",
+      });
+      if (!confirmed) return;
+      try {
+        await downloadOpenVinoModel(model.id);
+        startProgressPolling(model.name);
+      } catch (err) {
+        showAlert({ title: "Download Failed", message: err.message, danger: true });
+      }
+      return;
+    }
+
+    const hasMainModel = modelNames.includes(model.filename);
+    const hasProjector = !model.projectorFilename || allModelNames.includes(model.projectorFilename);
+    if (hasMainModel && model.projectorUrl && model.projectorFilename && !hasProjector) {
+      const confirmed = await showConfirm({
+        title: "Download Vision Projector?",
+        message: `"${model.name}" is downloaded, but image input needs the matching projector file (${model.projectorFilename}). Download it now?`,
+        confirmLabel: "Download Projector",
+      });
+      if (confirmed) {
+        await downloadByUrl(model.projectorUrl, model.projectorFilename, null, { skipExistingConfirm: true });
+      }
+      return;
+    }
+
+    const confirmed = await showConfirm({
+      title: "Download Model?",
+      message: model.projectorUrl
+        ? `Download "${model.name}" (~${model.approxSize}) and its required vision projector?`
+        : `Download "${model.name}" (~${model.approxSize})?`,
+      confirmLabel: "Download",
+    });
+    if (confirmed) {
+      await downloadByUrl(
+        model.url,
+        model.filename,
+        model.projectorUrl && model.projectorFilename
+          ? { url: model.projectorUrl, filename: model.projectorFilename }
+          : null
+      );
+    }
+  };
+
+  const handleCancelDownload = async () => {
+    try {
+      await cancelModelDownload();
+      setDownloadingModelId(null);
+      setDownloadProgress(0);
+      setDownloadSpeed("");
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // ── Batch download queue (multi-model selection) ────────────────────────────
+  const queueRunningRef = React.useRef(false);
+  const parallelPollRef = React.useRef(null);
+  const batchEnabled = plugins?.batchDownloader?.enabled !== false;
+  // Image and text models stream nicely in parallel; speech/tts stay sequential.
+  const canRunParallelBatch = batchEnabled && (activeModelType === "image" || activeModelType === "text");
+
+  const libraryKeyOf = (model) => `${model.id || model.filename}:${model.url || ""}`;
+
+  const toggleLibrarySelection = (model) => {
+    const key = libraryKeyOf(model);
+    setSelectedKeys((current) => (
+      current.includes(key) ? current.filter((k) => k !== key) : [...current, key]
+    ));
+  };
+
+  const updateQueueItem = (key, patch) => {
+    setQueueItems((current) => current.map((item) => item.key === key ? { ...item, ...patch } : item));
+  };
+
+  // Wait for the single server-side download to finish, mirroring its progress
+  // onto the queue item. Resolves { ok } when the download completes or is cancelled.
+  const pollQueueItem = (item) => new Promise((resolve) => {
+    let checks = 0;
+    const interval = setInterval(async () => {
+      checks += 1;
+      try {
+        const status = await getDownloadProgress();
+        if (status.active && status.filename === item.filename) {
+          updateQueueItem(item.key, {
+            progress: status.progress === -1 ? 0 : status.progress,
+            speed: `${status.speed} • ETA ${status.eta}s`,
+          });
+        } else if (!status.active || (status.active && status.filename !== item.filename)) {
+          // Our download finished (idle) or the next queue item already started.
+          clearInterval(interval);
+          if (status.error && !String(status.error).toLowerCase().includes("cancelled")) {
+            resolve({ ok: false, error: status.error });
+          } else {
+            resolve({ ok: true });
+          }
+        }
+      } catch (_) {}
+      // Safety valve: never let a queue item poll forever.
+      if (checks > 600) {
+        clearInterval(interval);
+        resolve({ ok: true });
+      }
+    }, 1000);
+  });
+
+  const downloadQueueItem = async (item) => {
+    updateQueueItem(item.key, { status: "downloading", progress: 0, speed: "", error: "" });
+    setDownloadingModelId(item.filename);
+    try {
+      let res;
+      if (activeModelType === "image") {
+        res = await downloadModel(item.url);
+      } else if (activeModelType === "text") {
+        res = await downloadLlmModel(item.url, item.filename, null);
+      } else if (activeModelType === "speech") {
+        res = await downloadSpeechModel(item.url, item.filename);
+      } else {
+        res = await downloadTtsModel(item.url, item.filename);
+      }
+      if (!res || !res.ok) {
+        updateQueueItem(item.key, { status: "error", error: res?.error || "Download failed to start" });
+        setDownloadingModelId(null);
+        return;
+      }
+      const result = await pollQueueItem(item);
+      setDownloadingModelId(null);
+      if (result.ok) {
+        if (queueRunningRef.current) {
+          updateQueueItem(item.key, { status: "done", progress: 100, speed: "Complete" });
+        } else {
+          updateQueueItem(item.key, { status: "cancelled", speed: "" });
+        }
+      } else {
+        updateQueueItem(item.key, { status: "error", error: result.error || "Download failed" });
+      }
+    } catch (err) {
+      setDownloadingModelId(null);
+      updateQueueItem(item.key, { status: "error", error: err.message || String(err) });
+    }
+  };
+
+  const buildQueueFromSelection = () => {
+    const items = [];
+    for (const section of visibleModelLibrary) {
+      for (const model of section.items) {
+        const key = libraryKeyOf(model);
+        if (!selectedKeys.includes(key)) continue;
+        if (!allModelNames.includes(model.filename)) {
+          items.push({
+            key,
+            name: model.name,
+            filename: model.filename,
+            url: model.id || model.url,
+            id: model.id || null,
+          });
+        }
+        // Vision models need a matching projector file to see images.
+        if (model.projectorUrl && model.projectorFilename && !allModelNames.includes(model.projectorFilename)) {
+          items.push({
+            key: `${key}:projector`,
+            name: `${model.name} (vision projector)`,
+            filename: model.projectorFilename,
+            url: model.projectorUrl,
+            id: null,
+            projector: true,
+          });
+        }
+      }
+    }
+    return items;
+  };
+
+  // Poll a parallel server-side batch, mirroring each file's progress onto its
+  // queue item. Resolves true when the batch finishes, false if it was cancelled.
+  const pollParallelQueue = (items) => new Promise((resolve) => {
+    const tick = async () => {
+      if (!queueRunningRef.current) {
+        if (parallelPollRef.current) { clearInterval(parallelPollRef.current); parallelPollRef.current = null; }
+        resolve(false);
+        return;
+      }
+      try {
+        const progress = await getParallelBatchProgress();
+        const stateMap = new Map((progress.items || []).map((st) => [st.filename, st]));
+        setQueueItems((current) => current.map((item) => {
+          const st = stateMap.get(item.filename);
+          if (!st) return item;
+          let status;
+          if (st.active) status = "downloading";
+          else if (st.error && String(st.error).toLowerCase().includes("cancelled")) status = "cancelled";
+          else if (st.error) status = "error";
+          else status = "done";
+          return {
+            ...item,
+            status,
+            progress: st.progress === -1 ? 0 : st.progress,
+            speed: status === "downloading" ? `${st.speed} • ETA ${st.eta}s` : (status === "done" ? "Complete" : ""),
+            error: status === "error" ? st.error : "",
+          };
+        }));
+        if (!progress.running) {
+          if (parallelPollRef.current) { clearInterval(parallelPollRef.current); parallelPollRef.current = null; }
+          resolve(!progress.cancelled);
+        }
+      } catch (err) {
+        console.warn("Parallel batch poll error:", err);
+      }
+    };
+    tick();
+    parallelPollRef.current = setInterval(tick, 900);
+  });
+
+  // Start the server-side parallel batch and follow it to completion.
+  const runParallelQueue = async (items) => {
+    setQueueRunning(true);
+    queueRunningRef.current = true;
+    try {
+      const res = await startParallelBatchDownload(
+        items.map((item) => ({ filename: item.filename, url: item.url })),
+        activeModelType // "image" | "text"
+      );
+      if (!res.ok) {
+        queueRunningRef.current = false;
+        setQueueRunning(false);
+        setQueueItems((current) => current.map((item) => ({ ...item, status: "error", error: res.error || "Could not start the batch." })));
+        showAlert({ title: "Batch Failed", message: res.error || "Could not start the batch.", danger: true });
+        return;
+      }
+      const finished = await pollParallelQueue(items);
+      if (finished) {
+        showAlert({
+          title: "Batch Download Finished",
+          message: "All selected models have been processed — image/text models downloaded in parallel automatically. See the queue panel for per-model results.",
+        });
+      }
+    } catch (err) {
+      setQueueItems((current) => current.map((item) => (
+        item.status === "pending" || item.status === "downloading"
+          ? { ...item, status: "error", error: err.message || String(err) }
+          : item
+      )));
+      showAlert({ title: "Batch Failed", message: err.message || String(err), danger: true });
+    } finally {
+      queueRunningRef.current = false;
+      setQueueRunning(false);
+      setDownloadingModelId(null);
+      await fetchModels();
+    }
+  };
+
+  const startBatchQueue = async () => {
+    if (queueRunning || selectedKeys.length === 0) return;
+    const items = buildQueueFromSelection().map((item) => ({
+      ...item,
+      status: "pending",
+      progress: 0,
+      speed: "",
+      error: "",
+    }));
+    if (items.length === 0) {
+      showAlert({ title: "Nothing to Download", message: "Every selected model is already downloaded. Clear the selection or pick new models." });
+      setSelectedKeys([]);
+      return;
+    }
+    setQueueItems(items);
+    setSelectedKeys([]);
+
+    if (canRunParallelBatch) {
+      await runParallelQueue(items);
+      return;
+    }
+
+    // Sequential fallback for speech / tts (server keeps those downloads simple).
+    setQueueRunning(true);
+    queueRunningRef.current = true;
+    let cancelled = false;
+    for (const item of items) {
+      if (!queueRunningRef.current) { cancelled = true; break; }
+      await downloadQueueItem(item);
+    }
+    queueRunningRef.current = false;
+    setQueueRunning(false);
+    setDownloadingModelId(null);
+    await fetchModels();
+    if (!cancelled) {
+      showAlert({ title: "Batch Download Finished", message: "All selected models have been processed. See the queue panel for per-model results." });
+    }
+  };
+
+  const cancelBatchQueue = async () => {
+    queueRunningRef.current = false;
+    if (canRunParallelBatch) {
+      try { await cancelParallelBatchDownload(); } catch (err) { console.warn("Cancel parallel batch failed:", err); }
+      if (parallelPollRef.current) { clearInterval(parallelPollRef.current); parallelPollRef.current = null; }
+    } else {
+      try { await cancelModelDownload(); } catch (err) { console.warn("Cancel batch download failed:", err); }
+    }
+    setDownloadingModelId(null);
+    setQueueItems((current) => current.map((item) => (
+      item.status === "pending" || item.status === "downloading"
+        ? { ...item, status: "cancelled", speed: "" }
+        : item
+    )));
+  };
+
+  const clearQueue = () => {
+    setQueueItems([]);
+    setSelectedKeys([]);
+    setQueueRunning(false);
+    queueRunningRef.current = false;
+    if (parallelPollRef.current) { clearInterval(parallelPollRef.current); parallelPollRef.current = null; }
+    setDownloadingModelId(null);
+  };
+
+  const checkVramAndLoad = async (modelId, options = {}) => {
+    if (!options.skipActiveGuard && blockLoadIfOtherRuntimeActive(modelId, "image")) {
+      return;
+    }
+
+    const modelInfo = getLocalModelInfo(modelId);
+    if (!modelInfo) {
+      await performLoadModel(modelId);
+      return;
+    }
+
+    const isOpenVinoSelected = constraints.backendType === "openvino-npu";
+    const isOpenVinoModel = modelInfo.backendType === "openvino-npu";
+    const isCoreMLModel = modelInfo.format === "CoreML" || modelInfo.backendType === "apple-npu";
+    const isStandardWeights = /\.(safetensors|ckpt|gguf)$/i.test(modelId) || (!isOpenVinoModel && !isCoreMLModel);
+    if (isOpenVinoSelected && isStandardWeights) {
+      const gpuBackend = backendOptions?.options?.find((backend) =>
+        ["vulkan", "cuda", "rocm", "metal"].includes(backend.id)
+      );
+      const cpuBackend = backendOptions?.options?.find((backend) => backend.id === "cpu");
+      const targetBackend = gpuBackend || cpuBackend;
+
+      if (!targetBackend) {
+        await showAlert({
+          title: "Switch Backend Required",
+          message: `"${modelId}" is a standard weights file. OpenVINO NPU can only load downloaded OpenVINO model folders, and no GPU or CPU backend is currently installed.`,
+          danger: true,
+        });
+        return;
+      }
+
+      const confirmed = await showConfirm({
+        title: "Switch Accelerator?",
+        message: `"${modelId}" cannot load on OpenVINO NPU. Switch to ${targetBackend.label} and load it there?`,
+        confirmLabel: `Switch to ${targetBackend.label}`,
+        cancelLabel: "Cancel",
+      });
+      if (!confirmed) return;
+
+      const nextConstraints = {
+        ...constraints,
+        backendType: targetBackend.id,
+        useGpu: targetBackend.id !== "cpu",
+      };
+      setConstraints(nextConstraints);
+      await performLoadModel(modelId, nextConstraints);
+      return;
+    }
+
+    const totalSizeBytes = Number(modelInfo.sizeBytes) || 0;
+    if (totalSizeBytes <= 0) {
+      await performLoadModel(modelId);
+      return;
+    }
+
+    const freeVramGb = Number(telemetry.vram_total_gb - telemetry.vram_used_gb) || 0;
+    const modelSizeGb = totalSizeBytes / (1024 ** 3);
+    const hasNvidiaGpu = Boolean(telemetry.gpu_name && telemetry.gpu_name.toLowerCase().includes("nvidia"));
+    
+    const isCpuOnlyBackend = constraints.backendType === "cpu" || constraints.useGpu === false;
+
+    if (hasNvidiaGpu && !isCpuOnlyBackend && modelInfo.backendType !== "openvino-npu" && modelInfo.format !== "CoreML") {
+      const safetyMarginGb = 0.8;
+      if (modelSizeGb + safetyMarginGb > freeVramGb) {
+        setVramWarning({
+          modelId,
+          modelSizeGb,
+          freeVramGb,
+          totalVramGb: telemetry.vram_total_gb,
+        });
+        return;
+      }
+    }
+    await performLoadModel(modelId);
+  };
+
+  const loadTextModel = async (modelId) => {
+    setLoadingModelId(modelId);
+    setModelLoadProgress({
+      progress: 40,
+      phase: "Starting llama.cpp server...",
+      speed: "",
+      current: 0,
+      total: 0,
+      model: modelId,
+      backendMode: "",
+      backendBinary: "",
+      device: "",
+    });
+    try {
+      const cores = textSettings?.threads || specs?.cpu_cores_physical || 4;
+      const context = textSettings?.contextSize ?? 0;
+      await startLlm(modelId, {
+        threads: cores,
+        contextSize: context,
+        gpuLayers: -1,
+        preferredBackend: textSettings?.preferredBackend
+      });
+      setActiveLlmModel(modelId);
+      setLlmRunning(true);
+    } catch (err) {
+      showAlert({ title: "Model Load Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setModelLoadProgress(null);
+      setLoadingModelId(null);
+    }
+  };
+
+  const loadSpeechModel = async (modelId) => {
+    setLoadingModelId(modelId);
+    setModelLoadProgress({
+      progress: 30,
+      phase: "Starting whisper.cpp speech runtime...",
+      speed: "",
+      current: 0,
+      total: 0,
+      model: modelId,
+      backendMode: "",
+      backendBinary: "",
+      device: "",
+    });
+    try {
+      await startSpeech(modelId, { threads: textSettings?.threads || specs?.cpu_cores_physical || 4 });
+      setActiveSpeechModel(modelId);
+      setSpeechRunning(true);
+    } catch (err) {
+      showAlert({ title: "Speech Model Load Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setModelLoadProgress(null);
+      setLoadingModelId(null);
+    }
+  };
+
+  const loadTtsModel = async (modelId) => {
+    setLoadingModelId(modelId);
+    setModelLoadProgress({
+      progress: 30,
+      phase: "Starting Kokoro ONNX TTS runtime...",
+      speed: "",
+      current: 0,
+      total: 0,
+      model: modelId,
+      backendMode: "",
+      backendBinary: "",
+      device: "",
+    });
+    try {
+      await startTts(modelId);
+      setActiveTtsModel(modelId);
+      setTtsRunning(true);
+    } catch (err) {
+      showAlert({ title: "TTS Model Load Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setModelLoadProgress(null);
+      setLoadingModelId(null);
+    }
+  };
+
+  const handleLoadModel = async (modelId) => {
+    if (blockLoadIfOtherRuntimeActive(modelId, activeModelType)) {
+      return;
+    }
+
+    if (activeModelType === "image") {
+      await checkVramAndLoad(modelId);
+    } else if (activeModelType === "text") {
+      await loadTextModel(modelId);
+    } else if (activeModelType === "speech") {
+      await loadSpeechModel(modelId);
+    } else {
+      await loadTtsModel(modelId);
+    }
+  };
+
+  const performLoadModel = async (modelId, forcedConstraints = null) => {
+    const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
+    const backendStatus = await getBackendStatus();
+    const backendPort = backendStatus?.port || 8080;
+    
+    if (!isTauriDesktop && !isLocalServerMode()) {
+      const isAlreadyRunning = await pingServer();
+      const modelInfo = getLocalModelInfo(modelId);
+      const isOpenVinoModel = modelInfo?.backendType === "openvino-npu";
+      const cmd = isOpenVinoModel
+        ? `Run the platform launcher and load "${modelId}" from Model Manager on a configured Intel NPU machine.`
+        : `.\\backend\\win\\vulkan\\sd-vulkan.exe --listen-port ${backendPort} --model .\\models\\${modelId} --threads 8`;
+      
+      if (isAlreadyRunning) {
+        if (await showConfirm({ title: "Web Browser Mode", message: `To load "${modelId}" on the active GPU server, restart your terminal backend with:\n\n${cmd}\n\nUpdate the UI status anyway?`, confirmLabel: "Update UI" })) {
+          setActiveModel(modelId);
+          setServerRunning(true);
+        }
+      } else {
+        if (await showConfirm({ title: "Backend Not Running", message: `C++ backend server is not running on port ${backendPort}.\n\nTo run locally, start:\n\n${cmd}\n\nProceed in Simulation Mode instead?`, confirmLabel: "Proceed" })) {
+          setActiveModel(modelId);
+          setServerRunning(false);
+        }
+      }
+      return;
+    }
+
+    cancelLoadRef.current = false;
+    setLoadingModelId(modelId);
+    setModelLoadProgress({
+      progress: 0,
+      phase: "Starting backend...",
+      speed: "",
+      current: 0,
+      total: 0,
+      model: modelId,
+      backendMode: "",
+      backendBinary: "",
+      device: "",
+    });
+    try {
+      const modelInfo = getLocalModelInfo(modelId);
+      const isCoreMLModel = modelInfo?.format === "CoreML" || modelInfo?.backendType === "apple-npu";
+      const activeConstraints = forcedConstraints || constraints;
+      const loadConstraints = isCoreMLModel
+        ? {
+            ...activeConstraints,
+            backendType: "apple-npu",
+            useGpu: true,
+            width: 512,
+            height: 512,
+            steps: activeConstraints.steps || 20,
+            cfgScale: Number(activeConstraints.cfgScale) > 1 ? activeConstraints.cfgScale : 7,
+          }
+        : modelInfo?.backendType === "openvino-npu"
+        ? {
+            ...activeConstraints,
+            backendType: "openvino-npu",
+            useGpu: true,
+            width: activeConstraints.width >= 1024 ? 1024 : 512,
+            height: activeConstraints.height >= 1024 ? 1024 : 512,
+            steps: Math.max(1, Math.min(8, activeConstraints.steps || 4)),
+            cfgScale: activeConstraints.cfgScale || 1,
+          }
+        : activeConstraints;
+      
+      const response = await startServer(modelId, loadConstraints);
+      console.log(response);
+      
+      let isReady = false;
+      let crashError = null;
+      let readyStatus = null;
+      const isOpenVinoModel = modelInfo?.backendType === "openvino-npu";
+      const maxStartupPolls = (isOpenVinoModel || isCoreMLModel) ? 1200 : 240;
+      for (let i = 0; i < maxStartupPolls; i++) {
+        if (cancelLoadRef.current) {
+          crashError = "Model load cancelled by the user.";
+          break;
+        }
+        const status = await getBackendStatus();
+        if (status.loading) {
+          setModelLoadProgress({
+            progress: status.loading.progress || 0,
+            phase: status.loading.phase || "Loading model...",
+            speed: status.loading.speed || "",
+            current: status.loading.current || 0,
+            total: status.loading.total || 0,
+            model: status.loading.model || modelId,
+            backendMode: status.loading.backendMode || status.settings?.backendMode || "",
+            backendBinary: status.loading.backendBinary || status.settings?.backendBinary || "",
+            device: status.loading.device || status.settings?.backendDevice || "",
+          });
+        }
+        if (status.ready) {
+          isReady = true;
+          readyStatus = status;
+          break;
+        }
+        if (status.error) {
+          crashError = status.error;
+          break;
+        }
+        if (!status.running && !status.loading?.active && i > 3) {
+          crashError = "The backend process terminated immediately on startup.";
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+
+      if (isReady) {
+        const loadedModelId = readyStatus?.settings?.backendType === "openvino-npu"
+          ? (readyStatus.settings.model || readyStatus.loading?.model || modelId)
+          : modelId;
+        setModelLoadProgress((prev) => ({
+          ...(prev || {}),
+          progress: 100,
+          phase: "Model ready",
+          speed: "",
+          current: prev?.current || 0,
+          total: prev?.total || 0,
+          model: loadedModelId,
+        }));
+        setActiveModel(loadedModelId);
+        setServerRunning(true);
+      } else {
+        throw new Error(crashError || `Model server failed to respond on port ${backendPort}.`);
+      }
+    } catch (e) {
+      console.error("Failed to load model:", e);
+      if (e.message !== "Model load cancelled by the user.") {
+        showAlert({ title: "Model Load Failed", message: e.message || String(e), danger: true });
+      }
+    } finally {
+      setTimeout(() => setModelLoadProgress(null), 800);
+      setLoadingModelId(null);
+    }
+  };
+
+  const handleUnloadThenLoad = async () => {
+    const pendingLoad = pendingLoadModel;
+    const nextModel = pendingLoad?.modelId;
+    const targetType = pendingLoad?.targetType;
+    setPendingLoadModel(null);
+    await handleUnloadModel(pendingLoad?.activeRuntime);
+    if (nextModel) {
+      if (targetType === "image") {
+        await checkVramAndLoad(nextModel, { skipActiveGuard: true });
+      } else if (targetType === "text") {
+        await loadTextModel(nextModel);
+      } else if (targetType === "speech") {
+        await loadSpeechModel(nextModel);
+      } else if (targetType === "tts") {
+        await loadTtsModel(nextModel);
+      }
+    }
+  };
+
+  const handleUnloadPendingOnly = async () => {
+    const pendingLoad = pendingLoadModel;
+    setPendingLoadModel(null);
+    await handleUnloadModel(pendingLoad?.activeRuntime);
+  };
+
+  const handleUnloadModel = async (runtimeOverride = null) => {
+    const runtime = runtimeOverride?.type ? runtimeOverride : getRuntimeForType(activeModelType);
+    if (!runtime || isUnloading) return;
+
+    if (runtime.type === "image") {
+      if (isUnloading) return;
+      setIsUnloading(true);
+      setUnloadProgress({ progress: 10, phase: "Stopping backend process..." });
+
+      const poll = setInterval(async () => {
+        try {
+          const status = await getBackendStatus();
+          if (status.unloading?.active) {
+            setUnloadProgress({
+              progress: status.unloading.progress || 50,
+              phase: status.unloading.phase || "Unloading model...",
+            });
+          } else {
+            setUnloadProgress((prev) => ({
+              progress: Math.min(95, prev.progress + 10),
+              phase: prev.phase || "Unloading model...",
+            }));
+          }
+        } catch (_) {}
+      }, 300);
+
+      try {
+        await stopServer();
+        setUnloadProgress({ progress: 100, phase: "Model unloaded" });
+        setActiveModel(null);
+        setPendingLoadModel(null);
+        setServerRunning(false);
+      } catch (e) {
+        console.error(e);
+        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+      } finally {
+        clearInterval(poll);
+        setTimeout(() => {
+          setIsUnloading(false);
+          setUnloadProgress({ progress: 0, phase: "" });
+        }, 500);
+      }
+    } else if (runtime.type === "text") {
+      setIsUnloading(true);
+      setUnloadProgress({ progress: 50, phase: "Stopping llama.cpp backend process..." });
+      try {
+        await stopLlm();
+        setActiveLlmModel(null);
+        setLlmRunning(false);
+      } catch (e) {
+        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+      } finally {
+        setIsUnloading(false);
+        setUnloadProgress({ progress: 0, phase: "" });
+      }
+    } else if (runtime.type === "speech") {
+      setIsUnloading(true);
+      setUnloadProgress({ progress: 50, phase: "Stopping whisper.cpp speech runtime..." });
+      try {
+        await stopSpeech();
+        setActiveSpeechModel(null);
+        setSpeechRunning(false);
+      } catch (e) {
+        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+      } finally {
+        setIsUnloading(false);
+        setUnloadProgress({ progress: 0, phase: "" });
+      }
+    } else {
+      setIsUnloading(true);
+      setUnloadProgress({ progress: 50, phase: "Stopping Kokoro TTS runtime..." });
+      try {
+        await stopTts();
+        setActiveTtsModel(null);
+        setTtsRunning(false);
+      } catch (e) {
+        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+      } finally {
+        setIsUnloading(false);
+        setUnloadProgress({ progress: 0, phase: "" });
+      }
+    }
+  };
+
+  const handleDeleteModel = async (filename) => {
+    if (await showConfirm({
+      title: "Delete Model?",
+      message: `Delete "${filename}" from your drive?`,
+      confirmLabel: "Delete",
+      danger: true,
+    })) {
+      try {
+        if (activeModelType === "image") {
+          await deleteModel(filename);
+          if (activeModel === filename) {
+            await handleUnloadModel();
+          }
+        } else if (activeModelType === "text") {
+          await deleteLlmModel(filename);
+          if (activeLlmModel === filename) {
+            await handleUnloadModel();
+          }
+        } else if (activeModelType === "speech") {
+          await deleteSpeechModel(filename);
+          if (activeSpeechModel === filename) {
+            await handleUnloadModel();
+          }
+        } else {
+          await deleteTtsModel(filename);
+          if (activeTtsModel === filename) {
+            await handleUnloadModel();
+          }
+        }
+        await fetchModels();
+      } catch (err) {
+        console.error("Failed to delete model:", err);
+        showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+      }
+    }
+  };
+
+  const executeImport = async (sourcePath, displayName) => {
+    const controller = new AbortController();
+    setImportAbortController(controller);
+    setImportProgress(0);
+    setImportInfo({
+      filename: displayName,
+      speed: "0.0",
+      eta: 0,
+      status: "Initiating file copy..."
+    });
+
+    try {
+      if (activeModelType === "image") {
+        await importModelFile(sourcePath, (progressData) => {
+          setImportProgress(Math.round(progressData.progress));
+          setImportInfo({
+            filename: progressData.filename,
+            speed: progressData.speed_mb_s.toFixed(1),
+            eta: Math.round(progressData.eta_secs),
+            status: progressData.status
+          });
+        }, controller.signal);
+      } else if (activeModelType === "text") {
+        await importLlmModel(sourcePath, (progressData) => {
+          setImportProgress(Math.round(progressData.progress));
+          setImportInfo({
+            filename: progressData.filename,
+            speed: progressData.speed_mb_s.toFixed(1),
+            eta: Math.round(progressData.eta_secs),
+            status: progressData.status
+          });
+        }, controller.signal);
+      } else if (activeModelType === "speech") {
+        await importSpeechModel(sourcePath, (progressData) => {
+          setImportProgress(Math.round(progressData.progress));
+          setImportInfo({
+            filename: progressData.filename,
+            speed: progressData.speed_mb_s.toFixed(1),
+            eta: Math.round(progressData.eta_secs),
+            status: progressData.status
+          });
+        }, controller.signal);
+      } else {
+        await importTtsModel(sourcePath, (progressData) => {
+          setImportProgress(Math.round(progressData.progress));
+          setImportInfo({
+            filename: progressData.filename,
+            speed: progressData.speed_mb_s.toFixed(1),
+            eta: Math.round(progressData.eta_secs),
+            status: progressData.status
+          });
+        }, controller.signal);
+      }
+
+      await fetchModels();
+    } catch (err) {
+      console.error("Import failed:", err);
+      if (err.name !== "AbortError") {
+        showAlert({ title: "Import Failed", message: err.message || String(err), danger: true });
+      }
+    } finally {
+      setImportProgress(null);
+      setImportAbortController(null);
+    }
+  };
+
+  const handleCancelImport = () => {
+    if (importAbortController) {
+      importAbortController.abort();
+    }
+  };
+
+  const handleImportFile = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      executeImport(file, file.name);
+    }
+    e.target.value = "";
+  };
+
+  const isUrlDownloading = Boolean(downloadingModelId);
+
+  return (
+    <div className="workspace-area">
+      <div className="workspace-title-section">
+        <h2 className="workspace-title">Model Manager</h2>
+        <p className="workspace-subtitle">
+          Manage local files and download recommended weights directly to your local models folder.
+        </p>
+      </div>
+
+      {/* Tab Selector for Image vs Text */}
+      <div style={{ display: "flex", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px", marginBottom: "20px" }}>
+        <button
+          className={`m3-btn ${activeModelType === "image" ? "m3-btn-filled" : "m3-btn-outlined"}`}
+          onClick={() => setActiveModelType("image")}
+          style={{ height: "40px", padding: "0 20px" }}
+        >
+          Image Models (SD)
+        </button>
+        <button
+          className={`m3-btn ${activeModelType === "text" ? "m3-btn-filled" : "m3-btn-outlined"}`}
+          onClick={() => setActiveModelType("text")}
+          style={{ height: "40px", padding: "0 20px" }}
+        >
+          Text Models (GGUF)
+        </button>
+        <button
+          className={`m3-btn ${activeModelType === "speech" ? "m3-btn-filled" : "m3-btn-outlined"}`}
+          onClick={() => setActiveModelType("speech")}
+          style={{ height: "40px", padding: "0 20px" }}
+        >
+          Speech Models (Whisper)
+        </button>
+        <button
+          className={`m3-btn ${activeModelType === "tts" ? "m3-btn-filled" : "m3-btn-outlined"}`}
+          onClick={() => setActiveModelType("tts")}
+          style={{ height: "40px", padding: "0 20px" }}
+        >
+          TTS Models (Kokoro)
+        </button>
+      </div>
+
+
+
+      {/* Active Model Status Tonal Box */}
+      {activeModelType === "image" && activeModel && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", background: "var(--md-sys-color-primary-container)", color: "var(--md-sys-color-on-primary-container)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h4 style={{ fontWeight: 700 }}>Active Model: {activeModel}</h4>
+              <p style={{ fontSize: "0.85rem", marginTop: "2px", opacity: 0.9 }}>
+                The local C++ stable-diffusion server is running. Real-time telemetry is displaying performance status in the top bar.
+              </p>
+              {(backendInfo.backendMode || backendInfo.backendDevice || backendInfo.backendBinary) && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px" }}>
+                  {backendInfo.backendMode && (
+                    <span className="status-chip" style={{ cursor: "default" }}>
+                      <HardDrive size={14} />
+                      <span>Loaded on {backendInfo.backendMode}</span>
+                    </span>
+                  )}
+                  {backendInfo.backendDevice && (
+                    <span className="status-chip" style={{ cursor: "default" }}>
+                      <span>{backendInfo.backendDevice}</span>
+                    </span>
+                  )}
+                  {backendInfo.backendBinary && (
+                    <span className="status-chip" style={{ cursor: "default" }}>
+                      <span>{backendInfo.backendBinary}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeModelType === "text" && activeLlmModel && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", background: "var(--md-sys-color-primary-container)", color: "var(--md-sys-color-on-primary-container)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h4 style={{ fontWeight: 700 }}>Active Text Model: {activeLlmModel}</h4>
+              <p style={{ fontSize: "0.85rem", marginTop: "2px", opacity: 0.9 }}>
+                The local C++ llama.cpp server is running. Chat requests can be sent via the Text Chat interface.
+              </p>
+              {backendInfo.llmBackendMode && (
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <span className="status-chip" style={{ cursor: "default", background: "rgba(255,255,255,0.15)", color: "inherit", border: "1px solid rgba(255,255,255,0.2)" }}>
+                    <span>{backendInfo.llmBackendMode}</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeModelType === "speech" && activeSpeechModel && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", background: "var(--md-sys-color-primary-container)", color: "var(--md-sys-color-on-primary-container)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h4 style={{ fontWeight: 700 }}>Active Speech Model: {activeSpeechModel}</h4>
+              <p style={{ fontSize: "0.85rem", marginTop: "2px", opacity: 0.9 }}>
+                The local whisper.cpp runtime is ready. Speech Transcriber can process WAV recordings and uploads.
+              </p>
+              {backendInfo.speechBackendMode && (
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <span className="status-chip" style={{ cursor: "default", background: "rgba(255,255,255,0.15)", color: "inherit", border: "1px solid rgba(255,255,255,0.2)" }}>
+                    <span>{backendInfo.speechBackendMode}</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeModelType === "tts" && activeTtsModel && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", background: "var(--md-sys-color-primary-container)", color: "var(--md-sys-color-on-primary-container)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h4 style={{ fontWeight: 700 }}>Active TTS Model: {activeTtsModel}</h4>
+              <p style={{ fontSize: "0.85rem", marginTop: "2px", opacity: 0.9 }}>
+                The local Kokoro ONNX runtime is ready. Text to Speech can generate WAV narration.
+              </p>
+              {backendInfo.ttsBackendMode && (
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <span className="status-chip" style={{ cursor: "default", background: "rgba(255,255,255,0.15)", color: "inherit", border: "1px solid rgba(255,255,255,0.2)" }}>
+                    <span>{backendInfo.ttsBackendMode}</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Loading Progress Bar */}
+      {modelLoadProgress && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", marginTop: "24px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h4 style={{ fontWeight: 600 }}>Loading Weights: {modelLoadProgress.model}</h4>
+            <button className="m3-btn m3-btn-error" style={{ height: "34px", padding: "0 14px" }} onClick={handleCancelLoad}>
+              <Square size={14} />
+              <span>Cancel Load</span>
+            </button>
+          </div>
+          <div className="model-progress-section" style={{ margin: "12px 0 6px 0" }}>
+            <div className="model-progress-label">
+              <span>
+                {modelLoadProgress.phase}
+                {modelLoadProgress.speed ? ` (${modelLoadProgress.speed})` : ""}
+              </span>
+              <span>
+                {modelLoadProgress.total > 0
+                  ? `Loaded ${modelLoadProgress.current} / ${modelLoadProgress.total} tensors`
+                  : `${Math.round(modelLoadProgress.progress)}%`}
+              </span>
+            </div>
+            <div className="model-progress-bar">
+              <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, modelLoadProgress.progress))}%`, transition: "width 0.2s ease" }}></div>
+            </div>
+            {(modelLoadProgress.backendMode || modelLoadProgress.device) && (
+              <div style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", marginTop: "6px", lineHeight: "1.4" }}>
+                <div>
+                  Initializing {modelLoadProgress.backendMode || "backend"}
+                  {modelLoadProgress.device ? ` • ${modelLoadProgress.device}` : ""}
+                </div>
+                {(modelLoadProgress.backendMode === "Apple NPU" || modelLoadProgress.backendMode === "Apple Neural Engine (NPU)") && (
+                  <div style={{ color: "var(--md-sys-color-primary)", marginTop: "4px", fontWeight: "500" }}>
+                    ⚠️ Note: The first time loading this model, compilation on the Apple Neural Engine (NPU) can take 3–4 minutes. Subsequent loads will be almost instant.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Unloading Progress Bar */}
+      {isUnloading && activeModelType === "image" && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-error)", marginTop: "24px" }}>
+          <h4 style={{ fontWeight: 600 }}>{unloadProgress.phase || "Unloading active model..."}</h4>
+          <div className="model-progress-section" style={{ margin: "12px 0 0 0" }}>
+            <div className="model-progress-bar">
+              <div className="model-progress-fill" style={{ width: `${unloadProgress.progress}%`, background: "var(--md-sys-color-error)", transition: "width 0.15s ease" }}></div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Detected Local Models Section */}
+      <div className="m3-card" style={{ marginTop: "24px" }}>
+        <h3 className="m3-card-title">
+          <Database size={18} style={{ color: "var(--md-sys-color-primary)" }} />
+          Local {activeModelType === "image" ? "Image" : activeModelType === "text" ? "Text" : activeModelType === "speech" ? "Speech" : "TTS"} Models ({displayedLocalModels.length})
+        </h3>
+        
+        {isLoadingModels ? (
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", padding: "24px 0", color: "var(--md-sys-color-outline)" }}>
+            <RefreshCw className="progress-spinner" size={16} />
+            <span style={{ fontSize: "0.9rem" }}>Scanning models folder...</span>
+          </div>
+        ) : displayedLocalModels.length === 0 ? (
+          <p style={{ fontSize: "0.9rem", color: "var(--md-sys-color-outline)", textAlign: "center", padding: "16px 0" }}>
+            {activeModelType === "image"
+              ? "No image models detected in app/models/. Download from the library below or import a file."
+              : activeModelType === "text"
+              ? "No text models detected in app/llm-models/. Download from the library below or import a file."
+              : activeModelType === "speech"
+              ? "No speech models detected in app/speech-models/. Download from the library below or import a .bin file."
+              : "No TTS models detected in app/tts-models/. Install Kokoro from the library below or import a .json manifest."}
+          </p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            {displayedLocalModels.map((model) => {
+              const filename = model.filename;
+              const isActive = activeModelType === "image" ? activeModel === filename : activeModelType === "text" ? activeLlmModel === filename : activeModelType === "speech" ? activeSpeechModel === filename : activeTtsModel === filename;
+              
+              return (
+                <div 
+                  key={filename} 
+                  style={{ 
+                    display: "flex", 
+                    justifyContent: "space-between", 
+                    alignItems: "center", 
+                    padding: "12px 16px", 
+                    background: isActive ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-surface-variant)",
+                    color: isActive ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface-variant)",
+                    borderRadius: "var(--md-shape-corner-medium)",
+                    border: "1px solid var(--md-sys-color-outline-variant)"
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>{filename}</span>
+                    <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>
+                      {activeModelType === "image"
+                        ? (model.backendType === "openvino-npu" ? "OpenVINO NPU Model" : model.format || "Local Weights File")
+                        : activeModelType === "text"
+                        ? "llama.cpp GGUF Model"
+                        : activeModelType === "speech"
+                        ? `${model.language || "Whisper"} Model`
+                        : "Kokoro ONNX Model"
+                      } • {model.size || formatBytes(model.sizeBytes)}
+                    </span>
+                  </div>
+                  
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    {isActive ? (
+                      <button className="m3-btn m3-btn-error" style={{ height: "36px", padding: "0 16px" }} onClick={() => handleUnloadModel()} disabled={isUnloading}>
+                        {isUnloading ? <RefreshCw className="progress-spinner" size={14} /> : <Trash2 size={14} />}
+                        <span>{isUnloading ? "Unloading" : "Unload"}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button 
+                          className="m3-btn m3-btn-filled" 
+                          style={{ height: "36px", padding: "0 16px" }} 
+                          onClick={() => handleLoadModel(filename)}
+                          disabled={isBusy}
+                        >
+                          {loadingModelId === filename ? (
+                            <RefreshCw className="progress-spinner" size={14} />
+                          ) : (
+                            <Database size={14} />
+                          )}
+                          <span>{loadingModelId === filename ? "Loading" : "Load"}</span>
+                        </button>
+                        <button
+                          className="m3-btn m3-btn-error"
+                          style={{ height: "36px", width: "36px", padding: 0, minWidth: "36px" }}
+                          onClick={() => handleDeleteModel(filename)}
+                          disabled={isBusy}
+                          title="Delete from models folder"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="workspace-title-section" style={{ marginTop: "32px", marginBottom: "16px" }}>
+        <h3 className="m3-card-title">
+          <Library size={20} style={{ color: "var(--md-sys-color-primary)" }} />
+          {activeModelType === "text" ? "Hugging Face Model Library" : activeModelType === "speech" ? "Speech Model Library" : activeModelType === "tts" ? "TTS Model Library" : "Model Library"}
+        </h3>
+        {batchEnabled && (
+          <p style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", margin: "6px 0 0", maxWidth: 640 }}>
+            <ListChecks size={13} style={{ verticalAlign: "-2px" }} /> Batch mode: tick several models below, then press <b>Download selected</b> — image and text models download <b>in parallel</b> (up to 3 at once) for maximum speed. Speech/TTS models download one after another.
+          </p>
+        )}
+      </div>
+
+      {/* Batch selection bar */}
+      {batchEnabled && selectedKeys.length > 0 && !queueRunning && (
+        <div className="m3-card batch-selection-bar" style={{ margin: "0 0 16px", padding: "12px 16px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: "4px solid var(--md-sys-color-primary)" }}>
+          <ListChecks size={18} style={{ color: "var(--md-sys-color-primary)" }} />
+          <span style={{ fontSize: "0.85rem", fontWeight: 600, flex: 1 }}>
+            {selectedKeys.length} model{selectedKeys.length > 1 ? "s" : ""} selected
+          </span>
+          <button className="m3-btn m3-btn-filled" style={{ display: "flex", gap: 6, alignItems: "center", height: 36 }} onClick={startBatchQueue}>
+            <Play size={14} />
+            <span>Download selected</span>
+          </button>
+          <button className="m3-btn m3-btn-outlined" style={{ height: 36 }} onClick={() => setSelectedKeys([])}>
+            Clear selection
+          </button>
+        </div>
+      )}
+
+      {/* Batch queue panel */}
+      {queueItems.length > 0 && (
+        <div className="m3-card" style={{ margin: "0 0 16px", padding: "16px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+            <ListChecks size={18} style={{ color: "var(--md-sys-color-primary)" }} />
+            <h4 style={{ fontWeight: 700, margin: 0, flex: 1 }}>
+              Batch Download Queue
+            </h4>
+            <span style={{ fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
+              {queueItems.filter((i) => i.status === "done").length}/{queueItems.length} completed
+            </span>
+            {queueRunning ? (
+              <button className="m3-btn m3-btn-error" style={{ display: "flex", gap: 6, alignItems: "center", height: 34 }} onClick={cancelBatchQueue}>
+                <Square size={13} />
+                <span>Stop queue</span>
+              </button>
+            ) : (
+              <button className="m3-btn m3-btn-outlined" style={{ height: 34 }} onClick={clearQueue}>
+                Clear
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {queueItems.map((item) => (
+              <div key={item.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)" }}>
+                {item.status === "done" ? (
+                  <CheckCircle2 size={16} style={{ color: "#2e7d32", flexShrink: 0 }} />
+                ) : item.status === "error" ? (
+                  <X size={16} style={{ color: "var(--md-sys-color-error)", flexShrink: 0 }} />
+                ) : item.status === "cancelled" ? (
+                  <Circle size={16} style={{ color: "var(--md-sys-color-outline)", flexShrink: 0 }} />
+                ) : item.status === "downloading" ? (
+                  <RefreshCw className="progress-spinner" size={16} style={{ flexShrink: 0 }} />
+                ) : (
+                  <Circle size={16} style={{ color: "var(--md-sys-color-outline)", flexShrink: 0 }} />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <span style={{ fontSize: "0.78rem", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={item.name}>
+                      {item.name}
+                    </span>
+                    <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", textTransform: "capitalize", flexShrink: 0 }}>
+                      {item.status === "error" ? "failed" : item.status}
+                    </span>
+                  </div>
+                  {(item.status === "downloading" || item.status === "done") && (
+                    <div className="model-progress-bar" style={{ marginTop: 4 }}>
+                      <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, item.progress))}%`, transition: "width 0.2s ease" }}></div>
+                    </div>
+                  )}
+                  {item.speed && item.status === "downloading" && (
+                    <div style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)", marginTop: 2 }}>{item.speed}</div>
+                  )}
+                  {item.error && (
+                    <div style={{ fontSize: "0.68rem", color: "var(--md-sys-color-error)", marginTop: 2 }}>{item.error}</div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeModelType === "text" && plugins?.hfSearch?.enabled !== false && (
+        <div className="model-discovery-controls">
+          <div className="model-search-box">
+            <Search size={18} />
+            <input
+              type="search"
+              value={modelSearch}
+              onChange={(event) => setModelSearch(event.target.value)}
+              placeholder="Search Hugging Face GGUF models..."
+              aria-label="Search Hugging Face models"
+            />
+            {modelSearch && (
+              <button type="button" onClick={() => setModelSearch("")} title="Clear search" aria-label="Clear model search">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <div className="model-filter-row" aria-label="Model filters">
+            {MODEL_FILTERS.map((filter) => {
+              const selected = selectedFilters.includes(filter.id);
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  className={`model-filter-chip ${selected ? "selected" : ""}`}
+                  onClick={() => toggleModelFilter(filter.id)}
+                  aria-pressed={selected}
+                >
+                  {filter.label}
+                  {selected && <X size={14} />}
+                </button>
+              );
+            })}
+            {selectedFilters.length > 0 && (
+              <button type="button" className="model-filter-clear" onClick={() => setSelectedFilters([])}>
+                Clear filters
+              </button>
+            )}
+          </div>
+          {isSearchingModels && (
+            <div className="model-discovery-loading">
+              <RefreshCw className="progress-spinner" size={16} />
+              <span>Loading models from Hugging Face...</span>
+            </div>
+          )}
+          {modelSearchError && (
+            <div className="model-search-warning">
+              {modelSearchError} Showing the built-in fallback catalog.
+            </div>
+          )}
+        </div>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        {activeModelType === "text" && hasHuggingFaceResults && !isSearchingModels && displayedHuggingFaceModels.length === 0 && (
+          <div className="m3-card model-search-empty">
+            No downloadable single-file GGUF models matched this search and filter combination.
+          </div>
+        )}
+        {visibleModelLibrary.filter((section) => section.items.length > 0).map((section) => (
+          <div key={section.group} className="m3-card" style={{ margin: 0 }}>
+            <h4 style={{ fontWeight: 700, marginBottom: "12px" }}>{section.group}</h4>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "12px" }}>
+              {section.items.map((model) => {
+                const hasMainModel = modelNames.includes(model.filename);
+                const hasProjector = !model.projectorFilename || allModelNames.includes(model.projectorFilename);
+                const needsProjector = Boolean(hasMainModel && model.projectorFilename && !hasProjector);
+                const installed = hasMainModel && hasProjector;
+                const downloading = downloadingModelId === model.filename || downloadingModelId === model.projectorFilename || downloadingModelId === `${model.filename}.zip`;
+                const systemTier = getHardwareTier(specs);
+                const isRecommended = typeof model.recommendedFit === "boolean"
+                  ? model.recommendedFit
+                  : model.recommendedTiers && model.recommendedTiers.includes(systemTier);
+                const fitLabel = model.fitLabel || "Recommended Fit";
+                return (
+                  <div key={`${model.id || section.group}:${model.filename}`} style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "14px", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)", borderRadius: "var(--md-shape-corner-medium)" }}>
+                    {batchEnabled && !installed && model.backendType !== "openvino-npu" && !queueRunning && (
+                      <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: "0.75rem", color: "var(--md-sys-color-on-surface-variant)", userSelect: "none" }}>
+                        <input
+                          type="checkbox"
+                          checked={selectedKeys.includes(libraryKeyOf(model))}
+                          onChange={() => toggleLibrarySelection(model)}
+                          disabled={downloadingModelId !== null}
+                          style={{ width: 16, height: 16, accentColor: "var(--md-sys-color-primary)" }}
+                        />
+                        Add to batch download
+                      </label>
+                    )}
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <span style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                        {model.name}
+                        {isRecommended && (
+                          <span title={model.fitReason || `Recommended for ${systemTier} tier hardware`} style={{
+                            fontSize: "0.68rem", 
+                            color: "#2e7d32", 
+                            background: "#e8f5e9", 
+                            padding: "2px 6px", 
+                            borderRadius: "4px", 
+                            fontWeight: "bold",
+                            border: "1px solid #c8e6c9" 
+                          }}>
+                            [{fitLabel}]
+                          </span>
+                        )}
+                      </span>
+                      <span style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)" }}>
+                        {model.format} {model.resolution && model.resolution !== "N/A" && `• ${model.resolution}`}
+                      </span>
+                      {model.size && model.size !== "Unknown" ? (
+                        <span style={{ fontSize: "0.75rem", color: "var(--md-sys-color-on-surface-variant)", fontWeight: 600 }}>
+                          File size: {model.size}
+                        </span>
+                      ) : model.approxSize ? (
+                        <span style={{ fontSize: "0.75rem", color: "var(--md-sys-color-on-surface-variant)", fontWeight: 600 }}>
+                          File size: approx. {model.approxSize}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p style={{ fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.35, margin: 0 }}>
+                      {model.notes}
+                    </p>
+                    {downloading && (
+                      <div className="model-progress-section" style={{ marginTop: "2px" }}>
+                        <div className="model-progress-label">
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                            <span className="loading-dot"></span>
+                            Downloading
+                          </span>
+                          <span>{downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
+                        </div>
+                        <div className="model-progress-bar">
+                          <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, downloadProgress))}%`, transition: "width 0.2s ease" }}></div>
+                        </div>
+                        {downloadSpeed && (
+                          <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", marginTop: "4px" }}>
+                            {downloadSpeed}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <button
+                      className={installed ? "m3-btn m3-btn-tonal" : "m3-btn m3-btn-filled"}
+                      style={{ height: "36px", marginTop: "auto" }}
+                      onClick={() => handleLibraryDownload(model)}
+                      disabled={installed || downloadingModelId !== null}
+                    >
+                      {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
+                      <span>{installed ? "Downloaded" : downloading ? "Downloading" : needsProjector ? "Download Vision File" : "Download"}</span>
+                    </button>
+                    <a
+                      href={model.pageUrl || model.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        alignSelf: "center",
+                        color: "var(--md-sys-color-primary)",
+                        fontSize: "0.75rem",
+                        fontWeight: 600,
+                        lineHeight: 1.2,
+                        textDecoration: "none",
+                      }}
+                    >
+                      {model.pageUrl ? "View on Hugging Face" : "Save to Downloads folder"}
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        {activeModelType === "text" && hasHuggingFaceResults && hasMoreModels && !isSearchingModels && (
+          <button
+            type="button"
+            className="m3-btn m3-btn-tonal model-load-more"
+            onClick={handleLoadMoreModels}
+            disabled={isLoadingMoreModels}
+          >
+            {isLoadingMoreModels && <RefreshCw className="progress-spinner" size={16} />}
+            <span>{isLoadingMoreModels ? "Loading more models..." : "Load More"}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Local Drag and Drop Importer */}
+      <div className="workspace-title-section" style={{ marginTop: "32px", marginBottom: "16px" }}>
+        <h3 className="m3-card-title">
+          <FolderOpen size={20} style={{ color: "var(--md-sys-color-primary)" }} />
+          Local Model Import
+        </h3>
+      </div>
+      {/* Importing Progress Bar */}
+      {importProgress !== null && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", marginTop: "24px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+            <h4 style={{ fontWeight: 600 }}>Copying Model to local folder: {importInfo.filename}</h4>
+            <button className="m3-btn m3-btn-error" style={{ height: "34px", padding: "0 14px" }} onClick={handleCancelImport}>
+              <Square size={14} />
+              <span>Stop Import</span>
+            </button>
+          </div>
+          <div className="model-progress-section" style={{ margin: "12px 0 6px 0" }}>
+            <div className="model-progress-label">
+              <span>{importInfo.status} ({importInfo.speed} MB/s)</span>
+              <span>{importProgress}% ({importInfo.eta}s remaining)</span>
+            </div>
+            <div className="model-progress-bar">
+              <div className="model-progress-fill" style={{ width: `${importProgress}%`, transition: "width 0.15s ease" }}></div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "16px", marginTop: "16px" }}>
+        <label className="import-box" style={{ margin: 0, height: "100%", justifyContent: "center" }}>
+          <input
+            type="file"
+            style={{ display: "none" }}
+            accept={activeModelType === "image" ? ".safetensors,.ckpt" : activeModelType === "text" ? ".gguf" : activeModelType === "speech" ? ".bin" : ".json"}
+            onChange={handleImportFile}
+            disabled={importProgress !== null}
+          />
+          <FolderOpen className="import-icon" />
+          <span style={{ fontWeight: 600 }}>Choose weights file</span>
+          <span style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", textAlign: "center" }}>
+            Select {activeModelType === "image" ? "`.safetensors` or `.ckpt` weights." : activeModelType === "text" ? "`.gguf` weights." : activeModelType === "speech" ? "`whisper.cpp .bin` weights." : "`Kokoro .json` manifest."}
+          </span>
+        </label>
+
+        {plugins?.hfImport?.enabled !== false && (
+        <div className="m3-card" style={{ display: "flex", flexDirection: "column", justifyContent: "center", margin: 0, padding: "20px" }}>
+          <h4 style={{ fontWeight: 600, marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
+            <DownloadCloud size={16} />
+            Download Model from URL
+          </h4>
+          <p style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", marginBottom: "12px" }}>
+            Paste a Hugging Face <b>model page</b> link (e.g. <code>https://huggingface.co/owner/repo</code>) or any direct file link and it is resolved and downloaded straight to the right models folder — no need to find the exact file.
+          </p>
+          {isUrlDownloading ? (
+            <div className="model-progress-section" style={{ marginTop: "0px" }}>
+              <div className="model-progress-label">
+                <span style={{ fontSize: "0.75rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "200px" }} title={downloadingModelId}>
+                  {downloadingModelId}
+                </span>
+                <span>{downloadProgress}%</span>
+              </div>
+              <div className="model-progress-bar" style={{ margin: "4px 0" }}>
+                <div className="model-progress-fill" style={{ width: `${downloadProgress}%`, transition: "width 0.15s ease" }}></div>
+              </div>
+              <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", marginTop: "2px" }}>
+                {downloadSpeed}
+              </div>
+              <button className="m3-btn m3-btn-error" style={{ height: "34px", padding: "0 14px", marginTop: "10px" }} onClick={handleCancelDownload}>
+                <Square size={14} />
+                <span>Stop Download</span>
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleUrlDownloadSubmit} style={{ display: "flex", gap: "8px" }}>
+              <input
+                type="text"
+                className="m3-input"
+                style={{ flex: 1, height: "40px" }}
+                placeholder="Paste a Hugging Face model link or direct URL..."
+                value={downloadUrl}
+                onChange={(e) => setDownloadUrl(e.target.value)}
+                disabled={downloadingModelId !== null}
+              />
+              <button 
+                type="submit" 
+                className="m3-btn m3-btn-filled" 
+                style={{ height: "40px" }}
+                disabled={downloadingModelId !== null}
+              >
+                Download
+              </button>
+            </form>
+          )}
+        </div>
+        )}
+      </div>
+
+      {pendingLoadModel && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
+          <div className="m3-card" style={{ maxWidth: "460px", width: "100%", margin: 0, border: "1px solid var(--md-sys-color-outline-variant)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <AlertTriangle size={22} style={{ color: "var(--md-sys-color-error)" }} />
+              <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>Model Already Active</h3>
+            </div>
+            <p style={{ fontSize: "0.9rem", color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.45, marginBottom: "16px" }}>
+              "{pendingLoadModel.activeRuntime?.model}" is already loaded as a {pendingLoadModel.activeRuntime?.label || "model"} model. Unload it before loading "{pendingLoadModel.modelId}" as a {getModelTypeLabel(pendingLoadModel.targetType)} model.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+              <button className="m3-btn m3-btn-outlined" onClick={() => setPendingLoadModel(null)} disabled={isUnloading}>
+                Cancel
+              </button>
+              <button className="m3-btn m3-btn-error" onClick={handleUnloadPendingOnly} disabled={isUnloading}>
+                <Trash2 size={14} />
+                <span>Unload</span>
+              </button>
+              <button className="m3-btn m3-btn-filled" onClick={handleUnloadThenLoad} disabled={isUnloading}>
+                {isUnloading ? <RefreshCw className="progress-spinner" size={14} /> : <RefreshCw size={14} />}
+                <span>Unload and Load</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {vramWarning && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
+          <div className="m3-card" style={{ maxWidth: "480px", width: "100%", margin: 0, padding: "24px", border: "1px solid var(--md-sys-color-error)", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.45)", background: "var(--md-sys-color-surface)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
+              <AlertTriangle size={28} style={{ color: "var(--md-sys-color-error)" }} />
+              <h3 style={{ fontSize: "1.2rem", fontWeight: 700, margin: 0, color: "var(--md-sys-color-on-surface)" }}>VRAM Limit Exceeded</h3>
+            </div>
+            <p style={{ fontSize: "0.92rem", color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.5, marginBottom: "20px", margin: 0 }}>
+              The model <strong style={{ color: "var(--md-sys-color-on-surface)" }}>{vramWarning.modelId}</strong> is approximately <strong>{vramWarning.modelSizeGb.toFixed(1)} GB</strong>, which exceeds your currently available GPU VRAM of <strong>{vramWarning.freeVramGb.toFixed(1)} GB free</strong> (out of {vramWarning.totalVramGb.toFixed(1)} GB total).
+              <br /><br />
+              Loading this model on your GPU may fail, crash the backend, or cause extremely slow generation due to memory spilling.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", flexWrap: "wrap" }}>
+              <button 
+                className="m3-btn m3-btn-outlined" 
+                onClick={() => setVramWarning(null)}
+              >
+                Cancel
+              </button>
+              <button 
+                className="m3-btn m3-btn-tonal"
+                style={{ borderColor: "var(--md-sys-color-primary)", color: "var(--md-sys-color-primary)" }}
+                onClick={async () => {
+                  const targetModel = vramWarning.modelId;
+                  setVramWarning(null);
+                  if (setConstraints) {
+                    setConstraints((prev) => ({
+                      ...prev,
+                      backendType: "cpu",
+                      useGpu: false,
+                    }));
+                  }
+                  const cpuConstraints = {
+                    ...constraints,
+                    backendType: "cpu",
+                    useGpu: false,
+                  };
+                  await performLoadModel(targetModel, cpuConstraints);
+                }}
+              >
+                Load on CPU
+              </button>
+              <button 
+                className="m3-btn m3-btn-error" 
+                onClick={async () => {
+                  const targetModel = vramWarning.modelId;
+                  setVramWarning(null);
+                  await performLoadModel(targetModel);
+                }}
+              >
+                Proceed anyway (GPU)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default memo(ModelManager);

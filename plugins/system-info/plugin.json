@@ -1,0 +1,8 @@
+{
+  "key": "system-info",
+  "label": "System Info Export",
+  "description": "Example external plugin. Returns host OS/CPU/RAM/GPU info as JSON when run from the Plugins tab.",
+  "version": "1.0.0",
+  "category": "External Plugins",
+  "script": "run.cjs"
+}
