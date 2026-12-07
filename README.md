@@ -66,6 +66,7 @@ It unifies four major local AI capabilities into one high-performance desktop in
 *   **Local Output Gallery:** Saves generated images side-by-side with prompt parameters and metadata JSON files.
 *   **🕵️ Uncensored Model Library:** One-click curated uncensored text models (Gemma 2 Abliterated, Gemma 4 Heretic, Qwen 3.5 9B, NemoMix 12B, Dolphin, Mistral…) and uncensored image checkpoints (Pony Diffusion V6 XL…).
 *   **🧑‍💻 Studio Code Agent (built-in):** A Claude-Code-style agent that runs entirely on your local model — it lists, reads, writes and edits files, searches the project, runs tests and commands, searches the web and fetches pages inside a sandboxed workspace folder. Commands are opt-in, destructive ones are blocked, and every tool call is shown in the transcript. No cloud key, no account. See [docs/AGENT.md](docs/AGENT.md).
+*   **🎯 Coach Studio:** A real coaching agent — periodized plans (strength, endurance, fat loss, mobility, learning, focus, sleep, habits, mindfulness), daily check-ins, habits, long-term memory, a live scoreboard (readiness, momentum, adherence, streaks, heatmap, weekly review), 10 Markdown **skill** playbooks you can toggle or extend, and real **MCP** servers (stdio or HTTP) whose tools the coach can call. Works fully offline, and still answers from the plan when no model is loaded. See [docs/COACH.md](docs/COACH.md).
 *   **🤖 AI Agents (CLI):** Install and run real coding agents — **Qwen Code, Aider, OpenCode, Claude Code, Codex** — from the web UI, with a live output console. **One-click auto-install** (no terminal) installs the agent **and connects it to your local llama.cpp server automatically** once the install finishes, for fully offline coding.
 *   **🖥️ Server Tab:** Launch, stop and diagnose the local runtimes (llama.cpp, Stable Diffusion, whisper, Kokoro) — live status, ports, the exact model-loading error, and a live in-memory log tail.
 *   **⌨️ Terminal Tab:** A real, persistent web terminal that runs shell commands on the local server (in the project folder) — uses Git Bash on Windows so Unix commands (`ls`, `pwd`, `grep`, `tar`) work, and keeps your session state (`cd`, `export`, current folder) alive between commands. Install tools or fix models without leaving the browser.
@@ -314,12 +315,15 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 |---|---|
 | **Install & History** | Shows install status of every component (Node, llama.cpp, whisper, Kokoro, SD backend), model counts, free disk space, and a log of every model you've loaded. |
 | **AI Agents** | Install & run local coding agents (**Qwen Code, Aider, OpenCode, Claude Code, Codex**) with a live output console. Works with your local GGUF models or cloud APIs. |
+| **Coach Studio** | A coaching agent that keeps the plan and the scoreboard: periodized blocks, check-ins, habits, memory, skill playbooks, MCP tools, momentum and weekly reviews. Full reference: [docs/COACH.md](docs/COACH.md). |
 | **Video Generator** | Three providers: **Local animated GIF** (offline, no API key — frames from your SD model), **MiniMax H3** (768P/2K), or any OpenAI-compatible endpoint. Tasks are tracked and videos land in `app/videos/`. |
 | **Plugins** | A **33-plugin library** in 5 categories (Generation, Conversation & Agents, Internet & Models, Hardware & Backends, Interface & UX) — including Batch Model Downloads, One-Click Agent Install and Connect Local Server to Agents. Disabling a gated plugin hides its feature from the UI. |
 | **Text Chat extras** | 🌐 Web search toggle, 🎤 voice input (10+ languages), 🔊 spoken replies (voice-chat mode), DeepThink reasoning. |
 | **TTS** | 50+ Kokoro voices across 9 languages (incl. French Siwis) + one-click system-voice playback for many more languages. |
 
 > **Voice Chat:** In the Text Chat tab, press the 🎤 **Voice** button, pick a language (FR, EN, ES, DE…), and speak. Your words are transcribed, answered by the local LLM, and the reply is read aloud automatically when **Talk** mode is on.
+
+> **Coach Studio:** Open the **Coach Studio** tab → **Edit profile** (goal, focus, days per week) → **Build my plan** → check in each day. Talk to the coach in plain language: *"I'm exhausted today"*, *"move Thursday to Saturday"*, *"what did I actually complete this week?"*. It logs sessions, habits and memories with real tools, and connected MCP servers give it calendars, notes or files to work with.
 
 > **AI Agents:** Open the **AI Agents** tab → pick an agent (e.g. Qwen Code) → press **⚡ Auto-install** (or follow the one-line install command in a terminal) → press **Refresh** → optionally press **Connect local** to run it against your loaded local model → write a prompt and press **Run**. Output streams into the on-screen console.
 
@@ -348,6 +352,7 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 * [**Model Downloads**](docs/MODELS.md) — the curated model list with direct Hugging Face links.
 * [**Single Executable**](docs/EXE.md) — building, moving and troubleshooting the one-file studio.
 * [**Studio Code Agent**](docs/AGENT.md) — the built-in coding agent, its tools, sandbox and limits.
+* [**Coach Studio**](docs/COACH.md) — plans, check-ins, metrics, skills, MCP servers and the coach API.
 * [**Portable Bundle & CLI**](docs/CLI.md) — the `.tar.gz` bundle, `studio` commands and auto-update.
 
 ---

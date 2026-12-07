@@ -20,6 +20,7 @@ const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
 const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
+const { createCoachManager } = require("./coach.cjs");
 const { buildFramePlan, renderFrames, LOOP_MODES } = require("./video-frames.cjs");
 const pluginStore = require("./plugins.cjs");
 const audioEngine = require("./audio.cjs");
@@ -432,6 +433,54 @@ function getAgentManager() {
     });
   }
   return agentManager;
+}
+
+// ---- Coach Studio ----------------------------------------------------------
+
+let coachManager = null;
+
+// The coach uses the same model backend as the code agent, with a warmer
+// temperature and a larger answer budget.
+async function coachLlmChat(messages, options = {}) {
+  const backend = agentBackend();
+  if (backend.source === "local" && !llmReady) {
+    throw new Error("No local text model is loaded.");
+  }
+  const headers = { "Content-Type": "application/json" };
+  if (backend.apiKey) headers.Authorization = `Bearer ${backend.apiKey}`;
+  const data = await requestJson(`${backend.url}/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model: backend.model,
+      messages,
+      temperature: Number.isFinite(Number(options.temperature)) ? Number(options.temperature) : 0.6,
+      max_tokens: Number(options.maxTokens) || 1200,
+      stream: false,
+    }),
+  }, 300000);
+  const content = data?.choices?.[0]?.message?.content;
+  return typeof content === "string" ? content : "";
+}
+
+function getCoachManager() {
+  if (!coachManager) {
+    coachManager = createCoachManager({
+      root: ROOT,
+      chat: coachLlmChat,
+      search: agentWebSearch,
+      llmStatus: () => {
+        const backend = agentBackend();
+        return {
+          ready: agentReady(),
+          model: agentReady() ? backend.model : "",
+          source: backend.source,
+          origin: backend.origin,
+        };
+      },
+    });
+  }
+  return coachManager;
 }
 let llmError = null;
 const SERVER_STARTED_AT = Date.now();
@@ -6638,6 +6687,7 @@ const DEFAULT_PLUGINS = {
   gifFrames:         { enabled: true, label: "Local Animated Frames",    description: "Offline GIF animation from your image model — no API key.", category: "Generation" },
   ttsSpeech:         { enabled: true, label: "Text-to-Speech",           description: "50+ neural voices in 9 languages (Kokoro) + system browser voices.", category: "Generation" },
   musicGeneration:   { enabled: true, label: "Music Studio",              description: "Offline procedural music (lo-fi, synthwave, ambient, chiptune) with WAV export and audio tools.", category: "Generation" },
+  coaching:          { enabled: true, label: "Coach Studio",              description: "A real coaching agent: periodized plans, check-ins, habits, memory, skills and MCP tools.", category: "Conversation & Agents" },
 
   // ── Conversation & Agents ──
   textChat:          { enabled: true, label: "Text Chat",                 description: "Multi-language chat with any loaded model, markdown & code.", category: "Conversation & Agents" },
@@ -9628,6 +9678,213 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!body) return;
     const ok = deleteVideo(body.id);
     return json(res, ok ? 200 : 404, { ok, videos: listVideoHistory() });
+  }
+
+  // ---- Coach Studio ---------------------------------------------------------
+
+  // GET /api/coach — the whole coaching state: profile, plan, check-ins,
+  // habits, memory, skills, MCP servers, live stats and insights.
+  if (req.url === "/api/coach" && req.method === "GET") {
+    return json(res, 200, { ok: true, ...getCoachManager().snapshot() });
+  }
+
+  if (req.url === "/api/coach/profile" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      return json(res, 200, { ok: true, state: getCoachManager().updateProfile(body) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/plan" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { plan, state } = getCoachManager().createPlan(body);
+      return json(res, 200, { ok: true, plan, state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/session" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { session, state } = getCoachManager().markSession(body);
+      return json(res, 200, { ok: true, session, state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/checkin" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { checkin, state } = getCoachManager().logCheckin(body);
+      return json(res, 200, { ok: true, checkin, state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/habits" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { habit, state } = getCoachManager().addHabit(body);
+      return json(res, 200, { ok: true, habit, state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  const coachHabitMatch = req.url.match(/^\/api\/coach\/habits\/([A-Za-z0-9-]+)(\/toggle)?$/);
+  if (coachHabitMatch) {
+    const habitId = coachHabitMatch[1];
+    if (coachHabitMatch[2] === "/toggle" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      try {
+        const { habit, state } = getCoachManager().toggleHabit(habitId, body.date);
+        return json(res, 200, { ok: true, habit, state });
+      } catch (err) {
+        return json(res, 404, { ok: false, error: err.message || String(err) });
+      }
+    }
+    if (!coachHabitMatch[2] && req.method === "DELETE") {
+      const result = getCoachManager().removeHabit(habitId);
+      return json(res, result.removed ? 200 : 404, { ok: result.removed, state: result.state });
+    }
+  }
+
+  if (req.url === "/api/coach/memory" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { memory, duplicate, state } = getCoachManager().addMemory(body);
+      return json(res, 200, { ok: true, memory, duplicate: Boolean(duplicate), state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  const coachMemoryMatch = req.url.match(/^\/api\/coach\/memory\/([A-Za-z0-9-]+)$/);
+  if (coachMemoryMatch && req.method === "DELETE") {
+    const result = getCoachManager().removeMemory(coachMemoryMatch[1]);
+    return json(res, result.removed ? 200 : 404, { ok: result.removed, state: result.state });
+  }
+
+  if (req.url === "/api/coach/skills" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const state = getCoachManager().setSkill(String(body.key || ""), body.enabled !== false);
+      return json(res, 200, { ok: true, state });
+    } catch (err) {
+      return json(res, 404, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/skills/create" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { created, state } = getCoachManager().createSkill(body);
+      return json(res, 200, { ok: true, created, state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/skills/reload" && req.method === "POST") {
+    getCoachManager().reloadSkills();
+    return json(res, 200, { ok: true, state: getCoachManager().snapshot() });
+  }
+
+  const coachSkillMatch = req.url.match(/^\/api\/coach\/skills\/([a-z0-9-]+)$/);
+  if (coachSkillMatch && req.method === "DELETE") {
+    try {
+      return json(res, 200, { ok: true, state: getCoachManager().removeSkill(coachSkillMatch[1]) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/coach/mcp" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { server, state } = getCoachManager().addMcpServer(body);
+      return json(res, 200, { ok: true, server, state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  const coachMcpMatch = req.url.match(/^\/api\/coach\/mcp\/([A-Za-z0-9-]+)(?:\/(connect|disconnect|call|tools))?$/);
+  if (coachMcpMatch) {
+    const serverId = coachMcpMatch[1];
+    const action = coachMcpMatch[2] || "";
+    const manager = getCoachManager();
+    if (!action && req.method === "GET") {
+      const server = manager.snapshot().mcp.find((item) => item.id === serverId);
+      return server ? json(res, 200, { ok: true, server }) : json(res, 404, { ok: false, error: "Unknown MCP server." });
+    }
+    if (action === "connect" && req.method === "POST") {
+      const server = await manager.connectMcp(serverId);
+      return json(res, 200, { ok: server.status === "connected", server, state: manager.snapshot() });
+    }
+    if (action === "disconnect" && req.method === "POST") {
+      try {
+        const server = manager.disconnectMcp(serverId);
+        return json(res, 200, { ok: true, server, state: manager.snapshot() });
+      } catch (err) {
+        return json(res, 404, { ok: false, error: err.message || String(err) });
+      }
+    }
+    if (action === "call" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      try {
+        const result = await manager.callMcpTool(serverId, String(body.tool || body.name || ""), body.arguments && typeof body.arguments === "object" ? body.arguments : {});
+        return json(res, result.isError ? 400 : 200, {
+          ok: !result.isError,
+          result: { text: result.text, isError: Boolean(result.isError), structured: result.structured ?? null },
+        });
+      } catch (err) {
+        return json(res, 400, { ok: false, error: err.message || String(err) });
+      }
+    }
+    if (!action && req.method === "DELETE") {
+      const result = manager.removeMcpServer(serverId);
+      return json(res, result.removed ? 200 : 404, { ok: result.removed, state: result.state });
+    }
+  }
+
+  if (req.url === "/api/coach/messages" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const message = String(body.message || "").trim();
+    if (!message) return json(res, 400, { ok: false, error: "Message is empty." });
+    const manager = getCoachManager();
+    if (manager.snapshot().status === "thinking") {
+      return json(res, 409, { ok: false, error: "The coach is still replying to the previous message." });
+    }
+    manager.sendMessage(message).catch((err) => console.error("  [coach] reply failed:", err.message));
+    return json(res, 202, { ok: true, state: manager.snapshot() });
+  }
+
+  if (req.url === "/api/coach/reset" && req.method === "POST") {
+    return json(res, 200, { ok: true, state: getCoachManager().resetChat() });
+  }
+
+  if (req.url === "/api/coach/stop" && req.method === "POST") {
+    const manager = getCoachManager();
+    return json(res, 200, { ok: manager.stop(), state: manager.snapshot() });
   }
 
   // ---- Built-in coding agent (Studio Code Agent) ---------------------------

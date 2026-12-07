@@ -4,6 +4,52 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.19.0] — 2026-12-07
+
+### Added
+
+- **Coach Studio — a real coaching agent.** A new tab that keeps a periodized
+  plan (10 goal templates, Foundation → Build → Peak → Deload, a weekly review
+  session), daily check-ins, habits, long-term memory and a live scoreboard:
+  readiness, momentum, adherence, streaks, an 8-week heatmap, weekly bars,
+  generated insights and a written weekly review.
+- **MCP client** (`scripts/server/mcp.cjs`): dependency-free JSON-RPC 2.0 over
+  stdio (newline framing) and Streamable HTTP (JSON or SSE, session ids),
+  with `initialize`, paginated `tools/list` and `tools/call`. Server configs are
+  validated and tokens never leave the server.
+- **Skills**: 10 built-in Markdown playbooks in `skills/coach/` (GROW, habit
+  design, progressive overload, sleep reset, deep work, learning science,
+  behaviour change, simple nutrition, recovery & pain triage, MCP workflow),
+  toggleable in the UI, plus custom skills written to `app/coach/skills/`.
+- **Coach tool loop**: `get_progress`, `save_memory`, `update_profile`,
+  `create_plan`, `complete_session`, `log_checkin`, `add_habit`,
+  `weekly_review`, `search_web`, and any connected MCP tool
+  (`mcp__<server>__<tool>`) — 6 steps max, every call shown as a chip.
+- **Deterministic offline coach**: with no model loaded (or when the model
+  fails) it answers from the live state in English or French, with safety triage
+  for red flags instead of a dead end.
+- **New API surface**: `/api/coach` plus profile, plan, session, check-in,
+  habits, memory, skills, MCP and message routes, documented in `docs/COACH.md`,
+  and a **Coach Studio** entry in the plugin registry.
+- **Tests**: `scripts/tests/mcp.test.cjs` (6) and `scripts/tests/coach.test.cjs`
+  (22), a stdio MCP fixture, and `scripts/dev/coach-e2e.cjs`.
+
+### Changed
+
+- The frontend gains a dedicated `CoachStudio` component and stylesheet,
+  registered in the sidebar, the command palette and the tab router.
+- The single executable now bundles `skills/**/*.md`.
+
+### Verified
+
+- **161 unit tests** pass (`node --test scripts/tests/*.test.cjs`).
+- **`node scripts/dev/coach-e2e.cjs` → 27/27**: plan generation, session
+  logging, check-in readiness, habit toggle, memory, skill
+  toggle/create/delete, MCP registration/connect/call, tool catalog, the offline
+  chat answer, persistence and the API's error paths — against a real studio and
+  a mock MCP HTTP server.
+- `npm run build` (frontend) passes.
+
 ## [1.18.1] — 2026-12-07
 
 ### Fixed

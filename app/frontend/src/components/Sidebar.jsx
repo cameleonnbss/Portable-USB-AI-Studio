@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useEffect, useState } from "react";
-import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server } from "lucide-react";
+import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target } from "lucide-react";
 
 function formatSidebarDate(value) {
   const date = new Date(value);
@@ -197,6 +197,16 @@ function Sidebar({
               </div>
             )}
           </div>
+          )}
+
+          {plugins?.coaching?.enabled !== false && (
+            <div
+              className={`nav-item ${activeTab === "coach" ? "active" : ""}`}
+              onClick={() => setActiveTab("coach")}
+            >
+              <Target size={20} />
+              <span>Coach Studio</span>
+            </div>
           )}
 
           {plugins?.speechRecognition?.enabled !== false && (

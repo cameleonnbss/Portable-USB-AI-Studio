@@ -62,6 +62,8 @@ const EXCLUDED = [
   "app/cache/",
   "app/config/",
   "app/chat-history/",
+  "app/coach/",
+  "app/music/",
   "app/agents/",
   "app/tools/",
 ];

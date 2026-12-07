@@ -28,6 +28,7 @@ app/videos/
 app/tts-cache/
 app/tts-runtime/
 app/cache/
+app/coach/
 
 # ---- Misc ----
 .DS_Store

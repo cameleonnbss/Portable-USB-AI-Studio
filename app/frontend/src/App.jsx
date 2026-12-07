@@ -19,6 +19,7 @@ import Install from "./components/Install";
 import Plugins from "./components/Plugins";
 import Agents from "./components/Agents";
 import CodeAgent from "./components/CodeAgent";
+import CoachStudio from "./components/CoachStudio";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
@@ -26,7 +27,7 @@ import CommandPalette from "./components/CommandPalette";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
-  PanelLeft, DatabaseBackup,
+  PanelLeft, DatabaseBackup, Target,
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
 import "./App.css";
@@ -813,6 +814,7 @@ function App() {
     const tabs = [
       { id: "generator", label: "Image Generator", hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
       { id: "chat", label: "Text Chat", hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
+      { id: "coach", label: "Coach Studio", hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
       { id: "speech", label: "Speech Transcriber", hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
       { id: "tts", label: "Text to Speech", hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
       { id: "video", label: "Video Generator", hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
@@ -1007,6 +1009,12 @@ function App() {
         {plugins?.agents?.enabled !== false && (
           <div style={{ display: activeTab === "agents" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Agents showAlert={showAlert} plugins={plugins} />
+          </div>
+        )}
+
+        {plugins?.coaching?.enabled !== false && (
+          <div style={{ display: activeTab === "coach" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <CoachStudio showAlert={showAlert} />
           </div>
         )}
 

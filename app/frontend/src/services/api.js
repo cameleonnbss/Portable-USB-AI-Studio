@@ -1782,3 +1782,112 @@ export async function getAgentDir(id, path = ".") {
 export async function getAgentFile(id, path) {
   return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(path)}`);
 }
+
+// ---- Coach Studio ----------------------------------------------------------
+
+async function coachJson(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { data = null; }
+  if (!res.ok || (data && data.ok === false)) {
+    throw new Error((data && data.error) || `Coach request failed (HTTP ${res.status}).`);
+  }
+  return data;
+}
+
+export async function getCoachState() {
+  try {
+    return await coachJson("/api/coach");
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+export async function updateCoachProfile(patch) {
+  return coachJson("/api/coach/profile", { method: "POST", body: JSON.stringify(patch) });
+}
+
+export async function createCoachPlan(options) {
+  return coachJson("/api/coach/plan", { method: "POST", body: JSON.stringify(options) });
+}
+
+export async function markCoachSession(payload) {
+  return coachJson("/api/coach/session", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function logCoachCheckin(payload) {
+  return coachJson("/api/coach/checkin", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function addCoachHabit(habit) {
+  return coachJson("/api/coach/habits", { method: "POST", body: JSON.stringify(habit) });
+}
+
+export async function toggleCoachHabit(id, date) {
+  return coachJson(`/api/coach/habits/${encodeURIComponent(id)}/toggle`, {
+    method: "POST",
+    body: JSON.stringify({ date }),
+  });
+}
+
+export async function deleteCoachHabit(id) {
+  return coachJson(`/api/coach/habits/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function addCoachMemory(memory) {
+  return coachJson("/api/coach/memory", { method: "POST", body: JSON.stringify(memory) });
+}
+
+export async function deleteCoachMemory(id) {
+  return coachJson(`/api/coach/memory/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function setCoachSkill(key, enabled) {
+  return coachJson("/api/coach/skills", { method: "POST", body: JSON.stringify({ key, enabled }) });
+}
+
+export async function createCoachSkill(skill) {
+  return coachJson("/api/coach/skills/create", { method: "POST", body: JSON.stringify(skill) });
+}
+
+export async function deleteCoachSkill(key) {
+  return coachJson(`/api/coach/skills/${encodeURIComponent(key)}`, { method: "DELETE" });
+}
+
+export async function addCoachMcpServer(server) {
+  return coachJson("/api/coach/mcp", { method: "POST", body: JSON.stringify(server) });
+}
+
+export async function connectCoachMcp(id) {
+  return coachJson(`/api/coach/mcp/${encodeURIComponent(id)}/connect`, { method: "POST" });
+}
+
+export async function disconnectCoachMcp(id) {
+  return coachJson(`/api/coach/mcp/${encodeURIComponent(id)}/disconnect`, { method: "POST" });
+}
+
+export async function deleteCoachMcpServer(id) {
+  return coachJson(`/api/coach/mcp/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function callCoachMcpTool(id, tool, args) {
+  return coachJson(`/api/coach/mcp/${encodeURIComponent(id)}/call`, {
+    method: "POST",
+    body: JSON.stringify({ tool, arguments: args || {} }),
+  });
+}
+
+export async function sendCoachMessage(message) {
+  return coachJson("/api/coach/messages", { method: "POST", body: JSON.stringify({ message }) });
+}
+
+export async function resetCoachChat() {
+  return coachJson("/api/coach/reset", { method: "POST" });
+}
+
+export async function stopCoach() {
+  return coachJson("/api/coach/stop", { method: "POST" });
+}
