@@ -4,6 +4,17 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.24.0] — 2026-12-07
+
+### Added
+
+- **Device pairing** (`scripts/server/devices.cjs`): the studio issues a
+  six-digit code that expires after 10 minutes and works once. Another device
+  redeems it at `POST /api/devices/join` and receives a token plus the studio's
+  LAN URL, then appears in **Studio Agent → Cluster → Link a device** with a
+  removable entry. Tokens are never listed, and the LAN address is shown so the
+  Android app or a second computer can join without typing an IP by hand.
+
 ## [1.23.0] — 2026-12-07
 
 ### Added

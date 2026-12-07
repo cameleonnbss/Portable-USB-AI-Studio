@@ -44,6 +44,7 @@ const modelSuggestions = require("./model-suggestions.cjs");
 const gpuCluster = require("./gpu-cluster.cjs");
 const desktopControl = require("./desktop-control.cjs");
 const subagentsLib = require("./subagents.cjs");
+const devicesLib = require("./devices.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -453,6 +454,7 @@ const CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
 const STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
 const API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
 const CLUSTER_PATH = path.join(LLM_CONFIG_DIR, "gpu-cluster.json");
+const DEVICES_PATH = path.join(LLM_CONFIG_DIR, "devices.json");
 const SCREENSHOT_DIR = path.join(ROOT, "app", "outputs", "screenshots");
 const SKILLS_DIRS = [path.join(ROOT, "skills"), path.join(ROOT, "app", "skills")];
 const RECOMMENDED_LANGUAGE = (process.env.STUDIO_LANG || (String(process.env.LANG || "").toLowerCase().startsWith("fr") ? "fr" : "en"));
@@ -575,6 +577,17 @@ async function refreshCluster() {
     nodes: nodes.map((node) => gpuCluster.maskNode(node)),
     health: Object.fromEntries(results.map((result) => [result.id, result])),
   };
+}
+
+let pendingPairing = null;
+
+function readDevices() {
+  const data = readJsonFile(DEVICES_PATH, { devices: [] });
+  return Array.isArray(data.devices) ? data.devices : [];
+}
+
+function writeDevices(list) {
+  return writeJsonFile(DEVICES_PATH, { version: 1, devices: list });
 }
 
 async function runSubagents({ tasks, goal = "", workspace = "", concurrency = 2 } = {}) {
@@ -11736,6 +11749,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
           summary: gpuCluster.clusterSummary(readClusterNodes(), Object.fromEntries([...clusterHealth.entries()])),
         },
         desktop: desktopControl.detectTools(),
+        devices: devicesLib.listDevices(readDevices()),
         autonomy: { defaults: { maxSteps: autonomyLib.DEFAULT_MAX_STEPS, maxMinutes: autonomyLib.DEFAULT_MAX_MINUTES } },
       });
     }
@@ -11894,6 +11908,34 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 200, { ok: true, prefs: publicPrefs(), saved: true });
     }
 
+    if (pathname === "/api/studio/devices" && req.method === "GET") {
+      const lanIp = getLanIp();
+      return json(res, 200, {
+        ok: true,
+        devices: devicesLib.listDevices(readDevices()),
+        urls: [`http://${lanIp || "127.0.0.1"}:${PORT_FRONTEND}`],
+        lanIp,
+      });
+    }
+
+    if (pathname === "/api/studio/devices/pairing" && req.method === "POST") {
+      pendingPairing = devicesLib.createPairing();
+      const lanIp = getLanIp();
+      return json(res, 200, {
+        ok: true,
+        code: pendingPairing.code,
+        expiresAt: new Date(pendingPairing.expiresAt).toISOString(),
+        urls: [`http://${lanIp || "127.0.0.1"}:${PORT_FRONTEND}`],
+        lanIp,
+      });
+    }
+
+    if (pathname.startsWith("/api/studio/devices/") && req.method === "DELETE") {
+      const id = decodeURIComponent(pathname.slice("/api/studio/devices/".length));
+      writeDevices(readDevices().filter((device) => device.id !== id));
+      return json(res, 200, { ok: true, devices: devicesLib.listDevices(readDevices()) });
+    }
+
     if (pathname === "/api/studio/cluster" && req.method === "GET") {
       const nodes = readClusterNodes();
       const health = Object.fromEntries(nodes.map((node) => [node.id, clusterHealth.get(node.id) || { id: node.id, online: false, models: [] }]));
@@ -11970,6 +12012,36 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
 
     return json(res, 404, { ok: false, error: "Unknown studio endpoint." });
+  }
+
+  // ── Device pairing: phone, Mac or another PC on the same network ─────────
+  if (req.url === "/api/devices/join" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { device, devices, pairing } = devicesLib.redeemPairing({
+        pairing: pendingPairing,
+        devices: readDevices(),
+        code: body.code,
+        name: body.name,
+        platform: body.platform,
+      });
+      pendingPairing = pairing;
+      writeDevices(devices);
+      const lanIp = getLanIp();
+      return json(res, 200, {
+        ok: true,
+        token: device.token,
+        device: devicesLib.publicDevice(device),
+        server: {
+          name: os.hostname(),
+          version: STUDIO_VERSION,
+          url: lanIp ? `http://${lanIp}:${PORT_FRONTEND}` : `http://127.0.0.1:${PORT_FRONTEND}`,
+        },
+      });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
   }
 
   // ── Subagents: parallel child agents with their own sessions ─────────────

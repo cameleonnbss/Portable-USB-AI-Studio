@@ -2091,6 +2091,22 @@ export async function startStudioTransfer(target, scopes = ["data", "skills"], m
 
 // ── GPU cluster & desktop control ───────────────────────────────────────────
 
+export async function getLinkedDevices() {
+  return studioJson("/api/studio/devices");
+}
+
+export async function createPairingCode() {
+  return studioJson("/api/studio/devices/pairing", { method: "POST" });
+}
+
+export async function removeLinkedDevice(id) {
+  return studioJson(`/api/studio/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function joinStudio(code, name, platform) {
+  return studioJson("/api/devices/join", { method: "POST", body: JSON.stringify({ code, name, platform }) });
+}
+
 export async function getCluster() {
   return studioJson("/api/studio/cluster");
 }

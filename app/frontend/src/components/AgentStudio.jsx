@@ -31,6 +31,9 @@ import {
   saveSetupApiKeys,
   getAutonomyDecision,
   startStudioTransfer,
+  getLinkedDevices,
+  createPairingCode,
+  removeLinkedDevice,
   getCluster,
   saveClusterNode,
   deleteClusterNode,
@@ -104,6 +107,8 @@ export default function AgentStudio({ showAlert = async () => {} }) {
   const [mode, setMode] = useState("copy");
   const [scopes, setScopes] = useState(["data", "skills"]);
   const [cluster, setCluster] = useState({ nodes: [], health: {}, summary: {} });
+  const [devices, setDevices] = useState([]);
+  const [pairing, setPairing] = useState(null);
   const [nodeForm, setNodeForm] = useState({ name: "", baseUrl: "", model: "", apiKey: "" });
   const [clusterPrompt, setClusterPrompt] = useState("");
   const [clusterReply, setClusterReply] = useState("");
@@ -139,6 +144,7 @@ export default function AgentStudio({ showAlert = async () => {} }) {
     if (tab !== "cluster") return;
     (async () => {
       try { setCluster(await getCluster()); } catch (_) {}
+      try { setDevices((await getLinkedDevices()).devices || []); } catch (_) {}
     })();
   }, [tab]);
 
@@ -474,6 +480,43 @@ export default function AgentStudio({ showAlert = async () => {} }) {
 
       {tab === "cluster" && (
         <>
+          <Section
+            title="Link a device"
+            subtitle="Generate a code here, enter it on the phone, Mac or PC (Android app, or the studio on another machine). It expires after 10 minutes and works once."
+          >
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <button type="button" className="sc-btn primary" disabled={busy === "pair"} onClick={() => act("pair", async () => {
+                const result = await createPairingCode();
+                setPairing(result);
+              })}>
+                {busy === "pair" ? <LoaderCircle size={14} className="progress-spinner" /> : <Smartphone size={14} />} Generate pairing code
+              </button>
+              {pairing && (
+                <div className="sc-chips" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <span className="sc-chip"><b>{pairing.code}</b></span>
+                  {(pairing.urls || []).map((url) => <span key={url} className="sc-chip">{url}</span>)}
+                </div>
+              )}
+            </div>
+            {(devices || []).length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                {devices.map((device) => (
+                  <div key={device.id} className="sc-row">
+                    <div className="sc-row-main">
+                      <div className="sc-row-title">{device.name} · {device.platform}</div>
+                      <div className="sc-row-meta"><span>joined {new Date(device.joinedAt).toLocaleString()}</span></div>
+                    </div>
+                    <button type="button" className="sc-btn" onClick={() => act("unlink-" + device.id, async () => {
+                      const result = await removeLinkedDevice(device.id);
+                      setDevices(result.devices || []);
+                    })}>
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
           <Section
             title="GPU cluster"
             subtitle={(cluster.summary?.nodes || 0) + " node(s), " + (cluster.summary?.online || 0) + " online. Any llama.cpp, Ollama, LM Studio or vLLM server on your network becomes extra VRAM."}
