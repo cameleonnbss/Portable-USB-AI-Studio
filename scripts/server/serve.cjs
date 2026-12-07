@@ -965,6 +965,38 @@ const STUDIO_AGENT_TOOLS = {
       return `Video task ${task.id} is still running. Check the Video Generator tab; it keeps rendering after this answer.`;
     },
   },
+  generate_image: {
+    capability: "media.image",
+    help: "generate_image {prompt, negative?, width?, height?, steps?, seed?} — render one image with the local image backend and return its file.",
+    run: async (input = {}) => {
+      const prompt = String(input.prompt || "").trim();
+      if (!prompt) throw new Error("generate_image needs a prompt.");
+      if (!backendProc && !openvinoProc) throw new Error("No local image backend is running. Load an image model in the Image Generator tab first.");
+      const width = Number(input.width) || 768;
+      const height = Number(input.height) || 768;
+      const data = await requestJson(`http://127.0.0.1:${PORT_BACKEND}/sdapi/v1/txt2img`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          negative_prompt: String(input.negative || ""),
+          width,
+          height,
+          steps: Number(input.steps) || 24,
+          cfg_scale: Number(input.cfg) || 7.0,
+          seed: Number(input.seed) || -1,
+          sampler_name: "euler_a",
+          batch_size: 1,
+        }),
+      }, 300000);
+      const b64 = data?.data?.[0]?.b64_json ?? data?.images?.[0];
+      if (!b64) throw new Error("The image backend returned no image.");
+      const file = `image_${Date.now()}.png`;
+      fs.writeFileSync(path.join(VIDEOS_DIR, file), Buffer.from(String(b64).replace(/^data:[^;]+;base64,/, ""), "base64"));
+      return `Image ready: ${file} (served at /videos/${file}) — ${width}x${height}. Prompt: ${prompt.slice(0, 160)}`;
+    },
+  },
+
   video_models: {
     capability: "models.list",
     help: "video_models {} — every real local video model (Wan, LTX, CogVideoX…) ranked for this GPU, with download sizes.",
