@@ -920,9 +920,12 @@ function createAgentManager({
       for (let step = 0; step < MAX_STEPS; step += 1) {
         if (session.abort) { session.status = "stopped"; break; }
         const reply = await chat(history);
-        const assistantText = String(reply || "").trim();
+        const assistantText = String(typeof reply === "string" ? reply : (reply && reply.text) || "").trim();
+        const replyReasoning = typeof reply === "object" && reply ? String(reply.reasoning || "").trim() : "";
         if (!assistantText) throw new Error("The model returned an empty reply. Try a smaller model or a shorter request.");
-        session.messages.push({ role: "assistant", text: assistantText, ts: now() });
+        const assistantMessage = { role: "assistant", text: assistantText, ts: now() };
+        if (replyReasoning) assistantMessage.reasoning = replyReasoning;
+        session.messages.push(assistantMessage);
         history.push({ role: "assistant", content: assistantText });
 
         // A stop request can arrive while the model was generating; honour it

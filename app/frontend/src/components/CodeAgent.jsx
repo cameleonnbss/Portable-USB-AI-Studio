@@ -603,6 +603,14 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
             return (
               <div key={`assistant-${index}`} style={{ alignSelf: "flex-start", maxWidth: "92%" }}>
                 <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px" }}>Agent</div>
+                {message.reasoning ? (
+                  <details style={{ marginBottom: "6px", fontSize: "0.75rem", opacity: 0.85 }}>
+                    <summary style={{ cursor: "pointer" }}>Reasoning</summary>
+                    <div style={{ whiteSpace: "pre-wrap", padding: "6px 10px", borderLeft: "2px solid var(--md-sys-color-outline)", marginTop: "4px" }}>
+                      {message.reasoning}
+                    </div>
+                  </details>
+                ) : null}
                 <div
                   style={{
                     padding: "10px 14px", borderRadius: "var(--md-shape-corner-large)",
