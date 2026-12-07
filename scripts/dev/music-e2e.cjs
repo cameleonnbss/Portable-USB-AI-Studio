@@ -102,24 +102,44 @@ async function main() {
     check("track URL serves a WAV", served.status === 200 && served.raw.toString("ascii", 0, 4) === "RIFF",
       `${served.raw.length} bytes, ${served.headers["content-type"]}`);
     const decoded = audio.decodeWav(served.raw);
-    check("served audio decodes to 8 s at 24 kHz",
-      decoded.sampleRate === 24000 && Math.abs(decoded.durationSeconds - 8) < 0.01,
-      `${decoded.sampleRate} Hz, ${decoded.durationSeconds.toFixed(2)} s`);
+    check("served audio decodes to 8 s at 44.1 kHz stereo",
+      decoded.sampleRate === 44100 && decoded.channels === 2 && Math.abs(decoded.durationSeconds - 8) < 0.01,
+      `${decoded.sampleRate} Hz, ${decoded.channels} ch, ${decoded.durationSeconds.toFixed(2)} s`);
     let peak = 0;
     for (const value of decoded.samples) peak = Math.max(peak, Math.abs(value));
-    check("audio is audible and not clipped", peak > 0.5 && peak <= 0.86, `peak ${peak.toFixed(3)}`);
+    check("audio is audible and not clipped", peak > 0.5 && peak <= 1, `peak ${peak.toFixed(3)}`);
+    let width = 0;
+    for (let i = 0; i < decoded.left.length; i += 101) width += Math.abs(decoded.left[i] - decoded.right[i]);
+    check("channels actually differ (stereo image)", width > 0.5, `difference ${width.toFixed(2)}`);
+    check("track carries analysis and a waveform",
+      track.analysis && track.analysis.peakDb < 0 && Array.isArray(track.peaks) && track.peaks.length === 160,
+      `peak ${track.analysis?.peakDb} dB, ${track.peaks?.length} peaks`);
+    check("chords are named", Array.isArray(track.chords) && track.chords.every((chord) => Array.isArray(chord.notes)),
+      JSON.stringify(track.chords?.[0]));
 
     const faded = await request("POST", "/api/music/process", { id: track.id, fadeInMs: 800, fadeOutMs: 800, speed: 2, trim: false });
     check("processing creates a new track", faded.status === 200 && faded.data?.track?.id !== track.id);
     const edited = faded.data?.track;
     check("speed 2 halves the duration", Math.abs((edited?.durationSeconds || 0) - 4) < 0.05, `${edited?.durationSeconds}s`);
     check("edited track keeps its source", edited?.editedFrom === track.id);
+    check("edited track stores its ops", edited?.ops?.speed === 2 && edited?.ops?.fadeInMs === 800);
+
+    const shaped = await request("POST", "/api/music/process", {
+      id: track.id, trim: false, lowpassHz: 1200, gainDb: -6, normalize: false, reverse: true, loopSeconds: 6, fadeCurve: "exponential",
+    });
+    const shapedTrack = shaped.data?.track;
+    check("filters/gain/loop/reverse produce a 6 s copy", shaped.status === 200 && Math.abs((shapedTrack?.durationSeconds || 0) - 6) < 0.05,
+      `${shapedTrack?.durationSeconds}s`);
+    const shapedAudio = audio.decodeWav((await request("GET", shapedTrack.url)).raw);
+    check("processed copy is quieter after -6 dB", shapedTrack.analysis.rmsDb < track.analysis.rmsDb - 3,
+      `${track.analysis.rmsDb} → ${shapedTrack.analysis.rmsDb} dB`);
+    check("processed copy keeps the waveform", shapedAudio.channels === 2 && shapedTrack.peaks.length === 160);
 
     const list = await request("GET", "/api/music");
-    check("both tracks are listed", list.data?.tracks?.length === 2, `${list.data?.tracks?.length}`);
+    check("all three tracks are listed", list.data?.tracks?.length === 3, `${list.data?.tracks?.length}`);
 
     const removed = await request("POST", "/api/music/delete", { id: track.id });
-    check("delete removes only that track", removed.status === 200 && removed.data?.tracks?.length === 1);
+    check("delete removes only that track", removed.status === 200 && removed.data?.tracks?.length === 2);
     const gone = await request("GET", track.url);
     check("deleted audio is no longer served", gone.status === 404);
 

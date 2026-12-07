@@ -9446,12 +9446,12 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         tempo: body.tempo,
         bars: body.bars,
         seed: body.seed,
-        sampleRate: body.sampleRate,
+        sampleRate: body.sampleRate || 44100,
       });
       const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
       const id = `music_${stamp}_${Math.random().toString(36).slice(2, 6)}`;
       const audioFile = `${id}.wav`;
-      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(rendered.samples, rendered.sampleRate));
+      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(rendered.samples, rendered.sampleRate, rendered.channels));
       const meta = {
         id,
         audioFile,
@@ -9462,8 +9462,12 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         tempo: rendered.tempo,
         bars: rendered.bars,
         chords: rendered.chords,
+        swing: rendered.swing,
         durationSeconds: rendered.durationSeconds,
         sampleRate: rendered.sampleRate,
+        channels: rendered.channels,
+        analysis: rendered.analysis,
+        peaks: rendered.peaks,
         seed: Number(body.seed) || 1,
         createdAt: new Date().toISOString(),
       };
@@ -9480,34 +9484,38 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     try {
       const { meta, audioPath } = readMusicTrack(body.id);
       const decoded = audioEngine.decodeWav(fs.readFileSync(audioPath));
-      const processed = audioEngine.processAudio(decoded.samples, decoded.sampleRate, {
+      const ops = {
         trim: body.trim !== false,
         threshold: body.threshold,
         padMs: body.padMs,
         fadeInMs: Number(body.fadeInMs) || 0,
         fadeOutMs: Number(body.fadeOutMs) || 0,
+        fadeCurve: ["linear", "exponential", "logarithmic"].includes(body.fadeCurve) ? body.fadeCurve : "linear",
         speed: Number(body.speed) || 1,
+        gainDb: Number(body.gainDb) || 0,
+        lowpassHz: Number(body.lowpassHz) || 0,
+        highpassHz: Number(body.highpassHz) || 0,
+        reverse: Boolean(body.reverse),
+        loopSeconds: Number(body.loopSeconds) || 0,
         normalize: body.normalize !== false,
         peak: Number(body.peak) || 0.89,
-      });
-      if (!processed.length) throw new Error("The result is empty — check the trim settings.");
+      };
+      const processed = audioEngine.processAudio({ left: decoded.left, right: decoded.right }, decoded.sampleRate, ops);
+      if (!processed.left.length) throw new Error("The result is empty — check the trim settings.");
       const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
-      const id = `${meta.id}_edit_${stamp}`;
+      const id = `${meta.id}_edit_${stamp}_${Math.random().toString(36).slice(2, 6)}`;
       const audioFile = `${id}.wav`;
-      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(processed, decoded.sampleRate));
+      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(audioEngine.interleave(processed.left, processed.right), decoded.sampleRate, 2));
       const newMeta = {
         ...meta,
         id,
         audioFile,
         kind: "edited",
         editedFrom: meta.id,
-        ops: {
-          trim: body.trim !== false,
-          fadeInMs: Number(body.fadeInMs) || 0,
-          fadeOutMs: Number(body.fadeOutMs) || 0,
-          speed: Number(body.speed) || 1,
-        },
-        durationSeconds: Number((processed.length / decoded.sampleRate).toFixed(2)),
+        ops,
+        durationSeconds: Number((processed.left.length / decoded.sampleRate).toFixed(2)),
+        analysis: audioEngine.analyze(processed.left, processed.right),
+        peaks: audioEngine.waveformPeaks(processed.left, processed.right, 160),
         createdAt: new Date().toISOString(),
       };
       writeJsonFileSafe(path.join(MUSIC_DIR, `${id}.json`), newMeta);

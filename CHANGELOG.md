@@ -4,6 +4,46 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.17.0] — 2026-12-07
+
+### Changed
+
+- **Music Studio v2** — every render is now **stereo at 44.1 kHz** instead of
+  mono at 24 kHz. Pads/bass/leads are detuned and panned, the lead bus has a
+  ping-pong delay, and drums use per-style patterns; each style got its own
+  filter and dynamics settings.
+- **Audio engine rewrite** (`scripts/server/audio.cjs`): interleaved stereo
+  encode/decode, ADSR envelopes on every voice, one-pole low/high-pass filters,
+  ping-pong delay, transparent soft-knee limiter above 0.9, RMS/peak/crest
+  analysis, waveform peaks and note-name helpers.
+- **Audio tools** gained fade curves (`linear`/`exponential`/`logarithmic`),
+  gain (−12…+12 dB), low-pass, high-pass, reverse and loop-to-length, all on a
+  copy with the applied `ops` saved in the metadata.
+- **Music Studio UI**: waveform drawn from stored peaks with click-to-seek and a
+  playhead, Space to play/stop, Surprise me, Variation, track filter, level
+  readout (peak/RMS dB, stereo/mono) and a collapsible advanced tool panel.
+
+### Fixed
+
+- Two edits of the same track in the same second no longer overwrite each other:
+  edit ids now carry a timestamp **and** a random suffix.
+- `softClip` used to compress every sample (a 0.8 peak came out at 0.66); it now
+  leaves signals below 0.9 untouched.
+- Mono voices in the synth wrote into a missing stereo buffer, which crashed
+  renders; mono and stereo targets are both handled.
+
+### Verified
+
+- **127 unit tests** pass in total; `scripts/tests/audio.test.cjs` now holds
+  **15** (stereo round-trip, mono compatibility and header rejection, trim range,
+  fade curves, gain/reverse/limit, filter attenuation both ways, speed/loop,
+  stereo processing, analysis, waveform peaks, stereo render structure, seed
+  determinism, every style audible and unclipped, parameter clamping, note names).
+- **`node scripts/dev/music-e2e.cjs` → 22/22** on a real studio: stereo decode,
+  channels differing, analysis/peaks present, named chords, 2× edit, filtered/
+  reversed/looped/−6 dB edit with measured RMS drop, list of three and deletion.
+- Frontend build passes (`npm run build`).
+
 ## [1.16.0] — 2026-12-07
 
 ### Added
