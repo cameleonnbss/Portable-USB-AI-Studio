@@ -23,6 +23,7 @@ const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cj
 const { buildFramePlan, renderFrames, LOOP_MODES } = require("./video-frames.cjs");
 const pluginStore = require("./plugins.cjs");
 const audioEngine = require("./audio.cjs");
+const midiEngine = require("./midi.cjs");
 const { encodeGif } = require("./video-gif.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
@@ -6792,6 +6793,27 @@ function musicTrackFromMeta(meta) {
   return { ...meta, url: `/music/${encodeURIComponent(meta.audioFile)}` };
 }
 
+// Tracks rendered before v1.17 have no peaks/analysis. Backfill them once, from
+// the WAV that is already on disk, so old libraries get the waveform too.
+function backfillMusicMeta(meta, audioPath) {
+  if (meta.peaks && meta.analysis) return meta;
+  try {
+    const decoded = audioEngine.decodeWav(fs.readFileSync(audioPath));
+    const patched = {
+      ...meta,
+      channels: decoded.channels,
+      sampleRate: decoded.sampleRate,
+      durationSeconds: Number(decoded.durationSeconds.toFixed(2)),
+      analysis: audioEngine.analyze(decoded.left, decoded.right),
+      peaks: audioEngine.waveformPeaks(decoded.left, decoded.right, 160),
+    };
+    writeJsonFileSafe(path.join(MUSIC_DIR, `${patched.id}.json`), patched);
+    return patched;
+  } catch (_) {
+    return meta;
+  }
+}
+
 function listMusicTracks() {
   try {
     return fs.readdirSync(MUSIC_DIR)
@@ -6801,7 +6823,7 @@ function listMusicTracks() {
           const meta = JSON.parse(fs.readFileSync(path.join(MUSIC_DIR, file), "utf8"));
           const audioPath = path.join(MUSIC_DIR, path.basename(String(meta.audioFile || "")));
           if (!meta.audioFile || !pathInside(audioPath, MUSIC_DIR) || !fs.existsSync(audioPath)) return null;
-          return musicTrackFromMeta(meta);
+          return musicTrackFromMeta(backfillMusicMeta(meta, audioPath));
         } catch (_) {
           return null;
         }
@@ -9476,6 +9498,28 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 200, { ok: true, track: musicTrackFromMeta(meta), tracks: listMusicTracks() });
     } catch (err) {
       return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+  if (req.url.startsWith("/api/music/midi") && req.method === "GET") {
+    const id = new URL(req.url, "http://localhost").searchParams.get("id");
+    try {
+      const { meta } = readMusicTrack(id);
+      const midi = midiEngine.chordsToMidi({
+        chords: Array.isArray(meta.chords) ? meta.chords : [],
+        tempo: meta.tempo,
+        bars: meta.bars,
+        title: `${meta.style || "track"} ${meta.key || ""} ${meta.scale || ""}`.trim(),
+      });
+      res.writeHead(200, {
+        "Content-Type": "audio/midi",
+        "Content-Length": midi.length,
+        "Content-Disposition": `attachment; filename="${meta.id}.mid"`,
+        "Cache-Control": "no-cache",
+      });
+      res.end(midi);
+      return;
+    } catch (err) {
+      return json(res, 404, { ok: false, error: err.message || String(err) });
     }
   }
   if (req.url === "/api/music/process" && req.method === "POST") {

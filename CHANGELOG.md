@@ -4,6 +4,29 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.18.0] — 2026-12-07
+
+### Added
+
+- **MIDI export** for every track: `GET /api/music/midi?id=<id>` returns a
+  Standard MIDI File (type 0, 480 PPQ) with the chord pads, a root bass line on
+  beats 1 and 3, an octave sparkle and the track tempo/name, plus **MIDI**
+  download buttons in the studio. New dependency-free writer in
+  `scripts/server/midi.cjs`.
+- **Legacy library repair**: tracks rendered before v1.17 have no peaks or
+  analysis metadata, so `GET /api/music` now rebuilds both from the WAV once and
+  writes them back — old tracks get a waveform and a level readout.
+
+### Verified
+
+- **133 unit tests** pass (6 new in `scripts/tests/midi.test.cjs`: header and
+  track length, tempo/time-signature/name meta events, pad+bass note numbers and
+  ticks, empty-bar timeline, empty progression, note parsing and BPM clamping).
+- **`node scripts/dev/music-e2e.cjs` → 26/26**, now also checking the MIDI
+  response (`audio/midi`, valid type-0 header, `bars × 6` note-ons), the 404 for
+  unknown ids and the metadata backfill after peaks/analysis are stripped.
+- Frontend build passes.
+
 ## [1.17.0] — 2026-12-07
 
 ### Changed

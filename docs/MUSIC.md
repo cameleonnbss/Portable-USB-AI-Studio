@@ -41,6 +41,15 @@ names, e.g. `chords: [{ bar: 1, degree: 0, notes: ["A3","C4","E4"] }, …]`.
 - **Rhythm** — swing on off-beat eighths, style-specific kick/hat/snare patterns
   and an arpeggio locked to the chord progression.
 
+## MIDI export
+
+Every track can be downloaded as a **Standard MIDI File** (`.mid`, type 0,
+480 PPQ): the chord pads sustain each bar, the root note plays a bass line on
+beats 1 and 3, and the top note gets an octave sparkle on beat 3. Tempo, time
+signature and a track name are written too, so the file opens in any DAW or
+phone MIDI player. The progression comes from the stored `chords`, so an edited
+copy exports the same harmony.
+
 ## Audio tools
 
 Select a track and apply, producing a **new** file (the original is untouched):
@@ -67,8 +76,13 @@ soft limiter. Every edit stores its `ops` in the metadata and links back with
 | `GET /api/music` | — | `{ tracks, styles, scales, keys }` |
 | `POST /api/music/generate` | `{style,key,scale,tempo,bars,seed,sampleRate}` | new track + full list |
 | `POST /api/music/process` | `{id, trim, fadeInMs, fadeOutMs, fadeCurve, speed, gainDb, lowpassHz, highpassHz, reverse, loopSeconds, normalize, peak}` | edited copy + list |
+| `GET /api/music/midi?id=<id>` | — | Standard MIDI File (`audio/midi`) |
 | `POST /api/music/delete` | `{id}` | removes the WAV and its JSON |
 | `GET /music/<file>` | — | the WAV itself |
+
+Tracks saved before v1.17 have no peak/analysis metadata; `GET /api/music`
+rebuilds both from the WAV on the first listing and writes them back, so old
+libraries get a waveform and a level readout too.
 
 All ids are sanitised with `path.basename` and every path is checked against
 `app/music/`, so a crafted id cannot escape the folder. Edit ids include a
@@ -79,10 +93,12 @@ each other.
 
 ```bash
 node --test scripts/tests/audio.test.cjs   # 15 tests: WAV, ops, filters, synth
-node scripts/dev/music-e2e.cjs             # 22 checks on a real server
+node --test scripts/tests/midi.test.cjs    # 6 tests: header, tempo, notes, clamping
+node scripts/dev/music-e2e.cjs             # 26 checks on a real server
 ```
 
 The end-to-end script generates a track, decodes the WAV it downloads (stereo,
 44.1 kHz, channels actually differ), checks the analysis and waveform, processes
-a 2× copy, processes a filtered/reversed/looped/gain copy, lists all three and
-deletes one — all on a throwaway root.
+a 2× copy, downloads and parses the MIDI export, strips peaks from a metadata
+file to prove the legacy backfill, processes a filtered/reversed/looped/gain
+copy, lists all three and deletes one — all on a throwaway root.

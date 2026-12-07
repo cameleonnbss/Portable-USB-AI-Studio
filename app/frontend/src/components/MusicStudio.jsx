@@ -9,7 +9,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Music, Play, Square, RefreshCw, Trash2, Download, Wand2, LoaderCircle, Scissors,
+  Music, Play, Square, RefreshCw, Trash2, Download, Wand2, LoaderCircle, Scissors, FileMusic,
   Dices, Shuffle, Search, Gauge, Volume2, Filter, Repeat, RotateCcw, Timer,
 } from "lucide-react";
 import { getMusic, generateMusic, processMusic, deleteMusic } from "../services/api";
@@ -326,6 +326,15 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
             <a className="m3-btn m3-btn-outlined" href={selected.url} download={`${selected.id}.wav`} style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}>
               <Download size={14} /> WAV
             </a>
+            <a
+              className="m3-btn m3-btn-outlined"
+              href={`/api/music/midi?id=${encodeURIComponent(selected.id)}`}
+              download={`${selected.id}.mid`}
+              title="Download the chord progression as a MIDI file (opens in any DAW)"
+              style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+            >
+              <FileMusic size={14} /> MIDI
+            </a>
           </div>
           <Waveform
             track={selected}
@@ -495,6 +504,16 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
                 style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}
               >
                 <Download size={14} /> WAV
+              </a>
+              <a
+                className="m3-btn m3-btn-outlined"
+                href={`/api/music/midi?id=${encodeURIComponent(track.id)}`}
+                download={`${track.id}.mid`}
+                onClick={(event) => event.stopPropagation()}
+                title="Download MIDI"
+                style={{ display: "flex", alignItems: "center" }}
+              >
+                <FileMusic size={14} />
               </a>
               <button
                 className="m3-btn m3-btn-outlined"

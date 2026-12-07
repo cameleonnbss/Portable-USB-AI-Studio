@@ -117,6 +117,56 @@ async function main() {
     check("chords are named", Array.isArray(track.chords) && track.chords.every((chord) => Array.isArray(chord.notes)),
       JSON.stringify(track.chords?.[0]));
 
+    const midi = await request("GET", `/api/music/midi?id=${encodeURIComponent(track.id)}`);
+    check("MIDI export is served as audio/midi",
+      midi.status === 200 && String(midi.headers["content-type"]).includes("audio/midi"),
+      `${midi.status} ${midi.headers["content-type"]} ${midi.raw.length} bytes`);
+    let midiOns = 0;
+    {
+      let pos = 22;
+      const readVar = () => {
+        let value = 0;
+        let byte;
+        do { byte = midi.raw[pos++]; value = (value << 7) | (byte & 0x7f); } while (byte & 0x80);
+        return value;
+      };
+      while (midi.raw && pos < midi.raw.length) {
+        readVar();
+        const status = midi.raw[pos++];
+        if (status === 0xff) {
+          const type = midi.raw[pos++];
+          const length = readVar();
+          pos += length;
+          if (type === 0x2f) break;
+        } else {
+          pos += 2;
+          if ((status & 0xf0) === 0x90 && midi.raw[pos - 1] > 0) midiOns += 1;
+        }
+      }
+    }
+    check("MIDI is a valid type-0 file with one note per chord tone",
+      midi.raw.slice(0, 4).toString("ascii") === "MThd" &&
+        midi.raw.readUInt16BE(8) === 0 &&
+        midi.raw.readUInt32BE(18) === midi.raw.length - 22 &&
+        midiOns === track.chords.length * 6,
+      `format ${midi.raw.readUInt16BE(8)}, ${midiOns} note-ons for ${track.chords.length} bars`);
+    const missingMidi = await request("GET", "/api/music/midi?id=nope");
+    check("MIDI export rejects unknown ids", missingMidi.status === 404);
+
+    // A track rendered before v1.17 has no peaks/analysis; the list route should
+    // rebuild both from the WAV instead of returning a blank waveform.
+    const metaPath = path.join(ROOT, "app", "music", `${track.id}.json`);
+    const legacyMeta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    delete legacyMeta.peaks;
+    delete legacyMeta.analysis;
+    delete legacyMeta.channels;
+    fs.writeFileSync(metaPath, JSON.stringify(legacyMeta));
+    const relisted = await request("GET", "/api/music");
+    const restored = relisted.data?.tracks?.find((item) => item.id === track.id);
+    check("legacy metadata is backfilled from the WAV",
+      restored?.peaks?.length === 160 && restored.analysis?.peak > 0 && restored.channels === 2,
+      `${restored?.peaks?.length} peaks, channels ${restored?.channels}`);
+
     const faded = await request("POST", "/api/music/process", { id: track.id, fadeInMs: 800, fadeOutMs: 800, speed: 2, trim: false });
     check("processing creates a new track", faded.status === 200 && faded.data?.track?.id !== track.id);
     const edited = faded.data?.track;
