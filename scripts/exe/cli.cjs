@@ -231,15 +231,45 @@ async function commandUpdate(flags, positionals) {
 
 async function commandAgent(flags, positionals) {
   const startPort = Number(flags.port || runtime.DEFAULT_PORT) || runtime.DEFAULT_PORT;
-  const port = await runtime.findRunningStudio(startPort);
-  if (!port) {
+  const candidates = await runtime.listRunningStudios(startPort);
+  if (!candidates.length) {
     return fail("No studio is running. Start one first (`studio serve`), then retry.", 1);
   }
-  const client = agentCli.createClient(port);
+
+  // Several studios can run side by side; prefer the one serving this data
+  // folder, and skip builds that predate the agent routes entirely.
+  const ownRoot = path.resolve(runtime.resolveDataRoot());
+  const ordered = [...candidates].sort((a, b) => {
+    const aOwn = a.health?.root && path.resolve(a.health.root) === ownRoot ? 0 : 1;
+    const bOwn = b.health?.root && path.resolve(b.health.root) === ownRoot ? 0 : 1;
+    return aOwn - bOwn;
+  });
+
+  const capable = [];
+  for (const entry of ordered) {
+    const probe = agentCli.createClient(entry.port);
+    try {
+      const info = await probe.get("/api/agent/tools");
+      capable.push({ ...entry, probe, info });
+    } catch (_) {
+      // Older studio without /api/agent/* — keep looking.
+    }
+  }
+
+  if (!capable.length) {
+    const ports = candidates.map((entry) => entry.port).join(", ");
+    return fail(
+      `The studio on port ${ports} does not support the Code Agent (it predates 1.7).\n` +
+      "Update it with `studio update apply`, or pass --port for a current studio.",
+      1,
+    );
+  }
+
+  const chosen = capable[0];
   try {
-    return await agentCli.runAgentCommand({ flags, positionals, client });
+    return await agentCli.runAgentCommand({ flags, positionals, client: chosen.probe, port: chosen.port });
   } catch (err) {
-    return fail(`The agent command failed: ${err.message}`, 1);
+    return fail(`The agent command failed: ${agentCli.friendlyError(err, chosen.port)}`, 1);
   }
 }
 

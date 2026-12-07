@@ -118,6 +118,11 @@ instead of the live trace, which is handy in scripts:
 Sessions are saved to `app/config/agent-sessions.json` (last 10 transcripts),
 so `--session <id>` can continue one after a restart of the studio or the CLI.
 
+If several copies of the studio are running, `agent` prefers the one serving
+this data folder and skips builds that predate the agent (`1.7+`); if it only
+finds an older one it says so instead of failing with an API error. Point
+`--port <n>` at a specific copy to choose it yourself.
+
 ## Data folder
 
 Everything the studio writes lives under one folder:

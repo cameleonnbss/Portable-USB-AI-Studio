@@ -82,12 +82,21 @@ function latestAnswer(messages) {
  * Run one task through an agent session and stream its tool steps.
  * `client` is { get, post }; `sleep` and `now` are injectable for tests.
  */
-async function runAgentTask({ client, task, workspace = "", allowCommands = false, sessionId = "", timeoutSec = DEFAULT_TIMEOUT_SEC, stdout = process.stdout, stderr = process.stderr, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), json = false }) {
+function friendlyError(err, port) {
+  const message = err?.message || String(err);
+  if (/unknown api endpoint/i.test(message)) {
+    const where = port ? ` on port ${port}` : "";
+    return `The studio${where} does not expose the Code Agent routes (it predates 1.7). Update it with \`studio update apply\` or point --port at a current studio.`;
+  }
+  return message;
+}
+
+async function runAgentTask({ client, task, workspace = "", allowCommands = false, sessionId = "", timeoutSec = DEFAULT_TIMEOUT_SEC, stdout = process.stdout, stderr = process.stderr, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), json = false, port = 0 }) {
   let info;
   try {
     info = await client.get("/api/agent/tools");
   } catch (err) {
-    stderr.write(`Could not reach the studio: ${err.message}\n`);
+    stderr.write(`Could not reach the studio: ${friendlyError(err, port)}\n`);
     return 1;
   }
   if (!info?.llm?.ready) {
@@ -172,7 +181,13 @@ async function runAgentTask({ client, task, workspace = "", allowCommands = fals
 
 async function runAgentCommand({ flags = {}, positionals = [], client, stdout = process.stdout, stderr = process.stderr, sleep, now } = {}) {
   if (flags.list) {
-    const data = await client.get("/api/agent/sessions");
+    let data;
+    try {
+      data = await client.get("/api/agent/sessions");
+    } catch (err) {
+      stderr.write(`Could not list agent sessions: ${friendlyError(err, flags.port)}\n`);
+      return 1;
+    }
     const sessions = data?.sessions || [];
     if (!sessions.length) {
       stdout.write("No agent sessions yet.\n");
@@ -202,6 +217,7 @@ async function runAgentCommand({ flags = {}, positionals = [], client, stdout = 
     stderr,
     sleep,
     now,
+    port: Number(flags.port) || 0,
   });
 }
 
@@ -212,6 +228,7 @@ module.exports = {
   stripToolBlocks,
   formatStep,
   latestAnswer,
+  friendlyError,
   runAgentTask,
   runAgentCommand,
 };

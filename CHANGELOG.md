@@ -4,6 +4,26 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.8.1] — 2026-12-07
+
+### Fixed
+
+- **`studio agent` no longer talks to the wrong studio.** With several copies
+  running (an old test build on port 1441 was the real case), the command found
+  the first listener and failed with `Unknown API endpoint`. It now probes every
+  studio on the port range, prefers the one serving this data folder, skips
+  builds without `/api/agent/*`, and otherwise explains that the studio is older
+  and suggests `studio update apply` or `--port`.
+- The CLI’s studio probe is now reusable (`probeStudio`, `listRunningStudios`),
+  and `findRunningStudio` accepts a data folder to prefer.
+
+### Verified
+
+- 75 tests pass, including the friendly-error path.
+- Live from an extracted 1.8.1 bundle: with only the old studio on 1441 the
+  command prints the version hint and exits 1; with `--port 3000` it lists
+  sessions and exits 0.
+
 ## [1.8.0] — 2026-12-07
 
 ### Added

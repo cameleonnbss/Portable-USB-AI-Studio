@@ -18,27 +18,36 @@ const DEFAULT_PORT = 1420;
 const PORT_ATTEMPTS = 50;
 const READY_TIMEOUT_MS = 30000;
 
-function isStudioRunning(port) {
+/**
+ * Ask the studio on this port for its health payload. Resolves with the parsed
+ * payload when a studio answers, or null for a closed port / foreign service.
+ */
+function probeStudio(port, timeoutMs = 1200, bodyLimit = 8192) {
   return new Promise((resolve) => {
-    const request = http.get({ host: "127.0.0.1", port, path: "/api/health", timeout: 1200 }, (response) => {
+    const request = http.get({ host: "127.0.0.1", port, path: "/api/health", timeout: timeoutMs }, (response) => {
       let body = "";
       response.setEncoding("utf8");
-      response.on("data", (chunk) => { if (body.length < 8192) body += chunk; });
+      response.on("data", (chunk) => { if (body.length < bodyLimit) body += chunk; });
       response.on("end", () => {
         try {
           const data = JSON.parse(body);
           // `/api/health` reports `ok: false` when optional backends are absent,
           // which is normal before a model is installed — the build field is
           // what proves a studio is answering here.
-          resolve(response.statusCode === 200 && Boolean(data && (data.build || data.version)));
+          if (response.statusCode !== 200 || !data || !(data.build || data.version)) return resolve(null);
+          resolve(data);
         } catch (_) {
-          resolve(false);
+          resolve(null);
         }
       });
     });
-    request.on("timeout", () => { request.destroy(); resolve(false); });
-    request.on("error", () => resolve(false));
+    request.on("timeout", () => { request.destroy(); resolve(null); });
+    request.on("error", () => resolve(null));
   });
+}
+
+async function isStudioRunning(port) {
+  return Boolean(await probeStudio(port));
 }
 
 function isPortFree(port) {
@@ -116,13 +125,38 @@ function waitUntilReady(port, timeoutMs = READY_TIMEOUT_MS) {
 }
 
 // Port of the studio already answering, if any.
-async function findRunningStudio(startPort = DEFAULT_PORT) {
-  const preferred = Number(process.env.PORT || 0);
-  if (Number.isInteger(preferred) && preferred > 0 && await isStudioRunning(preferred)) return preferred;
+async function listRunningStudios(startPort = DEFAULT_PORT) {
+  const found = [];
   for (let port = startPort; port < startPort + PORT_ATTEMPTS; port += 1) {
-    if (await isStudioRunning(port)) return port;
+    const health = await probeStudio(port);
+    if (health) found.push({ port, health });
   }
-  return null;
+  return found;
+}
+
+async function findRunningStudio(startPort = DEFAULT_PORT, options = {}) {
+  const preferred = Number(process.env.PORT || 0);
+  if (Number.isInteger(preferred) && preferred > 0) {
+    const health = await probeStudio(preferred);
+    if (health) return preferred;
+  }
+
+  const found = [];
+  for (let port = startPort; port < startPort + PORT_ATTEMPTS; port += 1) {
+    const health = await probeStudio(port);
+    if (health) found.push({ port, health });
+  }
+  if (!found.length) return null;
+
+  // Several copies of the studio can run side by side (a test copy, an older
+  // install). Prefer the one serving the same data folder, so `studio agent`
+  // and `studio status` talk to this copy rather than a stranger.
+  if (options.root) {
+    const wanted = path.resolve(options.root);
+    const match = found.find((entry) => entry.health && entry.health.root && path.resolve(entry.health.root) === wanted);
+    if (match) return match.port;
+  }
+  return found[0].port;
 }
 
 function requestStudioJson(port, pathname, timeoutMs = 5000) {
@@ -215,6 +249,8 @@ module.exports = {
   PORT_ATTEMPTS,
   READY_TIMEOUT_MS,
   isStudioRunning,
+  probeStudio,
+  listRunningStudios,
   isPortFree,
   pickPort,
   canWrite,

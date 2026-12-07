@@ -175,3 +175,11 @@ test("formatStep marks failures and truncates long results", () => {
   assert.match(line, /^\[4\] run_command ! 12ms — /);
   assert.ok(line.length < 130);
 });
+
+test("friendlyError explains an old studio instead of leaking the 404", () => {
+  assert.match(
+    cli.friendlyError(new Error("Unknown API endpoint"), 1441),
+    /port 1441 does not expose the Code Agent routes/,
+  );
+  assert.match(cli.friendlyError(new Error("boom"), 3000), /^boom$/);
+});
