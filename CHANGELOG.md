@@ -4,6 +4,16 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.6.1] — 2026-12-07
+
+### Fixed
+
+- **The release workflow attached every bundle kept in `dist-release/`.** The
+  upload step now derives the version from the release tag and attaches only
+  `PortableAIStudio-<version>.tar.gz`, so an old 1.5.0 archive can no longer be
+  published on a 1.6.x release. The checksum step verifies that exact file
+  exists first, and a test now fails if the wildcard comes back.
+
 ## [1.6.0] — 2026-12-07
 
 ### Added

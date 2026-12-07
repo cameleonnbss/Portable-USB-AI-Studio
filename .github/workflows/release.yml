@@ -33,7 +33,9 @@ jobs:
             echo "No release tag resolved." >&2
             exit 1
           fi
+          VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the release tag
         uses: actions/checkout@v4
@@ -61,9 +63,14 @@ jobs:
         run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64
 
       - name: Write checksums
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
+          # Only this release's bundle: dist-release/ may still hold older
+          # archives that are linked from their own release pages.
+          test -f "dist-release/PortableAIStudio-$VERSION.tar.gz"
           cd dist-release
-          sha256sum PortableAIStudio-*.tar.gz > SHA256SUMS.txt
+          sha256sum "PortableAIStudio-$VERSION.tar.gz" > SHA256SUMS.txt
           cd ../dist-exe
           sha256sum PortableAIStudio-win-x64.exe PortableAIStudio-linux-x64 >> ../dist-release/SHA256SUMS.txt
           cat ../dist-release/SHA256SUMS.txt
@@ -72,9 +79,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           gh release upload "$TAG" \
-            dist-release/PortableAIStudio-*.tar.gz \
+            "dist-release/PortableAIStudio-$VERSION.tar.gz" \
             dist-release/SHA256SUMS.txt \
             dist-exe/PortableAIStudio-win-x64.exe \
             dist-exe/PortableAIStudio-linux-x64 \

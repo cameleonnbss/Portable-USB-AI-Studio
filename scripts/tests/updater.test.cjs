@@ -113,6 +113,12 @@ test("CI builds and attaches the artifacts the updater looks for", () => {
   assert.match(releaseWorkflow, /PortableAIStudio-linux-x64/);
   assert.match(releaseWorkflow, /SHA256SUMS\.txt/);
   assert.match(releaseWorkflow, /node --test scripts\/tests\/\*\.test\.cjs/);
+  assert.match(releaseWorkflow, /version=\$VERSION/, "the upload must use the tag version, not a wildcard");
+  assert.doesNotMatch(
+    releaseWorkflow,
+    /gh release upload[\s\S]{0,200}PortableAIStudio-\*\.tar\.gz/,
+    "a wildcard would attach older bundles kept in dist-release/",
+  );
 
   const ciWorkflow = fs.readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(ciWorkflow, /npm ci/);
