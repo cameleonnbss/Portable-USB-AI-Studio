@@ -4,6 +4,26 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] — 2026-12-07
+
+### Added
+
+- **The Code Agent can use any OpenAI-compatible server** — Ollama, LM Studio, a
+  remote llama-server, vLLM — via `STUDIO_AGENT_LLM_URL`, with optional
+  `STUDIO_AGENT_LLM_MODEL` and `STUDIO_AGENT_LLM_KEY`. `/api/agent/tools`
+  reports `llm.source`, and the agent works without a GGUF loaded in the studio.
+- **End-to-end test script** `scripts/dev/agent-e2e.cjs` (`npm run test:agent-e2e`):
+  spawns a fake OpenAI server and a real studio, then checks the reviewed pause,
+  approval, file write, direct write, explorer listing/preview and sandbox
+  rejection over HTTP.
+
+### Verified
+
+- The e2e script passes **15/15** checks against a real studio process
+  (`/api/version` 1.12.0, external model, await → approve → file written,
+  explorer, `../..` → 400).
+- 87 unit tests still pass.
+
 ## [1.11.0] — 2026-12-07
 
 ### Added

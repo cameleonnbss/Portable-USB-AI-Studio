@@ -25,6 +25,34 @@ The agent works in a loop: the model asks for one tool, the result is fed back,
 and it continues until it calls `finish`, replies without a tool call, or hits
 12 tool calls for that message.
 
+## Using an existing model server (Ollama, LM Studio, llama.cpp)
+
+The agent does not have to use the studio's built-in llama.cpp process. Point it
+at any OpenAI-compatible server before starting the studio:
+
+```bash
+# An Ollama instance already running on the machine
+STUDIO_AGENT_LLM_URL=http://127.0.0.1:11434/v1 \
+STUDIO_AGENT_LLM_MODEL=qwen2.5-coder:7b \
+./studio serve --no-browser
+
+# A remote llama-server with an API key
+STUDIO_AGENT_LLM_URL=https://my-box.example:8080/v1 \
+STUDIO_AGENT_LLM_KEY=... \
+STUDIO_AGENT_LLM_MODEL=qwen2.5-coder-14b \
+./studio serve
+```
+
+| Variable | Meaning |
+|---|---|
+| `STUDIO_AGENT_LLM_URL` | Base URL, e.g. `http://127.0.0.1:11434/v1` — the studio appends `/chat/completions` |
+| `STUDIO_AGENT_LLM_MODEL` | Model name sent in the request (default `external-model`) |
+| `STUDIO_AGENT_LLM_KEY` | Optional bearer token |
+
+`/api/agent/tools` then reports `llm.source: "external"` and the agent works even
+if no GGUF is loaded in Model Manager. Without the variable it keeps using the
+studio's own model, as before.
+
 ## Using it
 
 1. Load a text model in **Model Manager → Text Models** (a 7B+ code model works
@@ -91,6 +119,15 @@ The agent is deliberately conservative:
 It prints each tool call as it happens. Exit code 0 means the agent finished,
 1 means no model, no studio, an error or a timeout (the session is told to
 stop), 2 is a usage error. See [CLI.md](CLI.md).
+
+## End-to-end check
+
+`node scripts/dev/agent-e2e.cjs` (or `npm run test:agent-e2e`) starts a fake
+OpenAI-compatible server and a real studio on port 3199, then drives the whole
+agent over HTTP: create a reviewed session, verify it pauses with a diff, approve
+it, check the file on disk, write without review, list/preview files and confirm
+an escaping path is refused. It is the quickest way to know the stack still
+works without a model.
 
 ## Transcripts and diffs
 

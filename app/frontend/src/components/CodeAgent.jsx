@@ -298,7 +298,9 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
               color: llmReady ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-error-container)",
             }}
           >
-            {llmReady ? `Model: ${info?.llm?.model || "loaded"}` : "No text model loaded"}
+            {llmReady
+              ? `Model: ${info?.llm?.model || "loaded"}${info?.llm?.source === "external" ? " (external)" : ""}`
+              : "No text model loaded"}
           </span>
           <button type="button" className="m3-btn m3-btn-secondary" onClick={openExplorer} disabled={busy}>
             <FolderTree size={15} />

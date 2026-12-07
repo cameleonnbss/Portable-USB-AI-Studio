@@ -363,13 +363,41 @@ let llmReady = false;
 
 let agentManager = null;
 
+// The Code Agent can think with any OpenAI-compatible server instead of the
+// built-in llama.cpp process: Ollama, LM Studio, a remote llama-server, vLLM…
+// Set STUDIO_AGENT_LLM_URL (e.g. http://127.0.0.1:11434/v1) and optionally
+// STUDIO_AGENT_LLM_MODEL / STUDIO_AGENT_LLM_KEY before starting the studio.
+const AGENT_LLM_URL = String(process.env.STUDIO_AGENT_LLM_URL || "").trim().replace(/\/+$/, "");
+const AGENT_LLM_KEY = String(process.env.STUDIO_AGENT_LLM_KEY || "").trim();
+const AGENT_LLM_MODEL = String(process.env.STUDIO_AGENT_LLM_MODEL || "").trim();
+
+function agentBackend() {
+  if (AGENT_LLM_URL) {
+    return { source: "external", url: AGENT_LLM_URL, model: AGENT_LLM_MODEL || "external-model" };
+  }
+  return {
+    source: "local",
+    url: `http://127.0.0.1:${PORT_LLM}/v1`,
+    model: llmSettings.model || "local-model",
+  };
+}
+
+function agentReady() {
+  return Boolean(AGENT_LLM_URL) || llmReady;
+}
+
 async function agentLlmChat(messages) {
-  if (!llmReady) throw new Error("No local text model is loaded. Load a GGUF model in Model Manager → Text Models first.");
-  const data = await requestJson(`http://127.0.0.1:${PORT_LLM}/v1/chat/completions`, {
+  const backend = agentBackend();
+  if (backend.source === "local" && !llmReady) {
+    throw new Error("No local text model is loaded. Load a GGUF model in Model Manager → Text Models first, or set STUDIO_AGENT_LLM_URL to an OpenAI-compatible server.");
+  }
+  const headers = { "Content-Type": "application/json" };
+  if (AGENT_LLM_KEY) headers.Authorization = `Bearer ${AGENT_LLM_KEY}`;
+  const data = await requestJson(`${backend.url}/chat/completions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
-      model: llmSettings.model || "local-model",
+      model: backend.model,
       messages,
       temperature: 0.2,
       max_tokens: 900,
@@ -9461,10 +9489,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/agent/tools — what the agent can do, for the UI and docs
   if (req.url === "/api/agent/tools" && req.method === "GET") {
     const agent = getAgentManager();
+    const backend = agentBackend();
     return json(res, 200, {
       ok: true,
       workspace: agent.workspaceRoot,
-      llm: { ready: llmReady, model: llmReady ? (llmSettings.model || "") : "" },
+      llm: {
+        ready: agentReady(),
+        source: backend.source,
+        model: agentReady() ? backend.model : "",
+      },
     });
   }
 
@@ -9550,8 +9583,8 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (session.status === "running" || session.status === "stopping" || session.status === "awaiting") {
       return json(res, 409, { ok: false, error: "The agent is still working on the previous message." });
     }
-    if (!llmReady) {
-      return json(res, 409, { ok: false, error: "Load a text model before using the code agent." });
+    if (!agentReady()) {
+      return json(res, 409, { ok: false, error: "Load a text model before using the code agent (or set STUDIO_AGENT_LLM_URL to an OpenAI-compatible server)." });
     }
     // Run in the background: the UI polls the session for steps and status.
     manager.send(id, message).catch((err) => console.error("  [agent] run failed:", err.message));
