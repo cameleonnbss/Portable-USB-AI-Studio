@@ -31,6 +31,7 @@ import {
   getUpdateStatus,
   checkForUpdates,
   applyUpdate,
+  installStagedUpdate,
 } from "../services/api";
 import { THEMES } from "../themes";
 
@@ -1960,8 +1961,26 @@ function Settings({
                       <Check size={16} /> Update {updatePending.version} is ready
                     </div>
                     <span className="settings-option-desc" style={{ display: "block", marginTop: "4px" }}>
-                      Restart the studio to finish installing it. Models, outputs, chats and settings stay in place.
+                      Install it now: the studio restarts by itself on the new version. Models, outputs, chats and settings stay in place.
                     </span>
+                    <button
+                      type="button"
+                      className="m3-btn"
+                      disabled={updateBusy === "install"}
+                      style={{ marginTop: "10px" }}
+                      onClick={async () => {
+                        setUpdateBusy("install");
+                        try {
+                          await installStagedUpdate();
+                          setUpdateBusy("restarting");
+                          setTimeout(() => { window.location.reload(); }, 6000);
+                        } catch (err) {
+                          setUpdateBusy("");
+                        }
+                      }}
+                    >
+                      {updateBusy === "install" ? "Installing and restarting…" : "Install and restart now"}
+                    </button>
                     {updatePending.directory && (
                       <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", wordBreak: "break-all" }}>
                         Staged in {updatePending.directory}

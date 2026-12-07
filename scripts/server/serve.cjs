@@ -9427,6 +9427,34 @@ async function handleRequest(req, res) {
     });
   }
 
+  // POST /api/update/install — apply the staged update now instead of waiting
+  // for the next start, then relaunch the studio into the new version.
+  if (req.url === "/api/update/install" && req.method === "POST") {
+    const pending = updater.readPendingUpdate(ROOT);
+    if (!pending) {
+      return json(res, 409, { ok: false, error: "No staged update — check for updates and download it first." });
+    }
+    try {
+      if (pending.kind === "binary") {
+        const result = updater.applyBinaryUpdate(ROOT, pending);
+        json(res, 200, { ok: true, action: "binary", version: pending.version, restarting: Boolean(result && result.restarting) });
+        setTimeout(() => process.exit(0), 500);
+        return;
+      }
+      const applied = updater.applyBundleUpdate(ROOT, pending);
+      json(res, 200, { ok: true, action: "bundle", version: pending.version, copied: applied.copied, restarting: true });
+      setTimeout(() => {
+        const args = process.pkg ? process.argv.slice(1) : [process.argv[1], ...process.argv.slice(2)];
+        const child = spawn(process.execPath, args, { detached: true, stdio: "ignore", env: process.env });
+        child.unref();
+        process.exit(0);
+      }, 500);
+      return;
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || "The staged update could not be installed." });
+    }
+  }
+
   // GET /api/update/check[?force=1] — ask GitHub for the latest release
   if (req.url.startsWith("/api/update/check") && req.method === "GET") {
     const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);

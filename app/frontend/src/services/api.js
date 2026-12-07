@@ -2268,3 +2268,9 @@ export async function runPluginAction(key, action, payload = {}) {
   });
   return await readJsonResponse(res, "The plugin action failed.");
 }
+
+// Applies the downloaded update right away and restarts the studio into it.
+export async function installStagedUpdate() {
+  const res = await fetch("/api/update/install", { method: "POST" });
+  return await readJsonResponse(res, "The update could not be installed.");
+}
