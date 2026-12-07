@@ -41,3 +41,16 @@ the model weights. For a fully on-device backend, run the studio inside Termux
 (`pkg install nodejs python ffmpeg`, then `node scripts/exe/entry.cjs serve`) and
 point the app at `http://127.0.0.1:1420`; the Python video worker needs a Termux
 PyTorch build.
+
+## Why the APK is small
+
+The APK is ~3 MB because it contains the **phone screen**, not the engine. The
+studio's engine is Node + Python/PyTorch + model weights; a 30 GB model and a
+CUDA build cannot ship inside an APK. The app therefore needs the studio running
+on a computer on the same Wi-Fi (or on the phone through Termux), and pairs with
+it using the six-digit code from Studio Agent → Cluster → Link a device.
+
+A fully embedded engine would mean bundling a Node runtime (nodejs-mobile) plus
+llama.cpp for arm64 and a PyTorch build, and still downloading the weights on the
+phone. That is a separate, much larger project; the current APK is the client for
+the engine you already run.

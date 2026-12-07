@@ -3,8 +3,14 @@
     <string name="app_name">Portable AI Studio</string>
     <string name="server_title">Studio address</string>
     <string name="server_help">Start the studio on your computer, then enter the address shown in its Server tab (for example http://192.168.1.20:1420). Both devices must be on the same Wi-Fi.</string>
+    <string name="connect_title">Connect to your studio</string>
+    <string name="connect_help">Enter the studio address, then the six-digit pairing code shown in Studio Agent → Cluster → Link a device. The code is optional when the address is enough.</string>
     <string name="connect">Connect</string>
     <string name="cancel">Cancel</string>
+    <string name="manual">Enter address</string>
+    <string name="quit">Quit</string>
     <string name="change_address">Change address</string>
+    <string name="address_required">An address is required, for example http://192.168.1.20:1420.</string>
+    <string name="pair_failed">Pairing failed. Check the code and that both devices are on the same network.</string>
     <string name="mic_denied">Microphone permission is needed for voice input.</string>
 </resources>
