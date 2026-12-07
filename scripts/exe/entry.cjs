@@ -17,6 +17,7 @@
 // `--port <n>` and `--no-browser` (or `STUDIO_NO_BROWSER=1`) like before.
 
 const fs = require("fs");
+const { spawn } = require("child_process");
 const runtime = require("./runtime.cjs");
 const cli = require("./cli.cjs");
 const updater = require("../server/updater.cjs");
@@ -34,12 +35,12 @@ function applyStagedUpdate(dataRoot) {
     if (pending.kind === "bundle") {
       const result = updater.applyBundleUpdate(dataRoot, pending);
       console.log(`  Update ${pending.version} installed (${result.copied} program files).`);
-      return { applied: true, restarting: false, version: pending.version };
+      return { applied: true, action: "bundle", version: pending.version };
     }
     if (pending.kind === "binary") {
       updater.applyBinaryUpdate(dataRoot, pending);
       console.log(`  Update ${pending.version} downloaded — finishing the install in a few seconds.`);
-      return { applied: true, restarting: true, version: pending.version };
+      return { applied: true, action: "binary", version: pending.version };
     }
   } catch (err) {
     console.log(`  The staged update could not be applied: ${err.message}`);
@@ -61,7 +62,19 @@ async function startStudio(argv) {
   process.env.STUDIO_ROOT = dataRoot;
 
   const staged = applyStagedUpdate(dataRoot);
-  if (staged.restarting) return;
+  if (staged.action === "binary") return;
+  // The bundle update just rewrote scripts/ and app/dist/ on disk, but this
+  // process already loaded the old modules (version, updater, server). Re-exec
+  // so the freshly installed files are what actually runs.
+  if (staged.action === "bundle" && !process.pkg) {
+    console.log("  Restarting with the updated files…");
+    const child = spawn(process.execPath, [__filename, ...argv], {
+      stdio: "inherit",
+      env: { ...process.env, STUDIO_UPDATED_AT: String(Date.now()) },
+    });
+    child.unref();
+    return;
+  }
 
   const preferred = Number.isFinite(requestedPort) && requestedPort > 0 ? requestedPort : runtime.DEFAULT_PORT;
 
@@ -96,6 +109,14 @@ async function startStudio(argv) {
 }
 
 async function main() {
+  // `studio models | head` closes the pipe early; without this the write error
+  // would crash the CLI with a stack trace instead of exiting quietly.
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", (err) => {
+      if (err && err.code === "EPIPE") process.exit(0);
+    });
+  }
+
   const argv = process.argv.slice(2);
   const first = argv[0];
   const command = first && !first.startsWith("-") ? first : "serve";

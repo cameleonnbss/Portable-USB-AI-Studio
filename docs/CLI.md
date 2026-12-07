@@ -125,7 +125,9 @@ How it works:
 4. On the next start the launcher installs it:
    - the bundle update replaces **program files only** (`scripts/`, `app/dist/`,
      `docs/`, `plugins/`, `tools/`, `package.json`, launchers). Models,
-     outputs, chats, settings and downloaded backends are never touched;
+     outputs, chats, settings and downloaded backends are never touched. The
+     launcher then re-execs itself once so the new code is what runs — no second
+     manual restart needed;
    - the Windows executable update swaps the binary after the studio exits and
      restarts it.
 

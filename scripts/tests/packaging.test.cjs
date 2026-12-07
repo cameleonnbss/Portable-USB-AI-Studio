@@ -43,6 +43,15 @@ test("the launcher hands a writable data root and a free port to the server", ()
   assert.match(runtime, /packaged \? path\.dirname\(execPath\) : path\.join\(__dirname, "\.\.", "\.\."\)/, "source runs must use the project folder");
 });
 
+test("a bundle update restarts the launcher instead of serving stale modules", () => {
+  const entry = read("scripts/exe/entry.cjs");
+
+  assert.match(entry, /spawn\(process\.execPath, \[__filename, \.\.\.argv\]/, "the launcher must re-exec after copying new files");
+  assert.match(entry, /Restarting with the updated files/, "the restart must be visible in the console");
+  assert.match(entry, /STUDIO_UPDATED_AT/, "the restart must be marked so it cannot loop");
+  assert.match(entry, /EPIPE/, "piping the CLI into head must not crash");
+});
+
 test("the pkg manifest embeds the launcher and the built frontend", () => {
   const manifest = JSON.parse(read("package.json"));
 

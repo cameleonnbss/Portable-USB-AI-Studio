@@ -4,6 +4,21 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.6.2] — 2026-12-07
+
+### Fixed
+
+- **The first run after a bundle update still served the previous version.** The
+  launcher copied the new `scripts/` and `app/dist/` over the old ones, but the
+  running process had already loaded the old version, updater and server
+  modules, so `/api/version` (and the sidebar) reported the old build until a
+  second restart. After applying a staged bundle the launcher now re-execs
+  itself once, marked with `STUDIO_UPDATED_AT`, so the freshly installed files
+  are what actually runs. Verified by upgrading 1.6.0 → 1.6.1 → 1.6.2 through
+  the public release assets.
+- **`studio … | head` crashed with an EPIPE stack trace.** The CLI now exits
+  quietly when its output pipe closes, as shell tools expect.
+
 ## [1.6.1] — 2026-12-07
 
 ### Fixed
