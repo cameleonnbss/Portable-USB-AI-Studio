@@ -1,0 +1,114 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * Mobile shell: the same studio, laid out for a phone (including the Android
+ * WebView app). The sidebar becomes a compact top bar with a horizontally
+ * scrollable tab strip, and wide grids collapse to one column.
+ */
+
+@media (max-width: 820px) {
+  .sidebar {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: 96px;
+    position: relative !important;
+    flex-direction: row !important;
+    align-items: center;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+    overflow: hidden;
+  }
+
+  .sidebar > div:first-child {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sidebar-logo {
+    padding: 10px 12px !important;
+    flex: 0 0 auto;
+    margin: 0 !important;
+  }
+
+  .sidebar-logo-text,
+  .sidebar-footer,
+  .sidebar-history-list {
+    display: none !important;
+  }
+
+  .nav-list {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 6px;
+    overflow-x: auto !important;
+    overflow-y: hidden;
+    padding: 8px 10px !important;
+    margin: 0 !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    scrollbar-width: none;
+  }
+
+  .nav-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-item {
+    flex: 0 0 auto;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 9px 12px !important;
+    border-radius: 999px !important;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .nav-item span {
+    display: inline !important;
+    font-size: 0.78rem;
+  }
+
+  .nav-item svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Content area fills the phone screen below the tab strip. */
+  .main-content,
+  .content-area {
+    padding: 0 !important;
+  }
+
+  .settings-two-column,
+  .sc-grid,
+  .studio-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .sc-modal {
+    width: 96vw !important;
+    max-height: 92vh !important;
+    margin: 4vh auto !important;
+  }
+
+  .jv-panel {
+    right: 8px !important;
+    left: 8px !important;
+    bottom: 8px !important;
+    width: auto !important;
+    max-height: 76vh;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font-size: 16px; /* prevents iOS/Android zoom-on-focus */
+  }
+}

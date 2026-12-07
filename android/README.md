@@ -28,3 +28,16 @@ before publishing on a store.
 
 Long-press the dialog's **Change address** button, or clear the app data — the
 address is stored in the app's `studio` preferences (`server_url`).
+
+## Full studio on the phone
+
+The web UI now ships a mobile shell (`app/frontend/src/mobile.css`): below 820 px
+the sidebar becomes a compact scrollable tab strip, grids stack, and modals fit
+the screen. The APK therefore opens every tab — chat, Code Agent, Studio Agent,
+video, coach, plugins, settings — adapted to the phone.
+
+The backend still runs on the computer: the studio needs Node, Python/PyTorch and
+the model weights. For a fully on-device backend, run the studio inside Termux
+(`pkg install nodejs python ffmpeg`, then `node scripts/exe/entry.cjs serve`) and
+point the app at `http://127.0.0.1:1420`; the Python video worker needs a Termux
+PyTorch build.

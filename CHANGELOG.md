@@ -4,6 +4,27 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.23.0] — 2026-12-07
+
+### Added
+
+- **Subagents** (`scripts/server/subagents.cjs`): the main agent can hand up to
+  four independent tasks to child agents. Each runs in its own session with the
+  full tool set, at most two at a time, with a timeout, and returns a report the
+  parent folds into its answer. Agent tool `spawn_subagents`, HTTP
+  `POST /api/agent/subagents`, gated by `files.write`.
+- **Mobile shell** (`app/frontend/src/mobile.css`): below 820 px the sidebar
+  becomes a compact, scrollable tab strip, grids collapse to one column, modals
+  and Jarvis fit the screen, and inputs use 16 px text so phones do not zoom.
+  The Android app therefore opens the **whole** studio — every tab, agent,
+  plugin and setting — adapted to the phone, instead of a cut-down page.
+
+### Notes
+
+- The Android app remains a shell around the studio running on your computer:
+  the backend needs Node, Python/PyTorch and the model files, which Android
+  cannot run from an APK. The UI itself is now fully mobile.
+
 ## [1.22.1] — 2026-12-07
 
 ### Added

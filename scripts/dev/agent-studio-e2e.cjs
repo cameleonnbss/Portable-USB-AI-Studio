@@ -124,6 +124,9 @@ async function call(pathname, options = {}) {
   const badDesktop = await call("/api/studio/desktop/action", { method: "POST", body: { action: "move", x: -5, y: 10 } });
   check("desktop refuses invalid coordinates or permission", badDesktop.status === 400 || badDesktop.status === 403);
 
+  const subagents = await call("/api/agent/subagents", { method: "POST", body: { tasks: ["check one"] } });
+  check("subagent route answers or enforces files.write", subagents.status === 403 || subagents.ok === true || subagents.status === 400, `HTTP ${subagents.status}`);
+
   const missing = await call("/api/studio/nope");
   check("unknown studio route returns 404", missing.status === 404);
 

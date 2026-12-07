@@ -43,6 +43,7 @@ const autonomyLib = require("./autonomy.cjs");
 const modelSuggestions = require("./model-suggestions.cjs");
 const gpuCluster = require("./gpu-cluster.cjs");
 const desktopControl = require("./desktop-control.cjs");
+const subagentsLib = require("./subagents.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -576,6 +577,29 @@ async function refreshCluster() {
   };
 }
 
+async function runSubagents({ tasks, goal = "", workspace = "", concurrency = 2 } = {}) {
+  const manager = getAgentManager();
+  const run = await subagentsLib.runSubagents({
+    tasks,
+    goal,
+    concurrency,
+    runTask: async (task, { prompt }) => {
+      const session = manager.create({ workspace: workspace || manager.workspaceRoot, autoApprove: true });
+      const id = session.id;
+      try {
+        const final = await manager.send(id, prompt || subagentsLib.childPrompt({ task, goal }));
+        const messages = Array.isArray(final?.messages) ? final.messages : [];
+        const replies = messages.filter((entry) => entry.role === "assistant" && entry.text);
+        const last = replies[replies.length - 1];
+        return last ? last.text : `Session ended with status ${final?.status || "unknown"}.`;
+      } finally {
+        try { manager.remove(id); } catch (_) {}
+      }
+    },
+  });
+  return { ...run, report: subagentsLib.formatReport(run) };
+}
+
 function runDesktopAction(action, input = {}) {
   const tools = desktopControl.detectTools();
   if (!tools.available) throw new Error("No desktop-control tool is available on this machine (Linux needs xdotool and scrot/gnome-screenshot).");
@@ -1018,6 +1042,21 @@ const STUDIO_AGENT_TOOLS = {
       startModelDownload(url, filename, kind === "text" ? LLM_MODELS : MODELS, kind);
       if (!downloadState.active && downloadState.error) throw new Error(downloadState.error);
       return `Download started: ${filename} (${kind}). It runs in the background; the Model Manager shows progress.`;
+    },
+  },
+  spawn_subagents: {
+    capability: "files.write",
+    reviewed: true,
+    preview: (input) => `Spawn ${(Array.isArray(input.tasks) ? input.tasks.length : 1)} subagent(s)`,
+    help: "spawn_subagents {tasks: [..], goal?} — run independent tasks as parallel child agents (up to 4), each with its own session, then get their reports.",
+    run: async (input = {}) => {
+      const run = await runSubagents({
+        tasks: input.tasks || input.task,
+        goal: input.goal || "",
+        workspace: input.workspace || "",
+        concurrency: input.concurrency || 2,
+      });
+      return run.report;
     },
   },
   cluster_status: {
@@ -11931,6 +11970,26 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
 
     return json(res, 404, { ok: false, error: "Unknown studio endpoint." });
+  }
+
+  // ── Subagents: parallel child agents with their own sessions ─────────────
+  if (req.url === "/api/agent/subagents" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!orchestratorLib.can(getOrchestrator().permissions(), "files.write")) {
+      return json(res, 403, { ok: false, error: "The files.write permission is required to spawn subagents.", code: "PERMISSION_DENIED" });
+    }
+    try {
+      const run = await runSubagents({
+        tasks: body.tasks || body.task,
+        goal: body.goal || "",
+        workspace: body.workspace || "",
+        concurrency: body.concurrency || 2,
+      });
+      return json(res, 200, { ok: run.ok, ...run });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
   }
 
   // ── Long-horizon planner: the UI keeps a run going with these decisions ───
