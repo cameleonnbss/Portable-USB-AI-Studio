@@ -29,6 +29,7 @@ app/tts-cache/
 app/tts-runtime/
 app/cache/
 app/coach/
+app/music/
 
 # ---- Misc ----
 .DS_Store

@@ -4,7 +4,7 @@
  * Licensed under the MIT License — see the LICENSE file for details.
  */
 
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot, Send, Square, RotateCcw, FolderOpen, ShieldCheck, ShieldAlert,
   Terminal, FileText, Search, Globe, CheckCircle2, XCircle, LoaderCircle, Sparkles,
@@ -22,6 +22,9 @@ import {
   getAgentFile,
   getAgentSettings,
   saveAgentSettings,
+  getStudioPermissions,
+  saveStudioPermissions,
+  setAgentSessionPermissions,
 } from "../services/api";
 
 function formatSize(bytes) {
@@ -147,6 +150,38 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   const [serverForm, setServerForm] = useState({ baseUrl: "", model: "", apiKey: "" });
   const [serverSaving, setServerSaving] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [permsOpen, setPermsOpen] = useState(false);
+  const [capabilities, setCapabilities] = useState([]);
+
+  const loadPermissions = useCallback(async () => {
+    try {
+      const result = await getStudioPermissions();
+      setCapabilities(result.capabilities || []);
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => { loadPermissions(); }, [loadPermissions]);
+
+  const toggleCapability = async (capability) => {
+    const next = !capability.granted;
+    setCapabilities((previous) => previous.map((entry) => (
+      entry.id === capability.id ? { ...entry, granted: next } : entry
+    )));
+    try {
+      if (session?.id) {
+        await setAgentSessionPermissions(session.id, { [capability.id]: next }, "merge");
+      } else {
+        await saveStudioPermissions(
+          capabilities.filter((entry) => (entry.id === capability.id ? next : entry.granted)).map((entry) => entry.id),
+        );
+      }
+    } catch (err) {
+      await loadPermissions();
+      showAlert({ title: "Permission not saved", message: err.message, danger: true });
+    }
+  };
+
+  const grantedCount = capabilities.filter((entry) => entry.granted).length;
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -399,6 +434,54 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
         <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: "8px" }}>
           Commands stay inside the workspace, time out after 45 s, and destructive ones are always blocked.
           File tools are available without this toggle; the setting applies to new sessions.
+        </div>
+
+        <div style={{ marginTop: "10px" }}>
+          <button
+            type="button"
+            className="m3-btn m3-btn-secondary"
+            onClick={() => setPermsOpen((open) => !open)}
+            title="What this agent may do: models, media, files, shell, network"
+          >
+            <ShieldCheck size={15} />
+            <span>Permissions ({grantedCount}/{capabilities.length})</span>
+          </button>
+          {permsOpen && (
+            <div
+              style={{
+                marginTop: "10px", padding: "12px 14px", borderRadius: "var(--md-shape-corner-medium)",
+                border: "1px solid var(--md-sys-color-outline-variant)",
+                background: "var(--md-sys-color-surface-variant)",
+                display: "flex", flexDirection: "column", gap: "2px",
+              }}
+            >
+              <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginBottom: "6px" }}>
+                The agent can only use what is granted here. Loading models stays inside the studio; downloads,
+                media generation, file writes and shell access are opt-in.
+              </div>
+              {capabilities.map((capability) => (
+                <label
+                  key={capability.id}
+                  style={{ display: "flex", alignItems: "center", gap: "10px", padding: "6px 0", fontSize: "0.8rem", cursor: "pointer" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={capability.granted}
+                    onChange={() => toggleCapability(capability)}
+                  />
+                  <span style={{ flex: 1 }}>
+                    {capability.label}
+                    <span style={{ display: "block", fontSize: "0.71rem", color: "var(--md-sys-color-outline)" }}>
+                      {capability.description}
+                    </span>
+                  </span>
+                  <span style={{ fontSize: "0.64rem", textTransform: "uppercase", letterSpacing: "0.04em", opacity: 0.6 }}>
+                    {capability.risk}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
         </div>
         {serverOpen && (
           <div style={{ marginTop: "12px", padding: "12px", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface-variant)", display: "flex", flexDirection: "column", gap: "10px" }}>

@@ -21,6 +21,9 @@ const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs
 const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
 const { createCoachManager } = require("./coach.cjs");
+const orchestratorLib = require("./orchestrator.cjs");
+const migrationLib = require("./migrate.cjs");
+const jarvisLib = require("./jarvis.cjs");
 const { buildFramePlan, renderFrames, LOOP_MODES } = require("./video-frames.cjs");
 const pluginStore = require("./plugins.cjs");
 const audioEngine = require("./audio.cjs");
@@ -423,12 +426,432 @@ async function agentWebSearch(query) {
   return lines.length ? lines.join("\n\n") : `No results for ${JSON.stringify(query)}.`;
 }
 
+// ---- Studio orchestrator: models, setup, migration, Jarvis -----------------
+
+const AGENT_PERMISSIONS_PATH = path.join(LLM_CONFIG_DIR, "agent-permissions.json");
+const SETUP_STATE_PATH = path.join(LLM_CONFIG_DIR, "setup.json");
+const REPO_URL = "https://github.com/cameleonnbss/Portable-USB-AI-Studio";
+
+let studioOrchestrator = null;
+let migrationJob = { active: false, phase: "idle", percent: 0 };
+let migrationCancelRequested = false;
+
+function studioHardware() {
+  let gpu = {};
+  try { gpu = getGpuInfo() || {}; } catch (_) { gpu = {}; }
+  return {
+    ramGb: os.totalmem() / (1024 ** 3),
+    vramGb: Number(gpu.vram_gb) || 0,
+    gpu: gpu.name || gpu.gpu_name || "",
+    cpu: os.cpus()?.[0]?.model || "",
+    cores: os.cpus()?.length || 0,
+    platform: osPlatform,
+  };
+}
+
+function listStudioModels() {
+  const models = [];
+  try {
+    for (const filename of fs.readdirSync(LLM_MODELS)) {
+      if (!/\.gguf$/i.test(filename)) continue;
+      if (/^mmproj/i.test(filename)) continue;
+      try {
+        const stat = fs.statSync(path.join(LLM_MODELS, filename));
+        if (stat.isFile()) models.push({ filename, sizeBytes: stat.size, kind: "text" });
+      } catch (_) {}
+    }
+  } catch (_) {}
+  try {
+    for (const filename of fs.readdirSync(MODELS).filter(isModelFile)) {
+      try {
+        const info = getModelInfo(filename);
+        models.push({ filename, sizeBytes: info.sizeBytes, kind: "image" });
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return models;
+}
+
+function studioRuntime() {
+  const imageRunning = (backendReady && backendProc) || (openvinoReady && openvinoProc);
+  const imageModel = currentSettings && currentSettings.model ? path.basename(String(currentSettings.model)) : (openvinoModel || "");
+  return {
+    text: { loaded: llmReady, ready: llmReady, model: llmReady ? (llmSettings.model || "") : "" },
+    image: { loaded: Boolean(imageRunning), ready: Boolean(imageRunning), model: imageRunning ? imageModel : "" },
+  };
+}
+
+async function loadStudioText(filename) {
+  await startLlm({ model: filename });
+}
+
+async function unloadStudioText() {
+  await killLlm();
+  llmReady = false;
+}
+
+async function loadStudioImage(filename) {
+  const settings = {
+    ...currentSettings,
+    model: path.join(MODELS, path.basename(String(filename))),
+  };
+  await startBackend(settings);
+  if (backendError && !backendReady) throw new Error(backendError);
+}
+
+async function unloadStudioImage() {
+  await killBackend();
+  await killOpenVinoWorker();
+}
+
+function getOrchestrator() {
+  if (!studioOrchestrator) {
+    studioOrchestrator = orchestratorLib.createOrchestrator({
+      listModels: listStudioModels,
+      hardware: studioHardware,
+      runtime: studioRuntime,
+      loadText: loadStudioText,
+      unloadText: unloadStudioText,
+      loadImage: loadStudioImage,
+      unloadImage: unloadStudioImage,
+      permissionFile: AGENT_PERMISSIONS_PATH,
+    });
+  }
+  return studioOrchestrator;
+}
+
+function readSetupState() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SETUP_STATE_PATH, "utf8"));
+    return { completed: data.completed === true, completedAt: data.completedAt || null, lastStep: data.lastStep || "" };
+  } catch (_) {
+    return { completed: false, completedAt: null, lastStep: "" };
+  }
+}
+
+function writeSetupState(patch = {}) {
+  const current = readSetupState();
+  const next = { ...current, ...patch };
+  try {
+    fs.mkdirSync(path.dirname(SETUP_STATE_PATH), { recursive: true });
+    const temp = `${SETUP_STATE_PATH}.tmp`;
+    fs.writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    fs.renameSync(temp, SETUP_STATE_PATH);
+  } catch (_) {}
+  return next;
+}
+
+function setupWizardPayload() {
+  const state = getOrchestrator().state();
+  const status = getSetupStatus();
+  const setup = readSetupState();
+  const steps = [
+    { id: "runtime", label: "Runtime & backends", done: status.components.filter((c) => ["node", "backend", "llm"].includes(c.id)).every((c) => c.installed), detail: `${status.installedCount}/${status.totalCount} components installed` },
+    { id: "text", label: "A text model", done: state.counts.text > 0, detail: state.counts.text ? `${state.counts.text} downloaded` : "None yet" },
+    { id: "chat", label: "A first conversation", done: Boolean(state.runtime.text.loaded), detail: state.runtime.text.loaded ? state.runtime.text.model : "Load a model to start" },
+    { id: "image", label: "An image model", done: state.counts.image > 0, optional: true, detail: state.counts.image ? `${state.counts.image} downloaded` : "Optional" },
+  ];
+  return {
+    ok: true,
+    firstRun: !setup.completed,
+    completed: setup.completed,
+    completedAt: setup.completedAt,
+    version: STUDIO_VERSION,
+    repoUrl: REPO_URL,
+    platform: osPlatform,
+    hardware: state.hardware,
+    components: status.components,
+    counts: state.counts,
+    runtime: state.runtime,
+    suggestions: state.suggestions,
+    steps,
+    doneCount: steps.filter((step) => step.done).length,
+    stepCount: steps.length,
+  };
+}
+
+const STUDIO_AGENT_TOOLS = {
+  studio_status: {
+    capability: "models.list",
+    help: "studio_status {} — loaded models, hardware, counts, running video tasks.",
+    run: async () => {
+      const state = getOrchestrator().state();
+      const videos = [...VIDEO_TASKS.values()].filter((task) => task.status === "running" || task.status === "starting").length;
+      return JSON.stringify({
+        hardware: state.hardware,
+        runtime: state.runtime,
+        counts: state.counts,
+        videoTasksRunning: videos,
+        recommendations: state.recommendations,
+      }, null, 2);
+    },
+  },
+  models_list: {
+    capability: "models.list",
+    help: "models_list {kind?} — every downloaded model with size, family, quant and whether it fits this PC.",
+    run: async (input = {}) => {
+      const state = getOrchestrator().state();
+      const kind = String(input.kind || "").toLowerCase();
+      const models = state.models
+        .filter((model) => !kind || model.kind === kind)
+        .map((model) => ({
+          filename: model.filename,
+          kind: model.kind,
+          sizeGb: model.sizeGb,
+          family: model.family.label,
+          quant: model.quant ? model.quant.label : "",
+          vision: model.vision,
+          loaded: model.loaded,
+          fit: orchestratorLib.fitVerdict(model.footprintGb, state.hardware).label,
+        }));
+      return JSON.stringify({ models, hardware: state.hardware }, null, 2);
+    },
+  },
+  model_recommend: {
+    capability: "models.list",
+    help: "model_recommend {task} — best model for task: agent, chat, vision, image or video. Read-only.",
+    run: async (input = {}) => {
+      const best = getOrchestrator().recommend(input.task || "agent");
+      return best.model
+        ? `Best for ${best.task}: ${best.model.filename} (score ${best.model.score}/100) — ${best.reason}`
+        : best.reason;
+    },
+  },
+  model_auto: {
+    capability: "models.auto",
+    help: "model_auto {task} — pick the best model for the task and load it (unloads what does not fit).",
+    run: async (input = {}) => {
+      const result = await getOrchestrator().auto(input.task || "agent", { force: input.force === true });
+      return JSON.stringify(result, null, 2);
+    },
+  },
+  model_load: {
+    capability: "models.load",
+    reviewed: true,
+    preview: (input) => `Load model: ${input.model || "?"} (unloads the current one)`,
+    help: "model_load {model, kind?} — load a downloaded model by filename.",
+    run: async (input = {}) => {
+      const result = await getOrchestrator().load(input.model, input.kind);
+      return JSON.stringify(result, null, 2);
+    },
+  },
+  model_unload: {
+    capability: "models.unload",
+    help: "model_unload {kind} — unload text, image or all models to free RAM/VRAM.",
+    run: async (input = {}) => {
+      const kind = String(input.kind || "text").toLowerCase();
+      if (kind === "all") {
+        const results = [];
+        if (llmReady) results.push(await getOrchestrator().unload("text"));
+        if ((backendReady && backendProc) || (openvinoReady && openvinoProc)) results.push(await getOrchestrator().unload("image"));
+        return JSON.stringify({ unloaded: results.length > 0, results }, null, 2);
+      }
+      return JSON.stringify(await getOrchestrator().unload(kind), null, 2);
+    },
+  },
+  generate_video: {
+    capability: "media.video",
+    reviewed: true,
+    preview: (input) => `Generate a video: "${input.prompt || ""}"`,
+    help: "generate_video {prompt, duration?, ratio?} — render a video (local frames or the configured API) and return its file.",
+    run: async (input = {}) => {
+      const prompt = String(input.prompt || "").trim();
+      if (!prompt) throw new Error("A video prompt is required.");
+      const config = loadVideoConfig();
+      const overrides = {};
+      if (input.duration) overrides.duration = Number(input.duration);
+      if (input.ratio) overrides.ratio = String(input.ratio);
+      const task = await startVideoTask({ prompt, config: { ...config, ...overrides } });
+      const started = Date.now();
+      while (Date.now() - started < 240000) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const current = VIDEO_TASKS.get(task.id);
+        if (!current) return `Video finished: ${task.video || task.id}`;
+        if (current.status === "succeeded") return `Video ready: ${current.video} (served at /videos/${current.video})${current.provider ? ` — ${current.provider}` : ""}`;
+        if (["failed", "timeout", "cancelled"].includes(current.status)) {
+          throw new Error(current.error || `Video generation ${current.status}.`);
+        }
+      }
+      return `Video task ${task.id} is still running. Check the Video Generator tab; it keeps rendering after this answer.`;
+    },
+  },
+  download_model: {
+    capability: "models.download",
+    reviewed: true,
+    preview: (input) => `Download model: ${input.id || input.url || "?"}`,
+    help: "download_model {id} — download a suggested model by id (see studio_status) or {url, kind: text|image}.",
+    run: async (input = {}) => {
+      if (downloadState.active) throw new Error("Another model download is already running. Wait for it to finish.");
+      const suggestions = orchestratorLib.suggestedModels(studioHardware(), listStudioModels().map((model) => model.filename));
+      const wanted = suggestions.find((entry) => entry.id === String(input.id || "") || entry.filename === String(input.id || ""));
+      const url = String(input.url || (wanted && wanted.url) || "");
+      if (!/^https?:\/\//i.test(url)) throw new Error("Provide a suggested model id or an http(s) URL.");
+      const kind = String(input.kind || (wanted && wanted.kind) || "text").toLowerCase() === "image" ? "image" : "text";
+      const filename = path.basename(new URL(url).pathname);
+      startModelDownload(url, filename, kind === "text" ? LLM_MODELS : MODELS, kind);
+      if (!downloadState.active && downloadState.error) throw new Error(downloadState.error);
+      return `Download started: ${filename} (${kind}). It runs in the background; the Model Manager shows progress.`;
+    },
+  },
+  migrate_studio: {
+    capability: "usb.migrate",
+    reviewed: true,
+    preview: (input) => `Copy studio data to: ${input.target || "?"}`,
+    help: "migrate_studio {target, scopes?} — copy data (and optionally models) to another USB drive. The source is never deleted.",
+    run: async (input = {}) => {
+      if (migrationJob.active) throw new Error("A migration is already running.");
+      const scopes = Array.isArray(input.scopes) && input.scopes.length ? input.scopes : ["data", "skills"];
+      const plan = migrationLib.planMigration({ root: ROOT, target: input.target, scopes });
+      migrationCancelRequested = false;
+      migrationJob = { active: true, phase: "Preparing", percent: 0, ...plan };
+      const { summary } = await migrationLib.runMigration(plan, {
+        onProgress: (progress) => { migrationJob = { ...migrationJob, ...progress }; },
+        shouldCancel: () => migrationCancelRequested,
+      });
+      migrationJob = { ...migrationJob, active: false, summary, phase: summary.cancelled ? "Cancelled" : "Finished" };
+      return JSON.stringify({ ...summary, manifest: migrationLib.MANIFEST_NAME }, null, 2);
+    },
+  },
+};
+
+async function executeJarvis(text) {
+  const parsed = jarvisLib.parseCommand(text);
+  const lang = parsed.lang;
+  const fr = lang === "fr";
+  const perms = getOrchestrator().permissions();
+  const respond = (reply, data = {}, extra = {}) => ({ ok: true, intent: parsed.intent, lang, reply, data, ...extra });
+  const needPermission = (capability) => ({
+    ok: false,
+    intent: parsed.intent,
+    lang,
+    permissionRequired: capability,
+    reply: fr
+      ? `Il me faut la permission « ${capability} ». Ouvre Code Agent → Permissions pour l'accorder.`
+      : `I need the "${capability}" permission. Open Code Agent → Permissions to grant it.`,
+    data: { capability },
+  });
+  const failure = (message) => ({ ok: false, intent: parsed.intent, lang, reply: message, data: {} });
+
+  try {
+    switch (parsed.intent) {
+      case "status": {
+        const state = getOrchestrator().state();
+        return respond(jarvisLib.replyFor("status", { state }, lang), { state });
+      }
+      case "list_models": {
+        const state = getOrchestrator().state();
+        return respond(jarvisLib.replyFor("list_models", { models: state.models }, lang), { models: state.models });
+      }
+      case "recommend": {
+        const best = getOrchestrator().recommend(parsed.args.task || "agent");
+        const label = orchestratorLib.taskById(parsed.args.task).label;
+        return respond(jarvisLib.replyFor("recommend", { best, label }, lang), { best });
+      }
+      case "load": {
+        if (!orchestratorLib.can(perms, "models.load")) return needPermission("models.load");
+        const models = getOrchestrator().state().models;
+        const query = jarvisLib.normalize(parsed.args.query || "");
+        const match = query
+          ? models.find((model) => jarvisLib.normalize(model.filename).includes(query) || jarvisLib.normalize(model.label).includes(query))
+            || models.find((model) => query.split(" ").every((word) => jarvisLib.normalize(model.filename).includes(word)))
+          : null;
+        if (!match) {
+          const result = await getOrchestrator().auto(parsed.args.task || "chat");
+          return respond(jarvisLib.replyFor("load_best", result, lang), result);
+        }
+        const result = await getOrchestrator().load(match.filename, match.kind);
+        return respond(jarvisLib.replyFor("load", result, lang), result);
+      }
+      case "load_best": {
+        if (!orchestratorLib.can(perms, "models.auto")) return needPermission("models.auto");
+        const result = await getOrchestrator().auto(parsed.args.task || "agent");
+        return respond(jarvisLib.replyFor("load_best", result, lang), result);
+      }
+      case "unload": {
+        if (!orchestratorLib.can(perms, "models.unload")) return needPermission("models.unload");
+        const kind = parsed.args.kind || "text";
+        if (kind === "all") {
+          if (llmReady) await getOrchestrator().unload("text");
+          if ((backendReady && backendProc) || (openvinoReady && openvinoProc)) await getOrchestrator().unload("image");
+        } else {
+          await getOrchestrator().unload(kind);
+        }
+        return respond(jarvisLib.replyFor("unload", { kind }, lang), { kind });
+      }
+      case "generate_video": {
+        if (!orchestratorLib.can(perms, "media.video")) return needPermission("media.video");
+        const prompt = String(parsed.args.prompt || "").trim();
+        if (!prompt) return failure(fr ? "Dis-moi ce que la vidéo doit montrer, par exemple : génère une vidéo d'un chat sur la lune." : "Tell me what the video should show, for example: generate a video of a cat on the moon.");
+        const task = await startVideoTask({ prompt, config: loadVideoConfig() });
+        return respond(
+          fr ? `Vidéo lancée (${task.id}). Je te préviens quand elle est prête.` : `Video started (${task.id}). I'll tell you when it's ready.`,
+          { taskId: task.id, prompt },
+        );
+      }
+      case "setup":
+        return respond(jarvisLib.replyFor("setup", {}, lang), { open: "setup" }, { action: { type: "open_setup" } });
+      case "migrate": {
+        if (!orchestratorLib.can(perms, "usb.migrate")) return needPermission("usb.migrate");
+        const target = parsed.args.target;
+        if (!target) return respond(fr ? "Vers quel dossier ? Par exemple : migre vers E:\\Studio." : "Which folder? For example: migrate to E:\\Studio.", { open: "migrate" }, { action: { type: "open_migrate" } });
+        if (migrationJob.active) return failure(fr ? "Une migration est déjà en cours." : "A migration is already running.");
+        const plan = migrationLib.planMigration({ root: ROOT, target, scopes: ["data", "skills"] });
+        if (!plan.enoughSpace) {
+          return respond(fr ? `Pas assez de place sur ${plan.target} (${Math.round(plan.requiredBytes / 1048576)} MB requis).` : `Not enough space on ${plan.target} (${Math.round(plan.requiredBytes / 1048576)} MB needed).`, { plan }, { action: { type: "open_migrate" } });
+        }
+        migrationCancelRequested = false;
+        migrationJob = { active: true, phase: "Preparing", percent: 0, ...plan };
+        migrationLib.runMigration(plan, {
+          onProgress: (progress) => { migrationJob = { ...migrationJob, ...progress }; },
+          shouldCancel: () => migrationCancelRequested,
+        }).then(({ summary }) => {
+          migrationJob = { ...migrationJob, active: false, summary, phase: summary.cancelled ? "Cancelled" : "Finished" };
+        }).catch((err) => {
+          migrationJob = { ...migrationJob, active: false, phase: "Failed", error: err.message || String(err) };
+        });
+        return respond(fr ? `Copie lancée vers ${plan.target} (${plan.files} fichiers, ${plan.sizeGb} GB). Je ne supprime rien de la clé actuelle.` : `Copy started to ${plan.target} (${plan.files} files, ${plan.sizeGb} GB). Nothing is deleted from the current stick.`, { plan }, { action: { type: "migration_started" } });
+      }
+      case "permissions_list": {
+        const capabilities = orchestratorLib.describePermissions(perms);
+        const granted = capabilities.filter((entry) => entry.granted).map((entry) => entry.id);
+        return respond(jarvisLib.replyFor("permissions", { permissions: granted }, lang), { capabilities });
+      }
+      case "permissions": {
+        const { capability, grant } = parsed.args;
+        if (!capability || !orchestratorLib.capabilityIds().includes(capability)) {
+          return failure(fr ? "Quelle permission ? Par exemple : autorise les vidéos." : "Which permission? For example: allow videos.");
+        }
+        const next = getOrchestrator().setPermissions({ [capability]: grant }, "merge");
+        return respond(
+          fr ? `${grant ? "Accordé" : "Révoqué"} : ${capability}.` : `${grant ? "Granted" : "Revoked"}: ${capability}.`,
+          { permissions: next.permissions },
+        );
+      }
+      case "open": {
+        const tab = parsed.args.tab;
+        if (!tab) return failure(fr ? "Quel onglet ? Par exemple : ouvre le model manager." : "Which tab? For example: open model manager.");
+        return respond(jarvisLib.replyFor("open", { tab }, lang), { tab }, { action: { type: "open_tab", tab } });
+      }
+      case "help":
+      case "thanks":
+      case "empty":
+        return respond(jarvisLib.replyFor(parsed.intent, {}, lang), {});
+      default:
+        return respond(jarvisLib.replyFor("unknown", {}, lang), { query: parsed.raw });
+    }
+  } catch (err) {
+    return { ok: false, intent: parsed.intent, lang, reply: err.message || String(err), data: {} };
+  }
+}
+
 function getAgentManager() {
   if (!agentManager) {
     agentManager = createAgentManager({
       root: ROOT,
       chat: agentLlmChat,
       search: agentWebSearch,
+      extraTools: STUDIO_AGENT_TOOLS,
+      getPermissions: () => getOrchestrator().permissions(),
       storePath: path.join(ROOT, "app", "config", "agent-sessions.json"),
     });
   }
@@ -6688,6 +7111,7 @@ const DEFAULT_PLUGINS = {
   ttsSpeech:         { enabled: true, label: "Text-to-Speech",           description: "50+ neural voices in 9 languages (Kokoro) + system browser voices.", category: "Generation" },
   musicGeneration:   { enabled: true, label: "Music Studio",              description: "Offline procedural music (lo-fi, synthwave, ambient, chiptune) with WAV export and audio tools.", category: "Generation" },
   coaching:          { enabled: true, label: "Coach Studio",              description: "A real coaching agent: periodized plans, check-ins, habits, memory, skills and MCP tools.", category: "Conversation & Agents" },
+  jarvisMode:        { enabled: true, label: "Jarvis Mode",               description: "A floating command panel: ask for a status, load or unload models, render a video or start a USB migration by voice or text.", category: "Conversation & Agents" },
 
   // ── Conversation & Agents ──
   textChat:          { enabled: true, label: "Text Chat",                 description: "Multi-language chat with any loaded model, markdown & code.", category: "Conversation & Agents" },
@@ -6704,6 +7128,8 @@ const DEFAULT_PLUGINS = {
   hfImport:          { enabled: true, label: "Hugging Face URL Import",   description: "Paste any Hugging Face download URL to fetch a model directly.", category: "Internet & Models" },
   hfSearch:          { enabled: true, label: "Hugging Face Search",       description: "Browse and download public models straight from Hugging Face.", category: "Internet & Models" },
   modelDownloader:   { enabled: true, label: "Model Downloader",          description: "Direct download of quantized GGUF & image models with progress.", category: "Internet & Models" },
+  modelOrchestrator: { enabled: true, label: "Auto Model Pilot",          description: "Ranks every downloaded model against your RAM/VRAM and loads the best one for the task.", category: "Internet & Models" },
+  studioControl:     { enabled: true, label: "Control Center & Setup",     description: "First-run wizard, suggested models, agent permissions and USB-to-USB migration.", category: "System" },
   batchDownloader:   { enabled: true, label: "Batch Model Downloads",     description: "Select several models in the library and download them one after another automatically.", category: "Internet & Models" },
 
   // ── Hardware & Backends ──
@@ -9684,6 +10110,189 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
 
   // GET /api/coach — the whole coaching state: profile, plan, check-ins,
   // habits, memory, skills, MCP servers, live stats and insights.
+  // ---- Studio orchestrator: models, setup, migration, Jarvis -----------------
+
+  if (req.url === "/api/orchestrator/state" && req.method === "GET") {
+    return json(res, 200, { ok: true, ...getOrchestrator().state() });
+  }
+
+  if (req.url === "/api/orchestrator/auto" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!orchestratorLib.can(getOrchestrator().permissions(), "models.auto")) {
+      return json(res, 403, { ok: false, error: "The models.auto permission is not granted.", code: "PERMISSION_DENIED" });
+    }
+    try {
+      const result = await getOrchestrator().auto(String(body.task || "agent"), { force: body.force === true });
+      return json(res, 200, { ok: true, result });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/orchestrator/load" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!orchestratorLib.can(getOrchestrator().permissions(), "models.load")) {
+      return json(res, 403, { ok: false, error: "The models.load permission is not granted.", code: "PERMISSION_DENIED" });
+    }
+    try {
+      const result = await getOrchestrator().load(String(body.model || ""), body.kind ? String(body.kind) : "");
+      return json(res, 200, { ok: true, result });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/orchestrator/unload" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!orchestratorLib.can(getOrchestrator().permissions(), "models.unload")) {
+      return json(res, 403, { ok: false, error: "The models.unload permission is not granted.", code: "PERMISSION_DENIED" });
+    }
+    try {
+      const kind = String(body.kind || "text").toLowerCase();
+      if (kind === "all") {
+        if (llmReady) await getOrchestrator().unload("text");
+        if ((backendReady && backendProc) || (openvinoReady && openvinoProc)) await getOrchestrator().unload("image");
+        return json(res, 200, { ok: true, result: { unloaded: true, kind: "all" } });
+      }
+      return json(res, 200, { ok: true, result: await getOrchestrator().unload(kind) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/orchestrator/permissions" && req.method === "GET") {
+    const current = getOrchestrator().permissions();
+    return json(res, 200, { ok: true, permissions: current, capabilities: orchestratorLib.describePermissions(current) });
+  }
+  if (req.url === "/api/orchestrator/permissions" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const mode = body.mode === "merge" ? "merge" : "replace";
+    const next = getOrchestrator().setPermissions(body.permissions ?? body, mode);
+    return json(res, 200, { ok: true, permissions: next.permissions, capabilities: next.capabilities });
+  }
+
+  if (req.url === "/api/setup/wizard" && req.method === "GET") {
+    return json(res, 200, setupWizardPayload());
+  }
+
+  if (req.url === "/api/setup/wizard/complete" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const state = writeSetupState({
+      completed: body.completed !== false,
+      completedAt: new Date().toISOString(),
+      lastStep: String(body.step || "done"),
+    });
+    return json(res, 200, { ok: true, setup: state });
+  }
+
+  if (req.url === "/api/setup/wizard/reset" && req.method === "POST") {
+    return json(res, 200, { ok: true, setup: writeSetupState({ completed: false, completedAt: null }) });
+  }
+
+  if (req.url === "/api/setup/wizard/download" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (downloadState.active) return json(res, 409, { ok: false, error: "Another download is already running." });
+    const suggestions = orchestratorLib.suggestedModels(studioHardware(), listStudioModels().map((model) => model.filename));
+    const wanted = suggestions.find((entry) => entry.id === String(body.id || ""));
+    if (!wanted) return json(res, 404, { ok: false, error: "Unknown suggested model." });
+    try {
+      startModelDownload(wanted.url, wanted.filename, wanted.kind === "text" ? LLM_MODELS : MODELS, wanted.kind);
+      if (!downloadState.active && downloadState.error) throw new Error(downloadState.error);
+      return json(res, 200, { ok: true, message: `Download started: ${wanted.filename}`, model: wanted });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // ── Migration to another USB stick ────────────────────────────────────────
+  if (req.url.startsWith("/api/migrate/plan") && req.method === "GET") {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const target = parsed.searchParams.get("target") || "";
+    const scopes = (parsed.searchParams.get("scopes") || "data,skills").split(",").map((scope) => scope.trim()).filter(Boolean);
+    try {
+      return json(res, 200, { ok: true, plan: migrationLib.planMigration({ root: ROOT, target, scopes }) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/migrate/start" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!orchestratorLib.can(getOrchestrator().permissions(), "usb.migrate")) {
+      return json(res, 403, { ok: false, error: "The usb.migrate permission is not granted.", code: "PERMISSION_DENIED" });
+    }
+    if (migrationJob.active) return json(res, 409, { ok: false, error: "A migration is already running." });
+    try {
+      const scopes = Array.isArray(body.scopes) && body.scopes.length ? body.scopes : ["data", "skills"];
+      const plan = migrationLib.planMigration({ root: ROOT, target: body.target, scopes });
+      if (body.dryRun === true) return json(res, 200, { ok: true, plan });
+      migrationCancelRequested = false;
+      migrationJob = { active: true, phase: "Preparing", percent: 0, ...plan };
+      migrationLib.runMigration(plan, {
+        onProgress: (progress) => { migrationJob = { ...migrationJob, ...progress }; },
+        shouldCancel: () => migrationCancelRequested,
+      }).then(({ summary }) => {
+        migrationJob = { ...migrationJob, active: false, summary, phase: summary.cancelled ? "Cancelled" : "Finished" };
+        console.log(`  [migrate] ${summary.files} files copied to ${summary.target} (${summary.complete ? "complete" : "partial"})`);
+      }).catch((err) => {
+        migrationJob = { ...migrationJob, active: false, phase: "Failed", error: err.message || String(err) };
+      });
+      return json(res, 202, { ok: true, plan, state: migrationJob });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/migrate/status" && req.method === "GET") {
+    return json(res, 200, { ok: true, state: migrationJob });
+  }
+
+  if (req.url === "/api/migrate/cancel" && req.method === "POST") {
+    migrationCancelRequested = true;
+    return json(res, 200, { ok: true, cancelling: migrationJob.active });
+  }
+
+  if (req.url === "/api/migrate/verify" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      return json(res, 200, { ok: true, ...migrationLib.verifyMigration(String(body.target || "")) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // ── Jarvis mode ───────────────────────────────────────────────────────────
+  if (req.url === "/api/jarvis/status" && req.method === "GET") {
+    const state = getOrchestrator().state();
+    return json(res, 200, {
+      ok: true,
+      reply: jarvisLib.statusLine(state, "en"),
+      data: {
+        hardware: state.hardware,
+        runtime: state.runtime,
+        counts: state.counts,
+        recommendations: state.recommendations,
+      },
+    });
+  }
+
+  if (req.url === "/api/jarvis/command" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const text = String(body.text || body.command || "").trim();
+    if (!text) return json(res, 400, { ok: false, error: "Say something first." });
+    const result = await executeJarvis(text);
+    return json(res, 200, result);
+  }
+
   if (req.url === "/api/coach" && req.method === "GET") {
     return json(res, 200, { ok: true, ...getCoachManager().snapshot() });
   }
@@ -9927,6 +10536,9 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         source: backend.source,
         model: agentReady() ? backend.model : "",
       },
+      tools: Object.keys(STUDIO_AGENT_TOOLS),
+      permissions: getOrchestrator().permissions(),
+      capabilities: orchestratorLib.describePermissions(getOrchestrator().permissions()),
     });
   }
 
@@ -9942,6 +10554,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         workspace: body.workspace ? String(body.workspace) : "",
         autoApprove: body.autoApprove === true,
         requireApproval: body.requireApproval === true,
+        permissions: Array.isArray(body.permissions) ? body.permissions : undefined,
       });
       return json(res, 200, { ok: true, session });
     } catch (err) {
@@ -9981,7 +10594,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
-  const agentMessageMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)\/(message|stop|reset|approve)$/);
+  const agentMessageMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)\/(message|stop|reset|approve|permissions)$/);
   if (agentMessageMatch) {
     const id = agentMessageMatch[1];
     const action = agentMessageMatch[2];
@@ -10003,6 +10616,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       if (!session.pending) return json(res, 409, { ok: false, error: "This session has no change waiting for approval." });
       const updated = manager.approve(id, body.approved === true, { allowSession: body.allowSession === true });
       return json(res, 200, { ok: true, session: updated });
+    }
+    if (action === "permissions") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const next = manager.setPermissions(id, body.permissions, body.mode === "merge");
+      if (!next) return json(res, 404, { ok: false, error: "Unknown agent session." });
+      return json(res, 200, { ok: true, session: next, capabilities: orchestratorLib.describePermissions(next.permissions) });
     }
 
     const body = await readJsonBody(req, res);

@@ -18,6 +18,7 @@ const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const https = require("https");
+const { can, capabilityIds, normalizePermissions } = require("./orchestrator.cjs");
 const { spawn } = require("child_process");
 
 const MAX_STEPS = 12;
@@ -36,6 +37,17 @@ const MAX_COMMAND_TIMEOUT = 120000;
 const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
 const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
 const REVIEWED_TOOLS = new Set(["write_file", "edit_file", "run_command"]);
+
+// Capabilities a tool needs before it may run. Tools without an entry are free
+// (reading the workspace, finishing). Anything that spends resources, writes or
+// leaves the machine is gated and must be granted by the user.
+const TOOL_REQUIREMENTS = {
+  write_file: "files.write",
+  edit_file: "files.write",
+  run_command: "shell.run",
+  fetch_url: "network.fetch",
+  web_search: "network.fetch",
+};
 const MAX_SESSIONS = 20;
 const MAX_HISTORY_MESSAGES = 40;
 
@@ -563,7 +575,13 @@ function buildSystemPrompt(workspace, options = {}) {
     "",
     "TOOLS",
     ...TOOL_HELP.map((line) => `- ${line}`),
+    ...(Array.isArray(options.tools) ? options.tools.filter(Boolean) : []),
   ];
+  if (options.permissions) {
+    const granted = normalizePermissions(options.permissions);
+    lines.push("", "PERMISSIONS GRANTED", `- ${granted.length ? granted.join(", ") : "none beyond reading"}`);
+    lines.push("- A tool whose capability was not granted will refuse with \"Permission denied\". Do not retry it; tell the user which permission to enable.");
+  }
   return lines.join("\n");
 }
 
@@ -600,10 +618,23 @@ function previewTool(root, tool, input = {}) {
   return "";
 }
 
-function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = () => Date.now(), storePath = "" }) {
+function createAgentManager({
+  root,
+  chat,
+  search,
+  fetchPage = fetchUrl,
+  extraTools = {},
+  getPermissions = null,
+  now = () => Date.now(),
+  storePath = "",
+}) {
   const workspaceRoot = path.resolve(root);
   const sessions = new Map();
   const MAX_PERSISTED = 10;
+  // Without an explicit permission provider (unit tests, CLI embedding) the
+  // manager keeps its historical behaviour: every tool is available. The server
+  // always supplies the user's saved permissions.
+  const permissionProvider = typeof getPermissions === "function" ? getPermissions : () => capabilityIds();
 
   // Only the transcript survives a restart: status is re-derived, nothing is
   // auto-run, and the sandbox settings are kept per session.
@@ -611,6 +642,8 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     id: session.id,
     workspace: session.workspace,
     autoApprove: session.autoApprove,
+    requireApproval: session.requireApproval,
+    permissions: session.permissions,
     status: session.status === "running" || session.status === "stopping" ? "idle" : session.status,
     error: session.error || null,
     createdAt: session.createdAt,
@@ -651,6 +684,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
           workspace: entry.workspace,
           autoApprove: entry.autoApprove === true,
           requireApproval: entry.requireApproval === true,
+          permissions: Array.isArray(entry.permissions) ? normalizePermissions(entry.permissions) : normalizePermissions(permissionProvider()),
           pending: null,
           resolveApproval: null,
           approvalTimer: null,
@@ -691,6 +725,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     workspace: session.workspace,
     autoApprove: session.autoApprove,
     requireApproval: session.requireApproval,
+    permissions: session.permissions,
     pending: session.pending || null,
     status: session.status,
     error: session.error || null,
@@ -717,6 +752,8 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
       workspace,
       autoApprove: options.autoApprove === true,
       requireApproval: options.requireApproval === true,
+      permissions: normalizePermissions(options.permissions || permissionProvider()),
+      extra: options.extra && typeof options.extra === "object" ? options.extra : {},
       pending: null,
       resolveApproval: null,
       approvalTimer: null,
@@ -783,6 +820,15 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     return publicSession(session);
   };
 
+  const setPermissions = (id, input, merge = false) => {
+    const session = sessions.get(id);
+    if (!session) return null;
+    session.permissions = normalizePermissions(input, { base: merge ? session.permissions : null });
+    session.updatedAt = now();
+    save();
+    return publicSession(session);
+  };
+
   const reset = (id) => {
     const session = sessions.get(id);
     if (!session) return null;
@@ -798,6 +844,15 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
 
   const executeTool = async (session, name, input) => {
     const sandboxRoot = session.workspace;
+    // Permission gate — checked before anything touches the disk or the network,
+    // including tools contributed by the studio (models, media, migration).
+    const requirement = TOOL_REQUIREMENTS[name] || (extraTools[name] && extraTools[name].capability) || "";
+    if (requirement && !can(session.permissions || [], requirement)) {
+      throw new Error(`Permission denied: the "${requirement}" capability is not granted to this agent. The user can enable it in Code Agent \u2192 Permissions.`);
+    }
+    if (extraTools[name] && typeof extraTools[name].run === "function") {
+      return extraTools[name].run(input || {}, session);
+    }
     switch (name) {
       case "list_files": {
         const listing = listFiles(sandboxRoot, input.path || ".", input.depth);
@@ -829,7 +884,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
       case "finish":
         return String(input.summary || "Done.");
       default:
-        throw new Error(`Unknown tool "${name}". Available: ${TOOL_HELP.map((line) => line.split(" ")[0]).join(", ")}.`);
+        throw new Error(`Unknown tool "${name}". Available: ${[...TOOL_HELP.map((line) => line.split(" ")[0]), ...Object.keys(extraTools)].join(", ")}.`);
     }
   };
 
@@ -850,7 +905,11 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     session.updatedAt = now();
     session.messages.push({ role: "user", text: text.trim(), ts: now() });
 
-    const history = [{ role: "system", content: buildSystemPrompt(session.workspace, { maxSteps: MAX_STEPS }) }];
+    const history = [{ role: "system", content: buildSystemPrompt(session.workspace, {
+      maxSteps: MAX_STEPS,
+      tools: Object.values(extraTools).map((tool) => tool && tool.help).filter(Boolean),
+      permissions: session.permissions,
+    }) }];
     for (const message of session.messages.slice(-MAX_HISTORY_MESSAGES)) {
       if (message.role === "user") history.push({ role: "user", content: message.text });
       else if (message.role === "assistant") history.push({ role: "assistant", content: message.text });
@@ -883,11 +942,12 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
         // Reviewed sessions pause here until someone approves the change. The
         // model keeps the same conversation; a refusal becomes a tool result it
         // can react to instead of a crashed run.
-        if (session.requireApproval && REVIEWED_TOOLS.has(call.tool)) {
+        if (session.requireApproval && (REVIEWED_TOOLS.has(call.tool) || (extraTools[call.tool] && extraTools[call.tool].reviewed === true))) {
           session.pending = {
             tool: call.tool,
             input: call.input || {},
-            preview: previewTool(session.workspace, call.tool, call.input || {}),
+            preview: previewTool(session.workspace, call.tool, call.input || {})
+              || (extraTools[call.tool] && typeof extraTools[call.tool].preview === "function" ? extraTools[call.tool].preview(call.input || {}, session) : ""),
             index: session.steps.length,
             ts: now(),
           };
@@ -959,7 +1019,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     return publicSession(session);
   };
 
-  return { create, get, list, remove, stop, approve, reset, send, workspaceRoot, publicSession };
+  return { create, get, list, remove, stop, approve, reset, setPermissions, send, workspaceRoot, publicSession };
 }
 
 module.exports = {
@@ -969,6 +1029,7 @@ module.exports = {
   MAX_COMMAND_OUTPUT,
   APPROVAL_TIMEOUT_MS,
   REVIEWED_TOOLS,
+  TOOL_REQUIREMENTS,
   DENIED_COMMANDS,
   TOOL_HELP,
   resolveInside,

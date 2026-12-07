@@ -4,6 +4,50 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.20.0] — 2026-12-07
+
+### Added
+
+- **Auto model pilot** (`scripts/server/orchestrator.cjs`): classifies every
+  downloaded model (family, parameters, quantization, vision, auxiliary files),
+  estimates its real footprint (weights + KV cache), scores it against RAM/VRAM
+  and the task, and loads the best one — never offering a model that cannot fit.
+- **Agent permissions**: 12 capabilities (models, media, files, shell, network,
+  USB migration) stored in `app/config/agent-permissions.json`. Denied tools
+  return a readable tool result instead of crashing, and the agent prompt lists
+  exactly what is granted. Editable in the Control Center, in Code Agent, or by
+  voice.
+- **Studio tools for the agent**: `studio_status`, `models_list`,
+  `model_recommend`, `model_auto`, `model_load`, `model_unload`,
+  `generate_video`, `download_model`, `migrate_studio` — reviewed tools wait for
+  approval and show a preview.
+- **First-run setup wizard**: hardware summary, installed components, curated
+  model suggestions with known-good links sized for the machine, permission
+  choices and a checklist. Reopenable at any time.
+- **USB-to-USB migration** (`scripts/server/migrate.cjs`): copies settings,
+  chats, coach data, outputs, skills and optionally models to another drive with
+  a manifest, free-space check, cancellation and a real verification walk. The
+  source is never modified.
+- **Jarvis mode** (`scripts/server/jarvis.cjs`): a floating panel with live
+  counters and bilingual (FR/EN) typed or spoken commands — status, load the
+  best model, load a named model, unload memory, render a video, grant a
+  permission, migrate, open a tab.
+- **Control Center tab** and **model-type icons** everywhere (text, code, vision,
+  image, video, speech, TTS, embeddings, auxiliary files) with family tints.
+- **Tests**: 37 new unit tests (orchestrator, Jarvis, migration, agent tools and
+  permissions) and `scripts/dev/control-e2e.cjs` (37 checks on a real server).
+
+### Changed
+
+- The Code Agent shows its capabilities and can change them mid-session; the
+  permission list is persisted with each session.
+- Plugin registry gains `jarvisMode`, `modelOrchestrator` and `studioControl`.
+
+### Fixed
+
+- Migration status never reports an inactive copy without its summary, so a
+  polling UI cannot show "done" without a result.
+
 ## [1.19.0] — 2026-12-07
 
 ### Added

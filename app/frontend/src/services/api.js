@@ -1891,3 +1891,103 @@ export async function resetCoachChat() {
 export async function stopCoach() {
   return coachJson("/api/coach/stop", { method: "POST" });
 }
+
+// ── Control Center: orchestrator, setup wizard, migration, Jarvis ───────────
+
+async function studioJson(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { data = null; }
+  if (!res.ok || (data && data.ok === false)) {
+    const error = new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+    error.status = res.status;
+    error.code = data && data.code;
+    throw error;
+  }
+  return data;
+}
+
+export async function getOrchestratorState() {
+  return studioJson("/api/orchestrator/state");
+}
+
+export async function autoLoadModel(task = "agent", force = false) {
+  return studioJson("/api/orchestrator/auto", { method: "POST", body: JSON.stringify({ task, force }) });
+}
+
+export async function loadOrchestratedModel(model, kind = "") {
+  return studioJson("/api/orchestrator/load", { method: "POST", body: JSON.stringify({ model, kind }) });
+}
+
+export async function unloadOrchestratedModel(kind = "text") {
+  return studioJson("/api/orchestrator/unload", { method: "POST", body: JSON.stringify({ kind }) });
+}
+
+export async function getStudioPermissions() {
+  return studioJson("/api/orchestrator/permissions");
+}
+
+export async function saveStudioPermissions(permissions, mode = "replace") {
+  return studioJson("/api/orchestrator/permissions", {
+    method: "POST",
+    body: JSON.stringify({ permissions, mode }),
+  });
+}
+
+export async function setAgentSessionPermissions(id, permissions, mode = "merge") {
+  return studioJson(`/api/agent/sessions/${encodeURIComponent(id)}/permissions`, {
+    method: "POST",
+    body: JSON.stringify({ permissions, mode }),
+  });
+}
+
+export async function getSetupWizard() {
+  return studioJson("/api/setup/wizard");
+}
+
+export async function completeSetupWizard(step = "done") {
+  return studioJson("/api/setup/wizard/complete", { method: "POST", body: JSON.stringify({ completed: true, step }) });
+}
+
+export async function resetSetupWizard() {
+  return studioJson("/api/setup/wizard/reset", { method: "POST" });
+}
+
+export async function downloadSuggestedModel(id) {
+  return studioJson("/api/setup/wizard/download", { method: "POST", body: JSON.stringify({ id }) });
+}
+
+export async function getMigrationPlan(target, scopes = ["data", "skills"]) {
+  const params = new URLSearchParams({ target, scopes: scopes.join(",") });
+  return studioJson(`/api/migrate/plan?${params.toString()}`);
+}
+
+export async function startMigration(target, scopes = ["data", "skills"], dryRun = false) {
+  return studioJson("/api/migrate/start", {
+    method: "POST",
+    body: JSON.stringify({ target, scopes, dryRun }),
+  });
+}
+
+export async function getMigrationStatus() {
+  return studioJson("/api/migrate/status");
+}
+
+export async function cancelMigration() {
+  return studioJson("/api/migrate/cancel", { method: "POST" });
+}
+
+export async function verifyMigration(target) {
+  return studioJson("/api/migrate/verify", { method: "POST", body: JSON.stringify({ target }) });
+}
+
+export async function getJarvisStatus() {
+  return studioJson("/api/jarvis/status");
+}
+
+export async function sendJarvisCommand(text) {
+  return studioJson("/api/jarvis/command", { method: "POST", body: JSON.stringify({ text }) });
+}

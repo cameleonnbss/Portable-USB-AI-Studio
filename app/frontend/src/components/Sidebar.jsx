@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useEffect, useState } from "react";
-import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target } from "lucide-react";
+import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge } from "lucide-react";
 
 function formatSidebarDate(value) {
   const date = new Date(value);
@@ -486,6 +486,16 @@ function Sidebar({
             <Images size={20} />
             <span>Gallery</span>
           </div>
+
+          {plugins?.studioControl?.enabled !== false && (
+          <div
+            className={`nav-item ${activeTab === "control" ? "active" : ""}`}
+            onClick={() => setActiveTab("control")}
+          >
+            <Gauge size={20} />
+            <span>Control Center</span>
+          </div>
+          )}
 
           <div
             className={`nav-item ${activeTab === "models" ? "active" : ""}`}

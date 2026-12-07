@@ -20,6 +20,9 @@ import Plugins from "./components/Plugins";
 import Agents from "./components/Agents";
 import CodeAgent from "./components/CodeAgent";
 import CoachStudio from "./components/CoachStudio";
+import ControlCenter from "./components/ControlCenter";
+import SetupWizard from "./components/SetupWizard";
+import JarvisPanel, { JarvisFab } from "./components/JarvisPanel";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
@@ -27,9 +30,9 @@ import CommandPalette from "./components/CommandPalette";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
-  PanelLeft, DatabaseBackup, Target,
+  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles,
 } from "lucide-react";
-import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
+import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getSetupWizard } from "./services/api";
 import "./App.css";
 
 function App() {
@@ -100,6 +103,40 @@ function App() {
       localStorage.setItem("activeTab", activeTab);
     } catch (_) {}
   }, [activeTab]);
+
+  // First-run setup wizard and the Jarvis panel live above every tab.
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [jarvisOpen, setJarvisOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const wizard = await getSetupWizard();
+        const seen = localStorage.getItem("setup.wizard.seen") === "1";
+        if (!cancelled && wizard.firstRun && !seen) setSetupOpen(true);
+      } catch (_) {}
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const closeSetup = useCallback((finished) => {
+    setSetupOpen(false);
+    try { localStorage.setItem("setup.wizard.seen", "1"); } catch (_) {}
+    if (finished) setActiveTab((current) => current || "generator");
+  }, []);
+
+  // Ctrl/Cmd+J opens Jarvis from anywhere.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === "j") {
+        event.preventDefault();
+        setJarvisOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Plugin registry state (loaded from the server)
   const [plugins, setPlugins] = useState(null);
@@ -815,6 +852,7 @@ function App() {
       { id: "generator", label: "Image Generator", hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
       { id: "chat", label: "Text Chat", hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
       { id: "coach", label: "Coach Studio", hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
+      { id: "control", label: "Control Center", hint: "Auto model pilot, permissions, setup & USB migration", icon: Gauge, gate: plugins?.studioControl },
       { id: "speech", label: "Speech Transcriber", hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
       { id: "tts", label: "Text to Speech", hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
       { id: "video", label: "Video Generator", hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
@@ -840,6 +878,8 @@ function App() {
     }));
 
     list.push(
+      { id: "action-jarvis", label: "Open Jarvis", hint: "Voice & text commands for the whole studio", icon: Sparkles, shortcut: "Ctrl J", keywords: "assistant command voice jarvis", gate: plugins?.jarvisMode, run: () => setJarvisOpen(true) },
+      { id: "action-setup", label: "Setup wizard", hint: "Suggested models, permissions, first run", icon: Gauge, keywords: "setup wizard first run onboarding installer", run: () => setSetupOpen(true) },
       { id: "action-backup", label: "Backup & restore", hint: "Open Settings → Backup & Restore", icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
       { id: "action-sidebar", label: "Toggle sidebar", icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
       { id: "action-theme", label: "Toggle light / dark theme", icon: Sun, shortcut: "Ctrl ⇧ L", keywords: "appearance dark light", run: () => setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark")) },
@@ -851,6 +891,11 @@ function App() {
 
     return list;
   }, [plugins, serverRunning, handleStopServer]);
+
+  const paletteVisibleItems = useMemo(
+    () => paletteItems.filter((item) => item.gate?.enabled !== false),
+    [paletteItems],
+  );
 
   return (
     <div className="app-container">
@@ -1022,6 +1067,12 @@ function App() {
           <CodeAgent showAlert={showAlert} setActiveTab={setActiveTab} />
         </div>
 
+        {plugins?.studioControl?.enabled !== false && (
+          <div style={{ display: activeTab === "control" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <ControlCenter showAlert={showAlert} onOpenWizard={() => setSetupOpen(true)} />
+          </div>
+        )}
+
         <div style={{ display: activeTab === "settings" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
           <Settings
             constraints={constraints}
@@ -1059,8 +1110,22 @@ function App() {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        items={paletteItems}
+        items={paletteVisibleItems}
       />
+
+      <SetupWizard open={setupOpen} onClose={closeSetup} showAlert={showAlert} />
+
+      {plugins?.jarvisMode?.enabled !== false && (
+        <>
+          <JarvisPanel
+            open={jarvisOpen}
+            onClose={() => setJarvisOpen(false)}
+            onNavigate={(tab) => { if (tab) setActiveTab(tab); }}
+            onOpenSetup={() => setSetupOpen(true)}
+          />
+          <JarvisFab open={jarvisOpen} onClick={() => setJarvisOpen((value) => !value)} />
+        </>
+      )}
 
       {dialog && (
         <div

@@ -6,6 +6,7 @@
 
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play } from "lucide-react";
+import { ModelBadge } from "./ModelIcons";
 import { 
   listLocalModels, 
   startServer, 
@@ -2443,7 +2444,8 @@ function ModelManager({
                     border: "1px solid var(--md-sys-color-outline-variant)"
                   }}
                 >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                                      <ModelBadge filename={filename} kind={activeModelType} size={15} />
+                    <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
                     <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>{filename}</span>
                     <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>
                       {activeModelType === "image"
