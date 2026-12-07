@@ -11,8 +11,8 @@ android {
         applicationId "com.cameleonnbss.portableaistudio"
         minSdk 24
         targetSdk 34
-        versionCode 1241
-        versionName "1.24.1"
+        versionCode 1240
+        versionName "1.24.0"
     }
 
     buildTypes {
