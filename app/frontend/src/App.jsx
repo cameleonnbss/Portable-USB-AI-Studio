@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Sidebar from "./components/Sidebar";
+import { t } from "./i18n";
 import TopStatusBar from "./components/TopStatusBar";
 import Generator from "./components/Generator";
 import ModelManager from "./components/ModelManager";
@@ -851,23 +852,23 @@ function App() {
   // Everything reachable from the command palette, respecting plugin gates.
   const paletteItems = useMemo(() => {
     const tabs = [
-      { id: "generator", label: "Image Generator", hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
-      { id: "chat", label: "Text Chat", hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
-      { id: "control", label: "Control Center", hint: "Auto model pilot, permissions, setup & USB migration", icon: Gauge, gate: plugins?.studioControl },
-      { id: "speech", label: "Speech Transcriber", hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
-      { id: "tts", label: "Text to Speech", hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
-      { id: "video", label: "Video Generator", hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
-      { id: "music", label: "Music Studio", hint: "Procedural tracks + audio tools", icon: Music, gate: plugins?.musicGeneration },
-      { id: "gallery", label: "Gallery", hint: "Saved images", icon: Images },
-      { id: "models", label: "Model Manager", hint: "Download & load models", icon: FolderDown },
-      { id: "server", label: "Server", hint: "Runtime status & logs", icon: Server },
-      { id: "terminal", label: "Terminal", hint: "Run shell commands", icon: Terminal },
-      { id: "install", label: "Install & History", hint: "Component status", icon: PackageCheck },
-      { id: "plugins", label: "Plugins", hint: "External plugins", icon: Puzzle },
-      { id: "code", label: "Code Agent", hint: "Built-in agent with file, shell and web tools", icon: Code2 },
-      { id: "agents", label: "AI Agents", hint: "Coding agents", icon: Bot, gate: plugins?.agents },
-      { id: "coach", label: "Coach Studio", hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
-      { id: "settings", label: "Settings", hint: "Parameters & backup", icon: SettingsIcon },
+      { id: "generator", label: t("image"), hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
+      { id: "chat", label: t("chat"), hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
+      { id: "control", label: t("control"), hint: "Auto model pilot, permissions, setup & USB migration", icon: Gauge, gate: plugins?.studioControl },
+      { id: "speech", label: t("speech"), hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
+      { id: "tts", label: t("tts"), hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
+      { id: "video", label: t("video"), hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
+      { id: "music", label: t("music"), hint: "Procedural tracks + audio tools", icon: Music, gate: plugins?.musicGeneration },
+      { id: "gallery", label: t("gallery"), hint: "Saved images", icon: Images },
+      { id: "models", label: t("models"), hint: "Download & load models", icon: FolderDown },
+      { id: "server", label: t("server"), hint: "Runtime status & logs", icon: Server },
+      { id: "terminal", label: t("terminal"), hint: "Run shell commands", icon: Terminal },
+      { id: "install", label: t("install"), hint: "Component status", icon: PackageCheck },
+      { id: "plugins", label: t("plugins"), hint: "External plugins", icon: Puzzle },
+      { id: "code", label: t("code"), hint: "Built-in agent with file, shell and web tools", icon: Code2 },
+      { id: "agents", label: t("agents"), hint: "Coding agents", icon: Bot, gate: plugins?.agents },
+      { id: "coach", label: t("coach"), hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
+      { id: "settings", label: t("settings"), hint: "Parameters & backup", icon: SettingsIcon },
     ].filter((tab) => tab.gate?.enabled !== false);
 
     const list = tabs.map((tab) => ({
