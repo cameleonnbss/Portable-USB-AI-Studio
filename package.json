@@ -1,6 +1,6 @@
 {
   "name": "portable-ai-studio",
-  "version": "1.24.1",
+  "version": "1.25.0",
   "private": true,
   "description": "Portable AI Studio — one executable that runs a local AI studio (image, text, speech, TTS and more) from a USB stick.",
   "bin": "scripts/exe/entry.cjs",
