@@ -129,6 +129,96 @@ const StepCard = memo(function StepCard({ message }) {
   );
 });
 
+// Artefacts the agent produced: every /videos/<file> link found in a tool
+// result is a real file on disk (image, clip or sound).
+function collectArtifacts(messages) {
+  const found = [];
+  const seen = new Set();
+  const pattern = /\/videos\/([A-Za-z0-9._-]+\.(?:png|jpe?g|webp|gif|mp4|webm|wav|mp3))/g;
+  for (const message of messages) {
+    const text = String(message.text || "");
+    let match = pattern.exec(text);
+    while (match) {
+      if (!seen.has(match[1])) {
+        seen.add(match[1]);
+        found.push({ file: match[1], url: "/videos/" + match[1] });
+      }
+      match = pattern.exec(text);
+    }
+  }
+  return found;
+}
+
+function stepLabel(message) {
+  const name = String(message.name || "tool");
+  const firstLine = String(message.text || "").split("\n")[0];
+  return { name, detail: firstLine.length > 140 ? firstLine.slice(0, 137) + "..." : firstLine };
+}
+
+// Manus-style run panel: what the agent planned and executed, and what it made.
+function ExecutionPanel({ messages, running }) {
+  const steps = messages.filter((message) => message.role === "tool");
+  const artifacts = collectArtifacts(messages);
+  if (!steps.length && !artifacts.length) return null;
+  const stateLabel = running ? "en cours" : "terminé";
+  return (
+    <div
+      style={{
+        border: "1px solid var(--md-sys-color-outline-variant)",
+        borderRadius: "var(--md-shape-corner-large)",
+        padding: "12px 14px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "10px",
+        fontSize: "0.78rem",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        <strong>Exécution</strong>
+        <span style={{ opacity: 0.6 }}>{steps.length + " étape(s) · " + stateLabel}</span>
+      </div>
+      {steps.length ? (
+        <ol style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "4px" }}>
+          {steps.map((message, index) => {
+            const label = stepLabel(message);
+            return (
+              <li key={"plan-" + index}>
+                <span style={{ fontWeight: 600 }}>{label.name}</span>
+                <span style={{ opacity: 0.7 }}>{" — " + label.detail}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+      {artifacts.length ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          <span style={{ opacity: 0.7 }}>{"Artefacts (" + artifacts.length + ")"}</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            {artifacts.map((artifact) => (
+              <a
+                key={artifact.file}
+                href={artifact.url}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  border: "1px solid var(--md-sys-color-outline-variant)",
+                  borderRadius: "var(--md-shape-corner-medium)",
+                  padding: "6px 10px",
+                  textDecoration: "none",
+                  color: "var(--md-sys-color-primary)",
+                  background: "var(--md-sys-color-surface-variant)",
+                }}
+              >
+                {artifact.file}
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   const [info, setInfo] = useState(null);
   const [workspace, setWorkspace] = useState("");
@@ -569,6 +659,8 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
         className="m3-card"
         style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 }}
       >
+        <ExecutionPanel messages={messages} running={running} />
+
         {messages.length === 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "flex-start", justifyContent: "center", height: "100%", opacity: 0.9 }}>
             <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>Give it a coding task</div>
