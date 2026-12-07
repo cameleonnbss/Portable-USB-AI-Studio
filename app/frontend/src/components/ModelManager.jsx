@@ -50,6 +50,7 @@ import {
   cancelParallelBatchDownload,
   resolveHuggingFaceLink
 } from "../services/api";
+import { ABLITERATED_MODEL_FAMILIES, defaultVariantForSize, downloadForVariant } from "../data/abliteratedModels";
 
 const MODEL_FILTERS = [
   { id: "vision", label: "Vision" },
@@ -681,6 +682,25 @@ function ModelManager({
   const [localModels, setLocalModels] = useState([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
   const [downloadingModelId, setDownloadingModelId] = useState(null);
+
+  // Chosen quantization per Qwen size, remembered across reloads.
+  const [qwenQuants, setQwenQuants] = useState(() => {
+    const map = {};
+    for (const family of ABLITERATED_MODEL_FAMILIES) {
+      for (const modelSize of family.sizes) {
+        try {
+          const saved = localStorage.getItem(`qwen_quant_${modelSize.id}`);
+          if (saved) map[modelSize.id] = saved;
+        } catch (_) {}
+      }
+    }
+    return map;
+  });
+
+  const setQwenQuant = (sizeId, quant) => {
+    setQwenQuants((previous) => ({ ...previous, [sizeId]: quant }));
+    try { localStorage.setItem(`qwen_quant_${sizeId}`, quant); } catch (_) {}
+  };
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadSpeed, setDownloadSpeed] = useState("");
   const [loadingModelId, setLoadingModelId] = useState(null);
@@ -1274,6 +1294,27 @@ function ModelManager({
           : null
       );
     }
+  };
+
+  // Qwen abliterated catalog: size card + selectable quantization.
+  const qwenVariantFor = (modelSize) => {
+    const chosen = (modelSize.variants || []).find((item) => item.quant === qwenQuants[modelSize.id]);
+    return chosen || defaultVariantForSize(modelSize);
+  };
+
+  const handleQwenDownload = async (modelSize, modelVariant) => {
+    const target = downloadForVariant(modelSize, modelVariant);
+    if (!target) {
+      showAlert({ title: "Download Unavailable", message: "This catalog entry has no downloadable file.", danger: true });
+      return;
+    }
+    const confirmed = await showConfirm({
+      title: "Download Qwen Model?",
+      message: `Download ${modelSize.params} (${modelVariant.quant}, ${modelVariant.sizeLabel})? Plan for about ${modelVariant.minRamGb} GB of free RAM/VRAM (${modelVariant.recommendedRamGb} GB recommended for comfortable context).`,
+      confirmLabel: "Download",
+    });
+    if (!confirmed) return;
+    await downloadByUrl(target.url, target.filename);
   };
 
   const handleCancelDownload = async () => {
@@ -2520,6 +2561,128 @@ function ModelManager({
       )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        {activeModelType === "text" && uncensoredEnabled && plugins?.modelDownloader?.enabled !== false && (
+          <div className="m3-card" style={{ margin: 0, borderLeft: "4px solid var(--md-sys-color-primary)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
+              <h4 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Qwen Abliterated — choose size &amp; quantization</h4>
+              <span style={{ fontSize: "0.68rem", fontWeight: 700, color: "#2e7d32", background: "#e8f5e9", border: "1px solid #c8e6c9", padding: "2px 8px", borderRadius: "999px" }}>
+                Uncensored
+              </span>
+            </div>
+            <p style={{ fontSize: "0.76rem", color: "var(--md-sys-color-outline)", margin: "0 0 4px", lineHeight: 1.4 }}>
+              Safety-refusal behaviour removed from the weights. Pick the size that fits your machine, then the quantization:
+              Q4_K_M is the balanced default, Q5/Q6 are sharper, Q8_0 is the reference quality (roughly the file size in RAM/VRAM plus 2–5 GB of context).
+            </p>
+
+            {ABLITERATED_MODEL_FAMILIES.map((family) => (
+              <div key={family.id} style={{ marginTop: 18 }}>
+                <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>{family.label}</div>
+                <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: 2 }}>
+                  {family.vendor} · {family.description}
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12, marginTop: 10 }}>
+                  {family.sizes.map((modelSize) => {
+                    const selectedVariant = qwenVariantFor(modelSize);
+                    if (!selectedVariant) return null;
+                    const installed = modelNames.includes(selectedVariant.filename);
+                    const downloading = downloadingModelId === selectedVariant.filename;
+                    return (
+                      <div
+                        key={modelSize.id}
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 8,
+                          padding: 14,
+                          background: "var(--md-sys-color-surface-variant)",
+                          border: "1px solid var(--md-sys-color-outline-variant)",
+                          borderRadius: "var(--md-shape-corner-medium)",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                          <span style={{ fontWeight: 700, fontSize: "0.88rem" }}>{modelSize.label}</span>
+                          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--md-sys-color-primary)" }}>{selectedVariant.sizeLabel}</span>
+                        </div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+                          {modelSize.params} · {Math.round(modelSize.context / 1024)}K context · GGUF
+                        </div>
+                        <p style={{ fontSize: "0.76rem", color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.35, margin: 0 }}>
+                          {modelSize.notes}
+                        </p>
+
+                        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.75rem", fontWeight: 600 }}>
+                          Quantization
+                          <select
+                            className="m3-input"
+                            value={selectedVariant.quant}
+                            onChange={(event) => setQwenQuant(modelSize.id, event.target.value)}
+                            disabled={downloadingModelId !== null}
+                            aria-label={`Quantization for ${modelSize.params}`}
+                            style={{ flex: 1, height: 32, fontSize: "0.75rem" }}
+                          >
+                            {modelSize.variants.map((variant) => (
+                              <option key={variant.quant} value={variant.quant}>
+                                {variant.quant} — {variant.sizeLabel}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", lineHeight: 1.4 }}>
+                          {selectedVariant.note} Needs ≈ <b>{selectedVariant.minRamGb} GB</b> RAM/VRAM ({selectedVariant.recommendedRamGb} GB recommended).
+                        </div>
+                        <div
+                          title={selectedVariant.filename}
+                          style={{ fontSize: "0.66rem", color: "var(--md-sys-color-outline)", fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        >
+                          {selectedVariant.filename}
+                        </div>
+
+                        {downloading && (
+                          <div className="model-progress-section" style={{ marginTop: 2 }}>
+                            <div className="model-progress-label">
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                                <span className="loading-dot"></span>
+                                Downloading
+                              </span>
+                              <span>{downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
+                            </div>
+                            <div className="model-progress-bar">
+                              <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, downloadProgress))}%`, transition: "width 0.2s ease" }}></div>
+                            </div>
+                            {downloadSpeed && (
+                              <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", marginTop: 4 }}>{downloadSpeed}</div>
+                            )}
+                          </div>
+                        )}
+
+                        <button
+                          className={installed ? "m3-btn m3-btn-tonal" : "m3-btn m3-btn-filled"}
+                          style={{ height: 34, marginTop: "auto" }}
+                          onClick={() => handleQwenDownload(modelSize, selectedVariant)}
+                          disabled={installed || downloadingModelId !== null}
+                        >
+                          {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
+                          <span>{installed ? "Downloaded" : downloading ? "Downloading" : `Download ${selectedVariant.quant}`}</span>
+                        </button>
+                        <a
+                          href={`https://huggingface.co/${modelSize.repo}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ alignSelf: "center", color: "var(--md-sys-color-primary)", fontSize: "0.72rem", fontWeight: 600, textDecoration: "none" }}
+                        >
+                          View on Hugging Face
+                        </a>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {activeModelType === "text" && hasHuggingFaceResults && !isSearchingModels && displayedHuggingFaceModels.length === 0 && (
           <div className="m3-card model-search-empty">
             No downloadable single-file GGUF models matched this search and filter combination.

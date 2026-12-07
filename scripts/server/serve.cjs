@@ -5382,6 +5382,23 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
 }
 
 function startModelDownload(url, overrideFilename = null, targetDir = MODELS, kind = "image", redirectCount = 0) {
+  // An "active" state with no live handle (server restarted, stream died) must
+  // never block every later download for the rest of the session.
+  if (downloadState.active && !activeDownload) {
+    console.warn("  [download] Clearing an interrupted download state");
+    downloadState = {
+      active: false,
+      filename: downloadState.filename || "",
+      progress: 0,
+      speed: "0 MB/s",
+      eta: 0,
+      totalBytes: 0,
+      downloadedBytes: 0,
+      error: "Previous download was interrupted",
+      kind: downloadState.kind || "image",
+    };
+  }
+
   if (downloadState.active && !overrideFilename) {
     console.log("  [download] Already downloading a model");
     return;
@@ -5394,14 +5411,37 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
 
   let filename = overrideFilename;
   if (!filename) {
-    filename = "model.gguf";
     try {
       const parsed = new URL(url);
-      filename = path.basename(parsed.pathname);
+      filename = path.basename(decodeURIComponent(parsed.pathname));
     } catch (e) {
       console.error("Failed to parse URL filename:", e);
+      filename = "";
     }
   }
+
+  // Only real model files may be saved: a wrong, expired or login-protected
+  // link must never drop an HTML error page into the models folder.
+  const MODEL_FILE_EXTENSIONS = /\.(gguf|safetensors|ckpt|bin)$/i;
+  const safeFilename = path.basename(String(filename || ""));
+  if (!safeFilename || safeFilename !== String(filename || "") || !MODEL_FILE_EXTENSIONS.test(safeFilename)) {
+    const message = `Refusing to download "${filename || url}": expected a direct .gguf, .safetensors, .ckpt or .bin model file.`;
+    console.error("  [download]", message);
+    downloadState = {
+      active: false,
+      filename: String(filename || ""),
+      progress: 0,
+      speed: "0 MB/s",
+      eta: 0,
+      totalBytes: 0,
+      downloadedBytes: 0,
+      error: message,
+      kind,
+    };
+    return;
+  }
+  filename = safeFilename;
+  try { fs.mkdirSync(targetDir, { recursive: true }); } catch (_) {}
 
   const destPath = path.join(targetDir, filename);
   const tempPath = `${destPath}.part`;
@@ -5485,7 +5525,27 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
       return;
     }
 
+    // A 200 response can still be a login page or an API error document.
+    const contentType = String(response.headers["content-type"] || "").toLowerCase();
+    if (/text\/html|application\/xhtml|application\/json|text\/plain/.test(contentType)) {
+      failDownload(
+        `The server returned a web page instead of the model file (HTTP 200, content-type "${contentType || "unknown"}"). ` +
+        `"${filename}" is probably not a direct download link, or the file was moved.`
+      );
+      return;
+    }
+
     const totalBytes = parseInt(response.headers["content-length"], 10) || 0;
+    if (totalBytes > 0) {
+      const disk = freeDiskBytes();
+      const required = totalBytes + 64 * 1024 * 1024; // file + headroom for the final rename
+      if (disk && disk.free > 0 && disk.free < required) {
+        failDownload(
+          `Not enough disk space for ${filename}: ${formatBytes(required)} needed (file plus headroom), only ${formatBytes(disk.free)} free.`
+        );
+        return;
+      }
+    }
     downloadState.totalBytes = totalBytes;
     let downloadedBytes = 0;
     let startTime = Date.now();
@@ -5571,6 +5631,10 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
 
   request.on("error", (err) => {
     failDownload(err.message, err);
+  });
+  // A stalled connection used to leave the download "active" forever.
+  request.setTimeout(120000, () => {
+    request.destroy(new Error("Download timed out after 2 minutes without data"));
   });
   activeDownload = { request, fileStream, destPath, tempPath };
 }
@@ -8781,7 +8845,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
 
     startModelDownload(url);
-    return json(res, 200, { ok: true, message: "Download started" });
+    if (downloadState.error && !downloadState.active) {
+      return json(res, 400, { ok: false, error: downloadState.error });
+    }
+    if (!downloadState.active) {
+      return json(res, 409, { ok: false, error: "Another model download is already active." });
+    }
+    return json(res, 200, { ok: true, message: "Download started", filename: downloadState.filename });
   }
 
   if (req.url === "/api/llm/download-model" && req.method === "POST") {

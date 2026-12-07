@@ -21,6 +21,57 @@ All models are free, open-source weights from Hugging Face. Download them in the
 
 ---
 
+## 🧠 Qwen Abliterated Models — choose size & quantization (GGUF — `app/llm-models/`)
+
+"Abliterated" means the refusal behaviour was removed directly from the weights, so the model answers instead of lecturing. These are normal GGUF files for llama.cpp.
+
+**How to download:** Model Manager → **Text Models** → the Qwen abliterated library → pick a size → pick a quantization in the dropdown → **Download**. The file is saved to `app/llm-models/` and appears in your local model list when it finishes.
+
+Every size below is a real, verified file on Hugging Face. Sizes are the GGUF file size, not the RAM required.
+
+### Qwen 2.5 Instruct — Abliterated
+
+| Size | Params | Context | Q4_K_M | Q5_K_M | Q6_K | Q8_0 | Hugging Face repo |
+|---|---|---|---|---|---|---|---|
+| 3B — smallest | 3B | 32,768 | 1.93 GB | 2.22 GB | 2.54 GB | 3.29 GB | [mradermacher/Qwen2.5-3B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen2.5-3B-Instruct-abliterated-GGUF) |
+| 7B — balanced | 7B | 32,768 | 4.68 GB | 5.44 GB | 6.25 GB | 8.10 GB | [mradermacher/Qwen2.5-7B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen2.5-7B-Instruct-abliterated-GGUF) |
+| 14B — higher quality | 14B | 32,768 | 8.99 GB | 10.51 GB | 12.12 GB | 15.70 GB | [mradermacher/Qwen2.5-14B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen2.5-14B-Instruct-abliterated-GGUF) |
+| 32B — maximum quality | 32B | 32,768 | 19.85 GB | — (not published) | 26.89 GB | 34.82 GB | [zetasepic/Qwen2.5-32B-Instruct-abliterated-v2-GGUF](https://huggingface.co/zetasepic/Qwen2.5-32B-Instruct-abliterated-v2-GGUF) |
+
+### Qwen 3 — Abliterated
+
+| Size | Params | Context | Q4_K_M | Q5_K_M | Q6_K | Q8_0 | Hugging Face repo |
+|---|---|---|---|---|---|---|---|
+| 4B — smallest | 4B | 40,960 | 2.50 GB | 2.89 GB | 3.31 GB | 4.28 GB | [bartowski/mlabonne_Qwen3-4B-abliterated-GGUF](https://huggingface.co/bartowski/mlabonne_Qwen3-4B-abliterated-GGUF) |
+| 8B — balanced | 8B | 40,960 | 5.03 GB | 5.85 GB | 6.73 GB | 8.71 GB | [bartowski/Goekdeniz-Guelmez_Josiefied-Qwen3-8B-abliterated-v1-GGUF](https://huggingface.co/bartowski/Goekdeniz-Guelmez_Josiefied-Qwen3-8B-abliterated-v1-GGUF) |
+| 14B — higher quality | 14B | 40,960 | 9.00 GB | 10.51 GB | 12.12 GB | 15.70 GB | [mradermacher/Qwen3-14B-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen3-14B-abliterated-GGUF) |
+| 30B-A3B (MoE) — fast large model | 30B total / 3B active | 262,144 | 18.56 GB | 21.73 GB | 25.09 GB | 32.48 GB | [mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF](https://huggingface.co/mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF) |
+| 32B — maximum quality | 32B | 40,960 | 19.76 GB | 23.21 GB | 26.88 GB | 34.82 GB | [mradermacher/Qwen3-32B-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen3-32B-abliterated-GGUF) |
+
+### Which quantization should I pick?
+
+| Quantization | Pick it when… | Trade-off |
+|---|---|---|
+| **Q4_K_M** | Almost always — it is the default for every size. | Best size/quality balance. |
+| **Q5_K_M** | You have a little spare RAM/VRAM and want sharper prose. | ~15% larger than Q4. |
+| **Q6_K** | You want near-lossless output for long-form or technical work. | Noticeably larger, slower per token. |
+| **Q8_0** | You want reference quality and have room to spare. | Largest and slowest; rarely worth it over Q6_K. |
+
+### RAM guidance (Q4_K_M)
+
+| Size | Qwen 2.5 Q4 file | Qwen 3 Q4 file | Minimum RAM | Recommended RAM |
+|---|---|---|---|---|
+| 3B / 4B | 1.93 GB | 2.50 GB | 5 GB | 7–8 GB |
+| 7B / 8B | 4.68 GB | 5.03 GB | 8 GB | 10–11 GB |
+| 14B | 8.99 GB | 9.00 GB | 12 GB | 14 GB |
+| 30B-A3B (MoE) | — | 18.56 GB | 22 GB | 24 GB |
+| 32B | 19.85 GB | 19.76 GB | 23 GB | 25 GB |
+
+> [!NOTE]
+> Model weights are never part of a studio backup. **Settings → Backup & Restore** archives your settings, plugins, histories and generated media; the `.gguf` files stay in `app/llm-models/` and are re-downloaded (or copied) separately.
+
+---
+
 ## 💬 Standard / Code Text Models (GGUF — `app/llm-models/`)
 
 | Model | Size | URL |

@@ -4,6 +4,45 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-07
+
+### Added
+
+- **Qwen abliterated model library** (Model Manager → Text Models): 35 verified
+  GGUF files across two families and nine sizes.
+  - **Qwen 2.5 abliterated** — 3B, 7B, 14B, 32B.
+  - **Qwen 3 abliterated** — 4B, 8B, 14B, 30B-A3B (mixture-of-experts) and 32B.
+  - A **quantization selector per size** (Q4_K_M, Q5_K_M, Q6_K, Q8_0 where
+    published) that updates the file size, the quality/size trade-off note and
+    the RAM/VRAM guidance live, and remembers your choice for each size.
+  - Every repository, filename and byte size was checked against the Hugging
+    Face API, and all 35 download URLs answer `200`, so a download never starts
+    on a missing or renamed file.
+  - Each card shows the exact GGUF filename, an _already downloaded_ state, live
+    progress and speed, and a link to the model page.
+- `app/frontend/src/data/abliteratedModels.js` — the catalog plus
+  `downloadForVariant()` / `defaultVariantForSize()` helpers.
+
+### Fixed
+
+- Model downloads reject any filename that is not `.gguf`, `.safetensors`,
+  `.ckpt` or `.bin`, and refuse path separators.
+- A web page returned with HTTP 200 (HTML/JSON error page, gated repository) is
+  now rejected with a readable message instead of being written as a `.gguf`,
+  and the partial file is deleted.
+- Free disk space is checked before a download starts; the error names the
+  required and available sizes.
+- A failed or cancelled download can no longer leave the progress state stuck
+  (it recovers from a dead stream or a restart), and `POST /api/download-model`
+  returns the real error instead of a misleading `ok: true`.
+
+### Improved
+
+- README and `docs/MODELS.md` document the Qwen library, every quantization size
+  and how to choose one for a machine.
+- 7 new automated tests validate the catalog (unique filenames, repositories,
+  quantization order, download URLs, RAM guidance) — 21 tests total.
+
 ## [1.1.0] — 2026-12-07
 
 ### Added

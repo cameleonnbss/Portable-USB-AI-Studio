@@ -131,6 +131,24 @@ Known-good image models available from the Model Manager:
 > [!NOTE]
 > Linux release binaries are built for Ubuntu 24.04-era systems and require `glibc 2.38+` plus `GLIBCXX_3.4.32+`. On older Ubuntu/Debian VMs, a model such as CyberRealistic may be valid but the backend can still fail before loading it. Upgrade the VM OS or build the backend from source.
 
+### Qwen abliterated models (text chat)
+
+The Model Manager ships a curated **Qwen abliterated** library: Qwen 2.5 and Qwen 3 with the refusal direction removed, in several sizes. Pick a size, pick a quantization (Q4_K_M by default, Q5_K_M / Q6_K / Q8_0 for more quality) and press **Download** — the file lands in `app/llm-models/` and loads with llama.cpp like any other GGUF.
+
+| Model | Params | Context | Q4_K_M size | RAM needed (min → recommended) | Best for |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Qwen 2.5 3B Abliterated | 3B | 32,768 | 1.93 GB | 5 → 7 GB | Low-power laptops, 4 GB GPUs |
+| Qwen 2.5 7B Abliterated | 7B | 32,768 | 4.68 GB | 8 → 10 GB | The usual sweet spot, fits an 8 GB GPU at Q4 |
+| Qwen 2.5 14B Abliterated | 14B | 32,768 | 8.99 GB | 12 → 14 GB | Better reasoning, 12–16 GB VRAM |
+| Qwen 2.5 32B Abliterated | 32B | 32,768 | 19.85 GB | 23 → 25 GB | High-end workstations (no Q5 published) |
+| Qwen 3 4B Abliterated | 4B | 40,960 | 2.50 GB | 5 → 8 GB | Great first download, fast writing |
+| Qwen 3 8B Abliterated | 8B | 40,960 | 5.03 GB | 8 → 11 GB | Balanced everyday model |
+| Qwen 3 14B Abliterated | 14B | 40,960 | 9.00 GB | 12 → 14 GB | Long-form writing, 12–16 GB VRAM |
+| Qwen 3 30B-A3B Abliterated (MoE) | 30B total / 3B active | 262,144 | 18.56 GB | 22 → 24 GB | Large knowledge at fast speeds |
+| Qwen 3 32B Abliterated | 32B | 40,960 | 19.76 GB | 23 → 25 GB | Dense flagship for high-end machines |
+
+Most sizes are also published as Q5_K_M, Q6_K and Q8_0 (the 32B Qwen 2.5 conversion has no Q5) — quantization is selectable per model in the Model Manager. Exact per-quantization sizes are listed in [Model Downloads](docs/MODELS.md).
+
 ---
 
 ## <a id="folder-architecture"></a>📁 Folder Architecture
