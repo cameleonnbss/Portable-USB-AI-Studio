@@ -9504,8 +9504,22 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const id = new URL(req.url, "http://localhost").searchParams.get("id");
     try {
       const { meta } = readMusicTrack(id);
+      // v1 metadata stored only {bar, degree}; rebuild the chord tones from the
+      // key and scale so old tracks export a usable MIDI file too.
+      const scaleName = String(meta.scale || "minor");
+      const scale = audioEngine.SCALES[scaleName] || audioEngine.SCALES.minor;
+      const keyOffset = audioEngine.KEYS[String(meta.key || "a").toLowerCase()] ?? 9;
+      const rootMidi = 48 + keyOffset;
+      const chords = (Array.isArray(meta.chords) ? meta.chords : []).map((chord) => {
+        if (Array.isArray(chord.notes) && chord.notes.length) return chord;
+        const degree = Number(chord.degree) || 0;
+        return {
+          ...chord,
+          notes: [0, 2, 4].map((step) => audioEngine.midiToName(audioEngine.degreeToMidi(rootMidi, scale, degree + step))),
+        };
+      });
       const midi = midiEngine.chordsToMidi({
-        chords: Array.isArray(meta.chords) ? meta.chords : [],
+        chords,
         tempo: meta.tempo,
         bars: meta.bars,
         title: `${meta.style || "track"} ${meta.key || ""} ${meta.scale || ""}`.trim(),

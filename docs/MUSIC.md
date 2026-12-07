@@ -48,7 +48,8 @@ Every track can be downloaded as a **Standard MIDI File** (`.mid`, type 0,
 beats 1 and 3, and the top note gets an octave sparkle on beat 3. Tempo, time
 signature and a track name are written too, so the file opens in any DAW or
 phone MIDI player. The progression comes from the stored `chords`, so an edited
-copy exports the same harmony.
+copy exports the same harmony; tracks saved before v1.17 only kept `{bar, degree}`,
+so their chord tones are rebuilt from the key and scale on export.
 
 ## Audio tools
 
@@ -94,7 +95,7 @@ each other.
 ```bash
 node --test scripts/tests/audio.test.cjs   # 15 tests: WAV, ops, filters, synth
 node --test scripts/tests/midi.test.cjs    # 6 tests: header, tempo, notes, clamping
-node scripts/dev/music-e2e.cjs             # 26 checks on a real server
+node scripts/dev/music-e2e.cjs             # 27 checks on a real server
 ```
 
 The end-to-end script generates a track, decodes the WAV it downloads (stereo,

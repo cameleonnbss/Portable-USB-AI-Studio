@@ -4,6 +4,16 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.18.1] — 2026-12-07
+
+### Fixed
+
+- **MIDI export for v1 tracks**: metadata saved before v1.17 kept only
+  `{bar, degree}` with no note names, so those tracks exported an empty MIDI
+  timeline. Chord tones are now rebuilt from the stored key and scale with
+  `degreeToMidi` (newly exported from the audio engine), and the e2e suite
+  strips note names from a track to verify the fallback (`bars × 6` note-ons).
+
 ## [1.18.0] — 2026-12-07
 
 ### Added

@@ -680,5 +680,6 @@ module.exports = {
   processAudio,
   mulberry32,
   midiToName,
+  degreeToMidi,
   renderMusic,
 };

@@ -160,12 +160,41 @@ async function main() {
     delete legacyMeta.peaks;
     delete legacyMeta.analysis;
     delete legacyMeta.channels;
+    legacyMeta.chords = legacyMeta.chords.map((chord) => ({ bar: chord.bar, degree: chord.degree }));
     fs.writeFileSync(metaPath, JSON.stringify(legacyMeta));
     const relisted = await request("GET", "/api/music");
     const restored = relisted.data?.tracks?.find((item) => item.id === track.id);
     check("legacy metadata is backfilled from the WAV",
       restored?.peaks?.length === 160 && restored.analysis?.peak > 0 && restored.channels === 2,
       `${restored?.peaks?.length} peaks, channels ${restored?.channels}`);
+
+    const legacyMidi = await request("GET", `/api/music/midi?id=${encodeURIComponent(track.id)}`);
+    let legacyOns = 0;
+    {
+      let pos = 22;
+      const readVar = () => {
+        let value = 0;
+        let byte;
+        do { byte = legacyMidi.raw[pos++]; value = (value << 7) | (byte & 0x7f); } while (byte & 0x80);
+        return value;
+      };
+      while (legacyMidi.raw && pos < legacyMidi.raw.length) {
+        readVar();
+        const status = legacyMidi.raw[pos++];
+        if (status === 0xff) {
+          const type = legacyMidi.raw[pos++];
+          const length = readVar();
+          pos += length;
+          if (type === 0x2f) break;
+        } else {
+          pos += 2;
+          if ((status & 0xf0) === 0x90 && legacyMidi.raw[pos - 1] > 0) legacyOns += 1;
+        }
+      }
+    }
+    check("MIDI export rebuilds chord tones for v1 metadata",
+      legacyMidi.status === 200 && legacyOns === legacyMeta.chords.length * 6,
+      `${legacyOns} note-ons from ${legacyMeta.chords.length} bars with degree-only chords`);
 
     const faded = await request("POST", "/api/music/process", { id: track.id, fadeInMs: 800, fadeOutMs: 800, speed: 2, trim: false });
     check("processing creates a new track", faded.status === 200 && faded.data?.track?.id !== track.id);
