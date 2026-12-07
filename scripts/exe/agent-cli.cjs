@@ -14,6 +14,7 @@
 "use strict";
 
 const http = require("http");
+const readline = require("readline");
 
 const POLL_MS = 1000;
 const DEFAULT_TIMEOUT_SEC = 600;
@@ -82,6 +83,25 @@ function latestAnswer(messages) {
  * Run one task through an agent session and stream its tool steps.
  * `client` is { get, post }; `sleep` and `now` are injectable for tests.
  */
+/**
+ * Minimal readline prompt used by `studio agent --review`. Kept here so the
+ * command stays testable with an injected ask() function.
+ */
+function createPrompt({ input = process.stdin, output = process.stdout } = {}) {
+  const rl = readline.createInterface({ input, output });
+  return {
+    ask(pending) {
+      return new Promise((resolve) => {
+        output.write(`\n${pending.tool}:\n${pending.preview || ""}\n`);
+        rl.question("Apply this change? [y]es / [n]o / [a]lways / [q]uit: ", (answer) => resolve(String(answer || "").trim()));
+      });
+    },
+    close() {
+      try { rl.close(); } catch (_) {}
+    },
+  };
+}
+
 function friendlyError(err, port) {
   const message = err?.message || String(err);
   if (/unknown api endpoint/i.test(message)) {
@@ -91,7 +111,7 @@ function friendlyError(err, port) {
   return message;
 }
 
-async function runAgentTask({ client, task, workspace = "", allowCommands = false, sessionId = "", timeoutSec = DEFAULT_TIMEOUT_SEC, stdout = process.stdout, stderr = process.stderr, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), json = false, port = 0, yes = false }) {
+async function runAgentTask({ client, task, workspace = "", allowCommands = false, sessionId = "", timeoutSec = DEFAULT_TIMEOUT_SEC, stdout = process.stdout, stderr = process.stderr, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), json = false, port = 0, yes = false, review = false, ask = null }) {
   let info;
   try {
     info = await client.get("/api/agent/tools");
@@ -110,7 +130,7 @@ async function runAgentTask({ client, task, workspace = "", allowCommands = fals
       const existing = await client.get(`/api/agent/sessions/${encodeURIComponent(sessionId)}`);
       session = existing.session;
     } else {
-      const created = await client.post("/api/agent/sessions", { workspace, autoApprove: allowCommands });
+      const created = await client.post("/api/agent/sessions", { workspace, autoApprove: allowCommands, requireApproval: review === true });
       session = created.session;
     }
   } catch (err) {
@@ -146,8 +166,26 @@ async function runAgentTask({ client, task, workspace = "", allowCommands = fals
     // otherwise show the diff and let the person decide in the UI.
     if (session.status === "awaiting" && session.pending) {
       if (!yes) {
+        if (typeof ask === "function") {
+          const answer = String(await ask(session.pending) || "").trim().toLowerCase();
+          if (answer.startsWith("q")) {
+            try { await client.post(`/api/agent/sessions/${encodeURIComponent(session.id)}/stop`); } catch (_) {}
+            stderr.write("Stopped; the change was not applied.\n");
+            return 1;
+          }
+          const allow = answer.startsWith("a");
+          const approve = allow || answer.startsWith("y");
+          try {
+            const decided = await client.post(`/api/agent/sessions/${encodeURIComponent(session.id)}/approve`, { approved: approve, allowSession: allow });
+            session = decided.session;
+            continue;
+          } catch (err) {
+            stderr.write(`Could not ${approve ? "approve" : "reject"} the pending change: ${friendlyError(err, port)}\n`);
+            return 1;
+          }
+        }
         stdout.write(`\nApproval needed: ${session.pending.tool}\n${session.pending.preview || ""}\n`);
-        stderr.write(`This session reviews changes. Approve it in the Code Agent panel, or rerun with --yes (session ${session.id}).\n`);
+        stderr.write(`This session reviews changes. Approve it in the Code Agent panel, rerun with --yes, or run interactively with --review (session ${session.id}).\n`);
         return 1;
       }
       try {
@@ -233,6 +271,8 @@ async function runAgentCommand({ flags = {}, positionals = [], client, stdout = 
     timeoutSec: Number(flags.timeout) || DEFAULT_TIMEOUT_SEC,
     json: flags.json === true || flags.json === "true",
     yes: flags.yes === true || flags.yes === "true",
+    review: flags.review === true || flags.review === "true",
+    ask: typeof flags.ask === "function" ? flags.ask : null,
     stdout,
     stderr,
     sleep,
@@ -245,6 +285,7 @@ module.exports = {
   POLL_MS,
   DEFAULT_TIMEOUT_SEC,
   createClient,
+  createPrompt,
   stripToolBlocks,
   formatStep,
   latestAnswer,

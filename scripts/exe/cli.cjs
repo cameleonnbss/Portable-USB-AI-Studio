@@ -53,6 +53,7 @@ Options:
   --session <id>         Continue an existing agent session
   --timeout <seconds>    Agent time limit (default 600)
   --list                 List agent sessions and exit
+  --review               Ask before each write/edit/command (agent, interactive)
   --yes                  Approve reviewed changes automatically (agent)
 
 Examples:
@@ -60,6 +61,7 @@ Examples:
   studio models --kind text --json
   studio update check
   studio agent --allow-commands --workspace ./my-project "run the tests and fix failures"
+  studio agent --review "rename the config keys and update the docs"
   STUDIO_ROOT=/media/usb/studio studio serve
 
 Release page: ${RELEASES_PAGE}
@@ -267,10 +269,19 @@ async function commandAgent(flags, positionals) {
   }
 
   const chosen = capable[0];
+  const interactive = !flags.yes && Boolean(process.stdin.isTTY);
+  const prompt = interactive ? agentCli.createPrompt() : null;
   try {
-    return await agentCli.runAgentCommand({ flags, positionals, client: chosen.probe, port: chosen.port });
+    return await agentCli.runAgentCommand({
+      flags: prompt ? { ...flags, ask: prompt.ask } : flags,
+      positionals,
+      client: chosen.probe,
+      port: chosen.port,
+    });
   } catch (err) {
     return fail(`The agent command failed: ${agentCli.friendlyError(err, chosen.port)}`, 1);
+  } finally {
+    if (prompt) prompt.close();
   }
 }
 

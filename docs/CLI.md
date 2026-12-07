@@ -58,7 +58,8 @@ Options:
 | `--session <id>` | agent | Continue an existing session |
 | `--timeout <seconds>` | agent | Time limit, default 600 |
 | `--list` | agent | List agent sessions and exit |
-| `--yes` | agent | Approve reviewed changes automatically (printed diff, no prompt) |
+| `--review` | agent | Ask before each write/edit/command (interactive terminal) |
+| `--yes` | agent | Approve reviewed changes automatically (no prompt) |
 
 Examples:
 
@@ -93,6 +94,16 @@ exits with a clear message.
 ./studio agent --workspace /path/to/project --allow-commands \
   "run the tests and fix what fails"
 ```
+
+With `--review`, each write, edit or command stops and shows its diff, then asks:
+
+```
+Apply this change? [y]es / [n]o / [a]lways / [q]uit:
+```
+
+`a` allows the rest of the session, `q` stops without applying. Without a TTY
+(or with `--yes`) there is no prompt: `--yes` approves everything, otherwise the
+diff is printed and the command exits 1 with the session id.
 
 Each tool call is printed as it happens, followed by the agent's final answer:
 

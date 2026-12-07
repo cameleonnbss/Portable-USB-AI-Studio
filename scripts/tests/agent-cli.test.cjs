@@ -165,7 +165,7 @@ test("runAgentCommand passes flags through to the session request", async () => 
   });
   assert.equal(code, 0);
   const create = client.calls.posts.find((call) => call.pathname === "/api/agent/sessions");
-  assert.deepEqual(create.body, { workspace: "./sub", autoApprove: true });
+  assert.deepEqual(create.body, { workspace: "./sub", autoApprove: true, requireApproval: false });
   const message = client.calls.posts.find((call) => call.pathname.endsWith("/message"));
   assert.equal(message.body.message, "run the tests");
 });
@@ -236,4 +236,108 @@ test("--yes approves a reviewed session and finishes", async () => {
   assert.equal(code, 0);
   assert.equal(approved, true);
   assert.match(out.text, /FINAL: wrote it/);
+});
+
+function awaitingClient(answerSession) {
+  const posts = [];
+  const finished = sessionFixture({
+    status: "done",
+    messages: [{ role: "assistant", text: "FINAL: handled" }],
+    steps: [{ index: 0, tool: "write_file", input: {}, result: "ok", ok: true, ms: 1, ts: 1 }],
+  });
+  let decided = false;
+  return {
+    posts,
+    async get(pathname) {
+      if (pathname === "/api/agent/tools") return { ok: true, llm: { ready: true, model: "m" } };
+      return { ok: true, session: decided ? finished : answerSession };
+    },
+    async post(pathname, body) {
+      posts.push({ pathname, body });
+      if (pathname.endsWith("/approve")) {
+        decided = true;
+        return { ok: true, session: finished };
+      }
+      return { ok: true, session: answerSession };
+    },
+  };
+}
+
+test("--review asks, and yes approves the pending change", async () => {
+  const awaiting = sessionFixture({
+    status: "awaiting",
+    pending: { tool: "edit_file", preview: "- old\n+ new", input: {} },
+    messages: [{ role: "user", text: "edit" }],
+  });
+  const client = awaitingClient(awaiting);
+  const asked = [];
+  const code = await cli.runAgentTask({
+    client,
+    task: "edit",
+    review: true,
+    stdout: sink(),
+    stderr: sink(),
+    sleep: async () => {},
+    ask: async (pending) => { asked.push(pending.tool); return "y"; },
+    now: () => 0,
+    timeoutSec: 1,
+  });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0], "edit_file");
+  assert.deepEqual(client.posts.at(-1).body, { approved: true, allowSession: false });
+  assert.equal(code, 0);
+});
+
+test("--review 'always' also allows the rest of the session", async () => {
+  const awaiting = sessionFixture({ status: "awaiting", pending: { tool: "write_file", preview: "+ x", input: {} } });
+  const client = awaitingClient(awaiting);
+  await cli.runAgentTask({
+    client,
+    task: "write",
+    review: true,
+    stdout: sink(),
+    stderr: sink(),
+    sleep: async () => {},
+    ask: async () => "always",
+    now: () => 0,
+    timeoutSec: 1,
+  });
+  assert.deepEqual(client.posts.at(-1).body, { approved: true, allowSession: true });
+});
+
+test("--review 'q' stops the session without applying", async () => {
+  const awaiting = sessionFixture({ status: "awaiting", pending: { tool: "run_command", preview: "$ rm x", input: {} } });
+  const client = awaitingClient(awaiting);
+  const err = sink();
+  const code = await cli.runAgentTask({
+    client,
+    task: "run",
+    review: true,
+    stdout: sink(),
+    stderr: err,
+    sleep: async () => {},
+    ask: async () => "q",
+    now: () => 0,
+    timeoutSec: 1,
+  });
+  assert.equal(code, 1);
+  assert.ok(client.posts.some((call) => call.pathname.endsWith("/stop")));
+  assert.match(err.text, /not applied/);
+});
+
+test("--review rejects with 'n' and lets the run continue", async () => {
+  const awaiting = sessionFixture({ status: "awaiting", pending: { tool: "write_file", preview: "+ x", input: {} } });
+  const client = awaitingClient(awaiting);
+  await cli.runAgentTask({
+    client,
+    task: "write",
+    review: true,
+    stdout: sink(),
+    stderr: sink(),
+    sleep: async () => {},
+    ask: async () => "n",
+    now: () => 0,
+    timeoutSec: 1,
+  });
+  assert.deepEqual(client.posts.at(-1).body, { approved: false, allowSession: false });
 });

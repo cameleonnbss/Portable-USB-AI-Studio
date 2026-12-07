@@ -4,6 +4,20 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] — 2026-12-07
+
+### Added
+
+- **Interactive review in the terminal**: `studio agent --review` asks before
+  every write, edit and command — `y` applies, `n` rejects and lets the model
+  adapt, `a` allows the rest of the session, `q` stops without applying. Without
+  a TTY the diff is printed and the command exits 1 (use `--yes` in scripts).
+
+### Verified
+
+- 85 tests pass (4 new: yes/always/reject/quit answers, including the
+  `allowSession` payload the server receives).
+
 ## [1.9.0] — 2026-12-07
 
 ### Added
