@@ -127,7 +127,8 @@ How it works:
      `docs/`, `plugins/`, `tools/`, `package.json`, launchers). Models,
      outputs, chats, settings and downloaded backends are never touched. The
      launcher then re-execs itself once so the new code is what runs — no second
-     manual restart needed;
+     manual restart needed (from 1.6.2 onward; an update applied by 1.6.0 or
+     1.6.1 still needs one extra start before the new version is active);
    - the Windows executable update swaps the binary after the studio exits and
      restarts it.
 

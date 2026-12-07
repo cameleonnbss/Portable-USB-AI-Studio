@@ -15,7 +15,11 @@ the project uses [Semantic Versioning](https://semver.org/).
   second restart. After applying a staged bundle the launcher now re-execs
   itself once, marked with `STUDIO_UPDATED_AT`, so the freshly installed files
   are what actually runs. Verified by upgrading 1.6.0 → 1.6.1 → 1.6.2 through
-  the public release assets.
+  the public release assets, then by staging a 1.6.3 bundle with the 1.6.2
+  launcher: it installed, logged *Restarting with the updated files…* and the
+  restarted process served `/api/version` 1.6.3 immediately. Note that an update
+  applied by 1.6.0/1.6.1 still needs one extra start, because those versions do
+  not contain this launcher change.
 - **`studio … | head` crashed with an EPIPE stack trace.** The CLI now exits
   quietly when its output pipe closes, as shell tools expect.
 
