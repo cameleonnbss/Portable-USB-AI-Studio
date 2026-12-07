@@ -19,6 +19,7 @@ const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
 const updater = require("./updater.cjs");
+const { createAgentManager } = require("./agent.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -357,6 +358,44 @@ let openvinoHeight = null;
 let llmProc = null;
 let llmProcSeq = 0;
 let llmReady = false;
+
+// ---- Built-in coding agent -------------------------------------------------
+
+let agentManager = null;
+
+async function agentLlmChat(messages) {
+  if (!llmReady) throw new Error("No local text model is loaded. Load a GGUF model in Model Manager → Text Models first.");
+  const data = await requestJson(`http://127.0.0.1:${PORT_LLM}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: llmSettings.model || "local-model",
+      messages,
+      temperature: 0.2,
+      max_tokens: 900,
+      stream: false,
+    }),
+  }, 300000);
+  const content = data?.choices?.[0]?.message?.content;
+  return typeof content === "string" ? content : "";
+}
+
+async function agentWebSearch(query) {
+  const result = await comprehensiveWebSearch(query, { resultLimit: 4, fetchLimit: 2, contentChars: 1200 });
+  const lines = (result.sources || []).map((source) => `[${source.index}] ${source.title} — ${source.url}\n${source.snippet || ""}\n${source.content || ""}`);
+  return lines.length ? lines.join("\n\n") : `No results for ${JSON.stringify(query)}.`;
+}
+
+function getAgentManager() {
+  if (!agentManager) {
+    agentManager = createAgentManager({
+      root: ROOT,
+      chat: agentLlmChat,
+      search: agentWebSearch,
+    });
+  }
+  return agentManager;
+}
 let llmError = null;
 const SERVER_STARTED_AT = Date.now();
 // In-memory tail of runtime logs (llm + backends) surfaced in the Server tab.
@@ -9414,6 +9453,82 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!body) return;
     const ok = deleteVideo(body.id);
     return json(res, ok ? 200 : 404, { ok, videos: listVideoHistory() });
+  }
+
+  // ---- Built-in coding agent (Studio Code Agent) ---------------------------
+
+  // GET /api/agent/tools — what the agent can do, for the UI and docs
+  if (req.url === "/api/agent/tools" && req.method === "GET") {
+    const agent = getAgentManager();
+    return json(res, 200, {
+      ok: true,
+      workspace: agent.workspaceRoot,
+      llm: { ready: llmReady, model: llmReady ? (llmSettings.model || "") : "" },
+    });
+  }
+
+  // GET/POST /api/agent/sessions — list or create agent sessions
+  if (req.url === "/api/agent/sessions" && req.method === "GET") {
+    return json(res, 200, { ok: true, sessions: getAgentManager().list() });
+  }
+  if (req.url === "/api/agent/sessions" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const session = getAgentManager().create({
+        workspace: body.workspace ? String(body.workspace) : "",
+        autoApprove: body.autoApprove === true,
+      });
+      return json(res, 200, { ok: true, session });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  const agentSessionMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)$/);
+  if (agentSessionMatch) {
+    const id = agentSessionMatch[1];
+    if (req.method === "GET") {
+      const session = getAgentManager().get(id);
+      return session ? json(res, 200, { ok: true, session }) : json(res, 404, { ok: false, error: "Unknown agent session." });
+    }
+    if (req.method === "DELETE") {
+      getAgentManager().stop(id);
+      const removed = getAgentManager().remove(id);
+      return json(res, removed ? 200 : 404, { ok: removed });
+    }
+  }
+
+  const agentMessageMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)\/(message|stop|reset)$/);
+  if (agentMessageMatch) {
+    const id = agentMessageMatch[1];
+    const action = agentMessageMatch[2];
+    if (req.method !== "POST") return json(res, 405, { ok: false, error: "POST required." });
+    const manager = getAgentManager();
+    const session = manager.get(id);
+    if (!session) return json(res, 404, { ok: false, error: "Unknown agent session." });
+
+    if (action === "stop") {
+      manager.stop(id);
+      return json(res, 200, { ok: true, session: manager.get(id) });
+    }
+    if (action === "reset") {
+      return json(res, 200, { ok: true, session: manager.reset(id) });
+    }
+
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const message = String(body.message || "").trim();
+    if (!message) return json(res, 400, { ok: false, error: "Message is empty." });
+    if (session.status === "running" || session.status === "stopping") {
+      return json(res, 409, { ok: false, error: "The agent is still working on the previous message." });
+    }
+    if (!llmReady) {
+      return json(res, 409, { ok: false, error: "Load a text model before using the code agent." });
+    }
+    // Run in the background: the UI polls the session for steps and status.
+    manager.send(id, message).catch((err) => console.error("  [agent] run failed:", err.message));
+    return json(res, 202, { ok: true, session: manager.get(id) });
   }
 
   // GET /api/history/models — model load history

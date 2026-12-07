@@ -1,0 +1,407 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ */
+
+import React, { memo, useEffect, useRef, useState } from "react";
+import {
+  Bot, Send, Square, RotateCcw, FolderOpen, ShieldCheck, ShieldAlert,
+  Terminal, FileText, Search, Globe, CheckCircle2, XCircle, LoaderCircle, Sparkles,
+} from "lucide-react";
+import {
+  getAgentInfo,
+  createAgentSession,
+  sendAgentMessage,
+  getAgentSession,
+  stopAgentSession,
+  resetAgentSession,
+} from "../services/api";
+
+const TOOL_ICONS = {
+  list_files: FolderOpen,
+  read_file: FileText,
+  write_file: FileText,
+  edit_file: FileText,
+  search: Search,
+  run_command: Terminal,
+  fetch_url: Globe,
+  web_search: Globe,
+  finish: CheckCircle2,
+};
+
+const EXAMPLES = [
+  "List the project structure and explain what this codebase does.",
+  "Find the tests and run them, then summarise any failures.",
+  "Add a small CLI flag and update the docs.",
+];
+
+// Model replies usually contain the raw tool block; the tool cards already
+// show it in a readable form, so hide the fence from the assistant bubble.
+function stripToolBlocks(text) {
+  return String(text || "")
+    .replace(/```(?:tool|json)[\s\S]*?```/gi, "")
+    .replace(/^\s*\{[\s\S]*"tool"[\s\S]*\}\s*$/m, "")
+    .trim();
+}
+
+const statusLabel = {
+  idle: "Ready",
+  running: "Working…",
+  stopping: "Stopping…",
+  done: "Done",
+  stopped: "Stopped",
+  error: "Error",
+};
+
+const StepCard = memo(function StepCard({ message }) {
+  const [open, setOpen] = useState(false);
+  const Icon = TOOL_ICONS[message.name] || Sparkles;
+  const preview = String(message.text || "").split("\n").slice(0, 2).join(" ").slice(0, 140);
+  return (
+    <div
+      style={{
+        border: "1px solid var(--md-sys-color-outline-variant)",
+        borderRadius: "var(--md-shape-corner-medium)",
+        background: "var(--md-sys-color-surface-variant)",
+        marginBottom: "8px",
+        overflow: "hidden",
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        style={{
+          width: "100%", display: "flex", alignItems: "center", gap: "10px",
+          padding: "8px 12px", background: "none", border: "none", cursor: "pointer",
+          color: "inherit", textAlign: "left", font: "inherit",
+        }}
+      >
+        <Icon size={15} style={{ flexShrink: 0, opacity: 0.8 }} />
+        <code style={{ fontSize: "0.78rem", fontWeight: 600 }}>{message.name}</code>
+        {message.ok === false
+          ? <XCircle size={14} style={{ color: "var(--md-sys-color-error)", flexShrink: 0 }} />
+          : <CheckCircle2 size={14} style={{ color: "var(--md-sys-color-primary)", flexShrink: 0 }} />}
+        <span style={{ flex: 1, fontSize: "0.74rem", opacity: 0.68, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {preview}
+        </span>
+        <span style={{ fontSize: "0.7rem", opacity: 0.6 }}>{open ? "hide" : "show"}</span>
+      </button>
+      {open && (
+        <pre
+          style={{
+            margin: 0, padding: "10px 12px", maxHeight: "260px", overflow: "auto",
+            fontSize: "0.72rem", lineHeight: 1.45, whiteSpace: "pre-wrap",
+            borderTop: "1px solid var(--md-sys-color-outline-variant)",
+            background: "var(--md-sys-color-surface)",
+          }}
+        >
+          {message.text}
+        </pre>
+      )}
+    </div>
+  );
+});
+
+function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
+  const [info, setInfo] = useState(null);
+  const [workspace, setWorkspace] = useState("");
+  const [autoApprove, setAutoApprove] = useState(false);
+  const [session, setSession] = useState(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAgentInfo().then((data) => { if (!cancelled && data?.ok !== false) setInfo(data); });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Poll while the agent works: the server runs the tool loop in the
+  // background, so the UI reads the session until it reaches a final state.
+  useEffect(() => {
+    if (!session || (session.status !== "running" && session.status !== "stopping")) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await getAgentSession(session.id);
+        if (data?.session) setSession(data.session);
+      } catch (err) {
+        setError(err.message);
+      }
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [session]);
+
+  useEffect(() => {
+    if (bottomRef.current?.scrollIntoView) bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [session?.messages?.length, session?.status]);
+
+  const running = session?.status === "running" || session?.status === "stopping";
+  const llmReady = info?.llm?.ready !== false;
+
+  const ensureSession = async () => {
+    if (session) return session;
+    const created = await createAgentSession({ workspace, autoApprove });
+    setSession(created.session);
+    return created.session;
+  };
+
+  const handleSend = async (textOverride) => {
+    const text = String(textOverride ?? draft).trim();
+    if (!text || busy || running) return;
+    setBusy(true);
+    setError("");
+    try {
+      const current = await ensureSession();
+      const result = await sendAgentMessage(current.id, text);
+      setSession(result.session);
+      setDraft("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStop = async () => {
+    if (!session) return;
+    try {
+      const result = await stopAgentSession(session.id);
+      if (result?.session) setSession(result.session);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleReset = async () => {
+    if (!session) return;
+    if (running) await handleStop();
+    try {
+      const result = await resetAgentSession(session.id);
+      if (result?.session) setSession(result.session);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleNew = async () => {
+    if (running) await handleStop();
+    setSession(null);
+    setDraft("");
+    setError("");
+  };
+
+  const messages = session?.messages || [];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", padding: "24px", gap: "16px", overflow: "hidden", boxSizing: "border-box" }}>
+      <div className="m3-card" style={{ flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <Bot size={22} style={{ color: "var(--md-sys-color-primary)" }} />
+          <div style={{ flex: 1, minWidth: "200px" }}>
+            <h3 className="m3-card-title" style={{ margin: 0 }}>Studio Code Agent</h3>
+            <div style={{ fontSize: "0.78rem", color: "var(--md-sys-color-outline)", marginTop: "2px" }}>
+              Reads, edits and runs code in a folder you choose, using the local model. No cloud key needed.
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: "0.72rem", fontWeight: 600, padding: "4px 10px", borderRadius: "999px",
+              background: llmReady ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-error-container)",
+              color: llmReady ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-error-container)",
+            }}
+          >
+            {llmReady ? `Model: ${info?.llm?.model || "loaded"}` : "No text model loaded"}
+          </span>
+          <button type="button" className="m3-btn m3-btn-secondary" onClick={handleNew} disabled={busy}>
+            <RotateCcw size={15} />
+            <span>New session</span>
+          </button>
+        </div>
+
+        <div style={{ display: "flex", gap: "12px", marginTop: "16px", flexWrap: "wrap", alignItems: "center" }}>
+          <div className="m3-text-field" style={{ flex: 1, minWidth: "260px", margin: 0 }}>
+            <label className="m3-text-field-label">Workspace folder</label>
+            <input
+              className="m3-input"
+              value={workspace}
+              onChange={(event) => setWorkspace(event.target.value)}
+              placeholder={info?.workspace || "Studio folder (default)"}
+              disabled={running || Boolean(session?.messages?.length)}
+            />
+          </div>
+          <label
+            style={{
+              display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem",
+              cursor: session ? "not-allowed" : "pointer", opacity: session ? 0.6 : 1,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={autoApprove}
+              disabled={Boolean(session)}
+              onChange={(event) => setAutoApprove(event.target.checked)}
+            />
+            {autoApprove ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
+            Allow shell commands
+          </label>
+        </div>
+        <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: "8px" }}>
+          Commands stay inside the workspace, time out after 45 s, and destructive ones are always blocked.
+          File tools are available without this toggle; the setting applies to new sessions.
+        </div>
+        {!llmReady && (
+          <div style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "var(--md-shape-corner-medium)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", fontSize: "0.82rem", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+            <span>Load a GGUF text model in Model Manager first — the agent thinks with the local model.</span>
+            <button type="button" className="m3-btn m3-btn-secondary" onClick={() => setActiveTab("models")}>
+              <FolderOpen size={14} />
+              <span>Open Model Manager</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div
+        className="m3-card"
+        style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 }}
+      >
+        {messages.length === 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "flex-start", justifyContent: "center", height: "100%", opacity: 0.9 }}>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>Give it a coding task</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)", maxWidth: "560px" }}>
+              It can list and read files, write and edit them, search the project, run commands, search the web
+              and fetch pages. Ask it to explain code, fix a failing test, or add a feature.
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {EXAMPLES.map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  className="m3-btn m3-btn-secondary"
+                  style={{ fontSize: "0.75rem", textAlign: "left" }}
+                  onClick={() => handleSend(example)}
+                  disabled={busy || running || !llmReady}
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {messages.map((message, index) => {
+          if (message.role === "tool") {
+            return <StepCard key={`tool-${index}`} message={message} />;
+          }
+          if (message.role === "assistant") {
+            const visible = stripToolBlocks(message.text);
+            if (!visible) return null;
+            return (
+              <div key={`assistant-${index}`} style={{ alignSelf: "flex-start", maxWidth: "92%" }}>
+                <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px" }}>Agent</div>
+                <div
+                  style={{
+                    padding: "10px 14px", borderRadius: "var(--md-shape-corner-large)",
+                    background: "var(--md-sys-color-surface-variant)", whiteSpace: "pre-wrap",
+                    fontSize: "0.85rem", lineHeight: 1.5,
+                  }}
+                >
+                  {visible}
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div key={`user-${index}`} style={{ alignSelf: "flex-end", maxWidth: "92%" }}>
+              <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px", textAlign: "right" }}>You</div>
+              <div
+                style={{
+                  padding: "10px 14px", borderRadius: "var(--md-shape-corner-large)",
+                  background: "var(--md-sys-color-primary-container)",
+                  color: "var(--md-sys-color-on-primary-container)",
+                  whiteSpace: "pre-wrap", fontSize: "0.85rem", lineHeight: 1.5,
+                }}
+              >
+                {message.text}
+              </div>
+            </div>
+          );
+        })}
+
+        {running && (
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>
+            <LoaderCircle size={15} style={{ animation: "spin 1.2s linear infinite" }} />
+            {session.steps?.length ? `Step ${session.steps.length + 1}…` : "Thinking…"}
+          </div>
+        )}
+
+        {error && (
+          <div style={{ padding: "10px 12px", borderRadius: "var(--md-shape-corner-medium)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", fontSize: "0.82rem" }}>
+            {error}
+          </div>
+        )}
+        {session?.status === "error" && session.error && (
+          <div style={{ padding: "10px 12px", borderRadius: "var(--md-shape-corner-medium)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", fontSize: "0.82rem" }}>
+            {session.error}
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      <div className="m3-card" style={{ flexShrink: 0 }}>
+        <div style={{ display: "flex", gap: "10px", alignItems: "flex-end" }}>
+          <textarea
+            className="m3-textarea"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) handleSend();
+            }}
+            placeholder={llmReady ? "Describe the change you want (Ctrl+Enter to send)…" : "Load a text model to start…"}
+            disabled={running || !llmReady}
+            rows={2}
+            style={{ flex: 1, resize: "vertical" }}
+          />
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <button
+              type="button"
+              className="m3-btn m3-btn-primary"
+              onClick={() => handleSend()}
+              disabled={busy || running || !draft.trim() || !llmReady}
+              style={{ height: "40px" }}
+            >
+              <Send size={15} />
+              <span>Send</span>
+            </button>
+            <button
+              type="button"
+              className="m3-btn m3-btn-error"
+              onClick={handleStop}
+              disabled={!running}
+              style={{ height: "34px" }}
+            >
+              <Square size={14} />
+              <span>Stop</span>
+            </button>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: "12px", alignItems: "center", marginTop: "8px", fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+          <span>{statusLabel[session?.status] || "Ready"}</span>
+          {session && <span>· {session.steps?.length || 0} tool call{session.steps?.length === 1 ? "" : "s"}</span>}
+          {session && <span>· {session.workspace}</span>}
+          <span style={{ flex: 1 }} />
+          {session && (
+            <button type="button" className="m3-btn m3-btn-secondary" onClick={handleReset} style={{ fontSize: "0.72rem", height: "28px" }}>
+              Clear transcript
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default memo(CodeAgent);

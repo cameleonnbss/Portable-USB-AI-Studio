@@ -3,13 +3,18 @@
 The whole studio (HTTP server + built web UI) is packaged into **one executable**.
 Nothing has to be installed: no Node.js, no npm, no `app/dist` folder to copy.
 
-Two builds are produced by the same script:
+Four builds are produced by the same script:
 
 | File | Platform | Size | In the repository |
 |---|---|---|---|
 | `dist-exe/PortableAIStudio-win-x64.exe` | Windows 10/11 x64 | ~39 MB | yes |
 | `dist-exe/PortableAIStudio-linux-x64` | Linux x64 (glibc 2.31+) | ~47 MB | built locally |
-| `dist-release/PortableAIStudio-1.5.0.tar.gz` | any OS with Node.js 18+ | ~0.5 MB | yes |
+| `dist-exe/PortableAIStudio-macos-arm64` | macOS 11+ Apple Silicon | ~45 MB | built locally |
+| `dist-exe/PortableAIStudio-macos-x64` | macOS 11+ Intel | ~50 MB | built locally |
+| `dist-release/PortableAIStudio-1.7.0.tar.gz` | any OS with Node.js 18+ | ~0.5 MB | yes |
+
+The macOS binaries are cross-compiled by `pkg` on the Linux CI runner, so every
+release workflow attaches all four executables plus `SHA256SUMS.txt`.
 
 The Windows build is committed so it can be downloaded straight from GitHub
 (raw file in `dist-exe/`, or the link on the Releases page). The Linux build is
@@ -19,7 +24,11 @@ every rebuild.
 ## First launch
 
 1. Copy the executable to a USB stick or any folder.
-2. Double-click it (Windows) or run `./PortableAIStudio-linux-x64` (Linux).
+2. Double-click it (Windows), or run `./PortableAIStudio-linux-x64` (Linux) or
+   `./PortableAIStudio-macos-arm64` (Apple Silicon; use the `-x64` build on Intel).
+   On macOS the binaries are unsigned, so the first launch needs
+   `chmod +x ./PortableAIStudio-macos-arm64` and either right-click → **Open** or
+   `xattr -d com.apple.quarantine ./PortableAIStudio-macos-arm64`.
 3. The studio creates its data folders next to the executable and opens
    `http://localhost:1420` in the default browser.
 

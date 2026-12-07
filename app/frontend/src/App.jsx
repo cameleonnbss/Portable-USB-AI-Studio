@@ -17,13 +17,14 @@ import VideoGen from "./components/VideoGen";
 import Install from "./components/Install";
 import Plugins from "./components/Plugins";
 import Agents from "./components/Agents";
+import CodeAgent from "./components/CodeAgent";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
 import CommandPalette from "./components/CommandPalette";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown,
-  Server, Terminal, PackageCheck, Puzzle, Bot, Settings as SettingsIcon, Square, Sun,
+  Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup,
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
@@ -820,6 +821,7 @@ function App() {
       { id: "terminal", label: "Terminal", hint: "Run shell commands", icon: Terminal },
       { id: "install", label: "Install & History", hint: "Component status", icon: PackageCheck },
       { id: "plugins", label: "Plugins", hint: "External plugins", icon: Puzzle },
+      { id: "code", label: "Code Agent", hint: "Built-in agent with file, shell and web tools", icon: Code2 },
       { id: "agents", label: "AI Agents", hint: "Coding agents", icon: Bot, gate: plugins?.agents },
       { id: "settings", label: "Settings", hint: "Parameters & backup", icon: SettingsIcon },
     ].filter((tab) => tab.gate?.enabled !== false);
@@ -999,6 +1001,10 @@ function App() {
             <Agents showAlert={showAlert} plugins={plugins} />
           </div>
         )}
+
+        <div style={{ display: activeTab === "code" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+          <CodeAgent showAlert={showAlert} setActiveTab={setActiveTab} />
+        </div>
 
         <div style={{ display: activeTab === "settings" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
           <Settings

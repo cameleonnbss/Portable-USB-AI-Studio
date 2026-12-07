@@ -1650,3 +1650,68 @@ export async function getGenerationProgress() {
   }
 }
 
+
+// ---- Studio Code Agent ------------------------------------------------------
+
+async function agentJson(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { data = null; }
+  if (!res.ok || (data && data.ok === false)) {
+    throw new Error((data && data.error) || `Agent request failed (HTTP ${res.status}).`);
+  }
+  return data;
+}
+
+export async function getAgentInfo() {
+  try {
+    return await agentJson("/api/agent/tools");
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+export async function listAgentSessions() {
+  try {
+    return await agentJson("/api/agent/sessions");
+  } catch (e) {
+    return { ok: false, error: e.message, sessions: [] };
+  }
+}
+
+export async function createAgentSession({ workspace = "", autoApprove = false } = {}) {
+  return agentJson("/api/agent/sessions", {
+    method: "POST",
+    body: JSON.stringify({ workspace, autoApprove }),
+  });
+}
+
+export async function getAgentSession(id) {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}`);
+}
+
+export async function sendAgentMessage(id, message) {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/message`, {
+    method: "POST",
+    body: JSON.stringify({ message }),
+  });
+}
+
+export async function stopAgentSession(id) {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/stop`, { method: "POST" });
+}
+
+export async function resetAgentSession(id) {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/reset`, { method: "POST" });
+}
+
+export async function deleteAgentSession(id) {
+  try {
+    return await agentJson(`/api/agent/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}

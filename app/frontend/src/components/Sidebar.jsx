@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useEffect, useState } from "react";
-import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, PackageCheck, Puzzle, Bot, Server } from "lucide-react";
+import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, PackageCheck, Puzzle, Bot, Code2, Server } from "lucide-react";
 
 function formatSidebarDate(value) {
   const date = new Date(value);
@@ -505,6 +505,14 @@ function Sidebar({
           >
             <Puzzle size={20} />
             <span>Plugins</span>
+          </div>
+
+          <div
+            className={`nav-item ${activeTab === "code" ? "active" : ""}`}
+            onClick={() => setActiveTab("code")}
+          >
+            <Code2 size={20} />
+            <span>Code Agent</span>
           </div>
 
           {plugins?.agents?.enabled !== false && (

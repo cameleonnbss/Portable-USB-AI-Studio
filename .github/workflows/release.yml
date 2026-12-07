@@ -60,7 +60,9 @@ jobs:
         run: npm run build:release
 
       - name: Build the executables
-        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64
+        # macOS binaries are cross-compiled by pkg from Linux as well, so one
+        # runner produces the Windows, Linux and both macOS builds.
+        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64,macos-arm64,macos-x64
 
       - name: Write checksums
         env:
@@ -72,7 +74,8 @@ jobs:
           cd dist-release
           sha256sum "PortableAIStudio-$VERSION.tar.gz" > SHA256SUMS.txt
           cd ../dist-exe
-          sha256sum PortableAIStudio-win-x64.exe PortableAIStudio-linux-x64 >> ../dist-release/SHA256SUMS.txt
+          sha256sum PortableAIStudio-win-x64.exe PortableAIStudio-linux-x64 \
+            PortableAIStudio-macos-arm64 PortableAIStudio-macos-x64 >> ../dist-release/SHA256SUMS.txt
           cat ../dist-release/SHA256SUMS.txt
 
       - name: Attach the artifacts to the release
@@ -86,6 +89,8 @@ jobs:
             dist-release/SHA256SUMS.txt \
             dist-exe/PortableAIStudio-win-x64.exe \
             dist-exe/PortableAIStudio-linux-x64 \
+            dist-exe/PortableAIStudio-macos-arm64 \
+            dist-exe/PortableAIStudio-macos-x64 \
             --clobber
 
       - name: Show the release assets

@@ -6,6 +6,8 @@
 
 import React, { memo, useState, useRef, useCallback } from "react";
 import { Sparkles, Download, Copy, RefreshCw, Check, Sliders, Trash2, ImagePlus } from "lucide-react";
+import ImagePresets from "./ImagePresets";
+import { buildPresetPrompt, buildPresetNegative } from "../data/imagePresets";
 import { 
   generateImage, 
   startServer, 
@@ -600,6 +602,20 @@ function Generator({
   };
 
   // Reuse prompt settings from history
+  // Style presets add to the prompt instead of replacing it, so a preset can be
+  // combined with whatever the user already wrote.
+  const applyImagePreset = useCallback((preset) => {
+    setPrompt((prev) => buildPresetPrompt(prev, preset));
+    setNegativePrompt((prev) => buildPresetNegative(prev, preset));
+    setConstraints((prev) => ({
+      ...prev,
+      steps: preset.steps,
+      cfgScale: preset.cfgScale,
+      width: preset.width,
+      height: preset.height,
+    }));
+  }, [setPrompt, setNegativePrompt, setConstraints]);
+
   const loadHistoryItem = useCallback((item) => {
     setPrompt(item.prompt);
     setNegativePrompt(item.negativePrompt);
@@ -711,6 +727,8 @@ function Generator({
                   disabled={isGenerating}
                 />
               </div>
+
+              <ImagePresets onApply={applyImagePreset} disabled={isGenerating} />
 
               {constraints.backendType !== "apple-npu" && constraints.backendType !== "openvino-npu" && plugins?.img2img?.enabled !== false && (
                 <div className="m3-text-field">

@@ -61,8 +61,11 @@ It unifies four major local AI capabilities into one high-performance desktop in
 *   **Integrated Model Manager:** Paste any Hugging Face **model-page or direct-file link** (the studio resolves it to the right file and folder automatically), drag-and-drop local weights to import them, or **batch-download** any number of library models in one go — image and text models download **in parallel (up to 3 at once)** for maximum speed, with live per-model progress. The built-in catalog includes uncensored and vision models.
 *   **Smart Hugging Face Import:** Paste any `huggingface.co/.../resolve/main/...` URL — the studio detects the model type from the file extension (GGUF → chat, safetensors → image, bin → speech) and saves it into the right folder automatically.
 *   **Live Performance Monitor:** Track CPU, RAM, GPU, and VRAM utilization in real-time directly inside the web UI.
+*   **🎨 Image Style Presets:** 12 one-click looks (portrait, cinematic, anime, concept art, product shot, landscape, dark fantasy, watercolour, pixel art, 3D render, cyberpunk, line art) that add style words and matching steps/CFG/size without overwriting your prompt.
+*   **🍎 Mac Executables:** releases ship `PortableAIStudio-macos-arm64` (Apple Silicon) and `PortableAIStudio-macos-x64` alongside the Windows and Linux builds — no Node.js install.
 *   **Local Output Gallery:** Saves generated images side-by-side with prompt parameters and metadata JSON files.
 *   **🕵️ Uncensored Model Library:** One-click curated uncensored text models (Gemma 2 Abliterated, Gemma 4 Heretic, Qwen 3.5 9B, NemoMix 12B, Dolphin, Mistral…) and uncensored image checkpoints (Pony Diffusion V6 XL…).
+*   **🧑‍💻 Studio Code Agent (built-in):** A Claude-Code-style agent that runs entirely on your local model — it lists, reads, writes and edits files, searches the project, runs tests and commands, searches the web and fetches pages inside a sandboxed workspace folder. Commands are opt-in, destructive ones are blocked, and every tool call is shown in the transcript. No cloud key, no account. See [docs/AGENT.md](docs/AGENT.md).
 *   **🤖 AI Agents (CLI):** Install and run real coding agents — **Qwen Code, Aider, OpenCode, Claude Code, Codex** — from the web UI, with a live output console. **One-click auto-install** (no terminal) installs the agent **and connects it to your local llama.cpp server automatically** once the install finishes, for fully offline coding.
 *   **🖥️ Server Tab:** Launch, stop and diagnose the local runtimes (llama.cpp, Stable Diffusion, whisper, Kokoro) — live status, ports, the exact model-loading error, and a live in-memory log tail.
 *   **⌨️ Terminal Tab:** A real, persistent web terminal that runs shell commands on the local server (in the project folder) — uses Git Bash on Windows so Unix commands (`ls`, `pwd`, `grep`, `tar`) work, and keeps your session state (`cd`, `export`, current folder) alive between commands. Install tools or fix models without leaving the browser.
@@ -343,6 +346,7 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 * [**Troubleshooting & Common Errors**](docs/TROUBLESHOOTING.md) — every known error and its fix.
 * [**Model Downloads**](docs/MODELS.md) — the curated model list with direct Hugging Face links.
 * [**Single Executable**](docs/EXE.md) — building, moving and troubleshooting the one-file studio.
+* [**Studio Code Agent**](docs/AGENT.md) — the built-in coding agent, its tools, sandbox and limits.
 * [**Portable Bundle & CLI**](docs/CLI.md) — the `.tar.gz` bundle, `studio` commands and auto-update.
 
 ---

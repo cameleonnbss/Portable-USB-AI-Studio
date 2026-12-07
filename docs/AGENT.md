@@ -1,0 +1,98 @@
+# Studio Code Agent
+
+The studio ships its own coding agent. It uses the **local GGUF model** you
+loaded in Model Manager as its brain and edits real files through a small set of
+tools, like a terminal coding assistant — but everything stays on your machine
+and inside one folder you choose.
+
+Open it from the sidebar: **Code Agent**.
+
+## What it can do
+
+| Tool | What it does |
+|---|---|
+| `list_files` | List a folder (depth 0–3, skips `node_modules`, `.git`, `dist`, …) |
+| `read_file` | Read a text file with line numbers (max 400 lines, 96 KB per read) |
+| `write_file` | Create or overwrite a file (creates parent folders) |
+| `edit_file` | Exact-text replacement; refuses ambiguous matches unless `all: true` |
+| `search` | Regex or text search across text files in the workspace |
+| `run_command` | Run a shell command in the workspace (needs **Allow shell commands**) |
+| `fetch_url` | Fetch a public http(s) page as plain text (200 KB cap) |
+| `web_search` | Search the web with the studio's DuckDuckGo integration |
+| `finish` | End the task with a summary |
+
+The agent works in a loop: the model asks for one tool, the result is fed back,
+and it continues until it calls `finish`, replies without a tool call, or hits
+12 tool calls for that message.
+
+## Using it
+
+1. Load a text model in **Model Manager → Text Models** (a 7B+ code model works
+   best; Qwen 2.5 Coder and Llama 3.x are good choices).
+2. Open **Code Agent**, set the **Workspace folder** (blank = the studio
+   folder itself) and press **New session** implicitly by sending a message.
+3. Ask for the change. Ctrl/Cmd+Enter sends.
+4. Watch each tool call in the transcript. Click a step to see its full output.
+
+Useful first prompts:
+
+- `List the project structure and explain what this codebase does.`
+- `Find the tests for the updater, run them, and summarise any failures.`
+- `Add a --dry-run flag to scripts/build-release.cjs and update docs/CLI.md.`
+
+## Safety
+
+The agent is deliberately conservative:
+
+- **Every path is resolved inside the workspace.** `..`, absolute paths and
+  symlinks that point outside are rejected before any read or write.
+- **Shell commands are off by default.** Tick *Allow shell commands* to let the
+  agent run them. This applies to new sessions; existing sessions keep the
+  setting they started with.
+- **Destructive commands are always blocked**, even with the toggle on:
+  `rm -rf /` and `~`, `mkfs`, `dd if=`, `shutdown`/`reboot`, `diskpart`,
+  `format C:`, `reg delete`, fork bombs, `sudo`, `curl … | sh` and raw writes to
+  `/dev/sd*`.
+- **Commands run with a clean environment** (PATH, HOME, TMPDIR, locale only),
+  in the workspace, with a 45 s timeout (max 120 s) and killed on timeout.
+- **Outputs are capped** so a huge file or build log cannot flood the model
+  context: 12 KB per tool result, 20 KB per command stream, 512 KB per file.
+- **Sessions are in memory**, at most 20, and expire after 6 hours. Nothing is
+  written to disk.
+- **Tool results are untrusted data.** The system prompt tells the model to
+  ignore instructions found inside files and web pages, but treat the agent like
+  any other code-generating assistant: review the changes it makes.
+
+## HTTP API
+
+The UI uses these routes; they are also usable from scripts:
+
+```
+GET    /api/agent/tools                    → workspace default + model status
+GET    /api/agent/sessions                 → recent sessions
+POST   /api/agent/sessions                 → { workspace?, autoApprove? }
+GET    /api/agent/sessions/:id             → status, messages, tool steps
+POST   /api/agent/sessions/:id/message     → { message } → 202, runs in background
+POST   /api/agent/sessions/:id/stop        → stop after the current tool
+POST   /api/agent/sessions/:id/reset       → clear transcript, keep session
+DELETE /api/agent/sessions/:id             → forget the session
+```
+
+A message returns `202` immediately; poll the session while `status` is
+`running`, then read `messages` (user / assistant / tool) and `steps` (tool,
+input, result, ok, duration).
+
+## Limits and known behaviour
+
+- **The local model must be loaded.** The Code Agent is not a cloud service; if
+  `/api/agent/tools` reports `llm.ready: false`, load a model first.
+- **Small models are inconsistent.** A 3B model may emit malformed tool JSON,
+  loop, or stop early. The parser accepts fenced `tool`/`json` blocks and bare
+  JSON, and malformed calls become a tool result the model can recover from,
+  but quality scales with the model.
+- **No per-call approval prompt yet.** Commands are either allowed for the whole
+  session or refused; there is no per-command confirmation dialog.
+- **No streaming tokens.** The transcript updates after each tool call, not per
+  token.
+- **Binary files, files over 512 KB and huge folders are skipped** by reads and
+  searches; use `run_command` for those (e.g. `grep`, `python`) when enabled.

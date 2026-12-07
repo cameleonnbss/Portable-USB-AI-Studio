@@ -4,6 +4,34 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] — 2026-12-07
+
+### Added
+
+- **Studio Code Agent**, a built-in coding agent driven by the local GGUF model.
+  It reads, writes and edits files, searches the project, runs shell commands,
+  fetches pages and searches the web inside a workspace folder you choose.
+  Every path is sandboxed to that folder (including symlink escapes), shell
+  commands are opt-in per session, destructive commands are always blocked, and
+  outputs are capped so a huge file cannot flood the model. The transcript shows
+  each tool call with its output. See [docs/AGENT.md](docs/AGENT.md).
+- **Image style presets** in the generator: 12 styles (portrait, cinematic,
+  anime, concept art, product shot, landscape, dark fantasy, watercolour, pixel
+  art, 3D render, cyberpunk, line art) that append style words and propose
+  steps, CFG and size without replacing the prompt you wrote.
+- **macOS executables** in releases: `PortableAIStudio-macos-arm64` and
+  `PortableAIStudio-macos-x64`, built by `pkg` from the same Linux runner as the
+  Windows and Linux builds. `docs/EXE.md` covers first launch and Gatekeeper.
+
+### Verified
+
+- 61 tests pass (14 new for the agent: path sandbox, command policy, tool loop,
+  stop, reset, malformed model output).
+- The HTTP routes were exercised against a running server: session create,
+  invalid workspace (400), message without a loaded model (409), delete.
+- Both macOS binaries were built and checked as Mach-O 64-bit arm64 / x86_64.
+  They were not executed — this project has no Mac host — and are unsigned.
+
 ## [1.6.2] — 2026-12-07
 
 ### Fixed
