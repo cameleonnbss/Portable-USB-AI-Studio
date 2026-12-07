@@ -4,6 +4,47 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.22.0] — 2026-12-07
+
+### Added
+
+- **Studio Agent tab**: one place for the agent's long-term memory, skill
+  playbooks, connectors, phone link, autonomy budget, API keys and USB transfer.
+- **Long-term memory** (`scripts/server/memory.cjs`): durable notes with tags and
+  importance, deterministic keyword recall, a prompt-ready context block, and
+  agent tools `memory_save` / `memory_search`. Jarvis and remote commands leave a
+  note automatically.
+- **Skills the agent loads itself** (`scripts/server/skills.cjs`): every
+  `SKILL.md` under `skills/` is discovered, matched against a request and loaded
+  full-text through `skills_list` / `skill_load`.
+- **Connectors** (`scripts/server/connectors.cjs`): GitHub (repo, issues, open
+  issue, comment), Telegram, Discord webhooks and generic HTTP, with masked
+  secrets and an agent tool `connector_send`.
+- **Telegram remote** (`scripts/server/telegram-bot.cjs`): real long-polling bot;
+  approved chat ids only, `/start`, `/status`, Jarvis commands, long answers
+  split under Telegram's limit.
+- **Long-horizon planner** (`scripts/server/autonomy.cjs`): decides continue/stop
+  from step and time budgets, completion markers and repeated answers.
+- **Curated model shelf** (`scripts/server/model-suggestions.cjs`): chat, code,
+  uncensored, MoE (Qwen3 30B-A3B, Mixtral, DeepSeek V2 Lite), vision, SDXL,
+  FLUX, Whisper and video families, filtered by RAM/VRAM and the setup language.
+- **Setup v2**: language step (10 languages), per-category model shelf with
+  "download everything recommended" (queued, one at a time), optional cloud API
+  keys, and every agent permission granted by default.
+- **Move transfer**: `POST /api/migrate/start` accepts `mode: "move"`, deleting
+  the copied data/model folders only after the copy verifies as complete. Skills
+  are never deleted; the default stays `copy`.
+- **Jarvis speaks**: spoken replies through the system voice (toggle), next to
+  the existing speech input.
+- **Android companion** (`android/`): WebView app for the studio running on your
+  computer, microphone support, address dialog, back navigation; built by
+  `.github/workflows/android.yml` and attached to `v*` releases.
+
+### Changed
+
+- The setup wizard suggestions now come from the curated shelf instead of the
+  narrow text-only list.
+
 ## [1.21.0] — 2026-12-07
 
 ### Added

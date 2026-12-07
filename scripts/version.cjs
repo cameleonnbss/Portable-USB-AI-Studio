@@ -11,7 +11,7 @@
 // `scripts/tests/updater.test.cjs` keeps this value, package.json and the
 // frontend package.json in sync.
 
-const VERSION = "1.21.0";
+const VERSION = "1.22.0";
 const REPO = "cameleonnbss/Portable-USB-AI-Studio";
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 const API_LATEST_RELEASE = `https://api.github.com/repos/${REPO}/releases/latest`;

@@ -10,7 +10,7 @@
 // start a migration) or opens the right tab.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Send, X, Sparkles, Power, LoaderCircle } from "lucide-react";
+import { Mic, MicOff, Send, X, Sparkles, Power, LoaderCircle, Volume2, VolumeX } from "lucide-react";
 import { getJarvisStatus, sendJarvisCommand } from "../services/api";
 import "./StudioControl.css";
 
@@ -35,12 +35,36 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState(null);
   const [speechSupported, setSpeechSupported] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(() => {
+    try { return localStorage.getItem("studio.jarvis.speak") !== "0"; } catch (_) { return true; }
+  });
   const recognitionRef = useRef(null);
   const feedRef = useRef(null);
 
   const push = useCallback((role, text, extra = {}) => {
     setFeed((previous) => [...previous.slice(-40), { role, text: String(text || ""), ...extra }]);
   }, []);
+
+  // Jarvis answers out loud when the device has a voice for the studio language.
+  const speak = useCallback((text) => {
+    if (!speakReplies || typeof window === "undefined" || !window.speechSynthesis) return;
+    try {
+      const utterance = new SpeechSynthesisUtterance(String(text || "").slice(0, 400));
+      utterance.lang = "fr-FR";
+      utterance.rate = 1.02;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (_) {}
+  }, [speakReplies]);
+
+  const toggleVoice = () => {
+    setSpeakReplies((previous) => {
+      const next = !previous;
+      try { localStorage.setItem("studio.jarvis.speak", next ? "1" : "0"); } catch (_) {}
+      if (!next && typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
+      return next;
+    });
+  };
 
   const refresh = useCallback(async () => {
     try {
@@ -118,6 +142,7 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
     try {
       const result = await sendJarvisCommand(command);
       push("jarvis", result.reply || "…", { error: result.ok === false });
+      if (result.ok !== false) speak(result.reply);
       const action = result.action || {};
       if (action.type === "open_tab" && action.tab) onNavigate(action.tab);
       if (action.type === "open_setup") onOpenSetup();
@@ -147,6 +172,9 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
             <b>Jarvis</b>
             <span>{text?.loaded ? `Text model: ${text.model}` : "No text model loaded"}</span>
           </div>
+          <button type="button" className="sc-btn" onClick={toggleVoice} aria-label={speakReplies ? "Mute spoken replies" : "Speak replies"} title={speakReplies ? "Spoken replies on" : "Spoken replies off"}>
+            {speakReplies ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          </button>
           <button type="button" className="sc-btn" onClick={onClose} aria-label="Close Jarvis">
             <X size={16} />
           </button>

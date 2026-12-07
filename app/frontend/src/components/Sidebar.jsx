@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useEffect, useState } from "react";
-import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge } from "lucide-react";
+import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit } from "lucide-react";
 
 function formatSidebarDate(value) {
   const date = new Date(value);
@@ -554,6 +554,14 @@ function Sidebar({
               <span>AI Agents</span>
             </div>
           )}
+
+          <div
+            className={`nav-item ${activeTab === "agent-studio" ? "active" : ""}`}
+            onClick={() => setActiveTab("agent-studio")}
+          >
+            <BrainCircuit size={20} />
+            <span>Studio Agent</span>
+          </div>
 
           <div
             className={`nav-item ${activeTab === "settings" ? "active" : ""}`}

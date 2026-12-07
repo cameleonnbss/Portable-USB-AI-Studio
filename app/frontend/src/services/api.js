@@ -1992,6 +1992,103 @@ export async function sendJarvisCommand(text) {
   return studioJson("/api/jarvis/command", { method: "POST", body: JSON.stringify({ text }) });
 }
 
+// ── Studio Agent: memory, skills, connectors, remote bot, prefs ─────────────
+
+export async function getAgentStudioOverview() {
+  return studioJson("/api/studio/overview");
+}
+
+export async function getAgentMemory(query = "", limit = 50) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (query) params.set("query", query);
+  return studioJson(`/api/studio/memory?${params.toString()}`);
+}
+
+export async function addAgentMemory(note) {
+  return studioJson("/api/studio/memory", { method: "POST", body: JSON.stringify(note) });
+}
+
+export async function deleteAgentMemory(id) {
+  return studioJson(`/api/studio/memory/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function searchAgentSkills(query = "") {
+  const params = query ? `?query=${encodeURIComponent(query)}` : "";
+  return studioJson(`/api/studio/skills${params}`);
+}
+
+export async function getAgentSkill(slug) {
+  return studioJson(`/api/studio/skills/${encodeURIComponent(slug)}`);
+}
+
+export async function saveAgentConnector(connector) {
+  return studioJson("/api/studio/connectors", { method: "POST", body: JSON.stringify(connector) });
+}
+
+export async function deleteAgentConnector(id) {
+  return studioJson(`/api/studio/connectors/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function runAgentConnector(id, action, payload = {}) {
+  return studioJson(`/api/studio/connectors/${encodeURIComponent(id)}/run`, {
+    method: "POST",
+    body: JSON.stringify({ action, payload }),
+  });
+}
+
+export async function getTelegramRemote() {
+  return studioJson("/api/studio/telegram/status");
+}
+
+export async function startTelegramRemote(botToken, allowedChatIds) {
+  return studioJson("/api/studio/telegram/start", { method: "POST", body: JSON.stringify({ botToken, allowedChatIds }) });
+}
+
+export async function stopTelegramRemote() {
+  return studioJson("/api/studio/telegram/stop", { method: "POST" });
+}
+
+export async function testTelegramRemote(text = "Studio remote is connected.") {
+  return studioJson("/api/studio/telegram/test", { method: "POST", body: JSON.stringify({ text }) });
+}
+
+export async function getStudioPrefs() {
+  return studioJson("/api/studio/prefs");
+}
+
+export async function saveStudioPrefs(patch) {
+  return studioJson("/api/studio/prefs", { method: "POST", body: JSON.stringify(patch) });
+}
+
+export async function getSetupCatalog(language = "") {
+  const params = language ? `?language=${encodeURIComponent(language)}` : "";
+  return studioJson(`/api/setup/catalog${params}`);
+}
+
+export async function downloadAllSuggestedModels(ids = []) {
+  return studioJson("/api/setup/download-all", { method: "POST", body: JSON.stringify({ ids }) });
+}
+
+export async function getSetupApiKeys() {
+  return studioJson("/api/setup/api-keys");
+}
+
+export async function saveSetupApiKeys(keys) {
+  return studioJson("/api/setup/api-keys", { method: "POST", body: JSON.stringify({ keys }) });
+}
+
+export async function setSetupLanguage(language) {
+  return studioJson("/api/setup/language", { method: "POST", body: JSON.stringify({ language }) });
+}
+
+export async function getAutonomyDecision(state) {
+  return studioJson("/api/agent/autonomy/next", { method: "POST", body: JSON.stringify(state) });
+}
+
+export async function startStudioTransfer(target, scopes = ["data", "skills"], mode = "copy") {
+  return studioJson("/api/migrate/start", { method: "POST", body: JSON.stringify({ target, scopes, mode }) });
+}
+
 // ── Real local video models, sound design, CLI agents, system actions ────────
 
 export async function getVideoCatalog() {

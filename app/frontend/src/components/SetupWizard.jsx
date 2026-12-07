@@ -5,13 +5,14 @@
  */
 
 // First-run wizard. Opens once on a fresh stick, and any time from the Control
-// Center. Four short steps: what this is, which model to get, what the agent may
-// do, and a checklist you can return to later.
+// Center. Five steps: what this is, the language, the model shelf, what the
+// agent may do, and a checklist you can return to later.
 
 import React, { useEffect, useState } from "react";
 import {
   Sparkles, ArrowRight, ArrowLeft, X, Download, CheckCircle2, Circle,
   Cpu, HardDrive, ExternalLink, LoaderCircle, ShieldCheck, Rocket, Baby,
+  Globe, Layers, KeyRound,
 } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
 import {
@@ -19,16 +20,14 @@ import {
   getStudioPermissions,
   saveStudioPermissions,
   downloadSuggestedModel,
+  downloadAllSuggestedModels,
   completeSetupWizard,
+  setSetupLanguage,
+  saveSetupApiKeys,
 } from "../services/api";
 import "./StudioControl.css";
 
-const STEPS = ["Welcome", "Models", "Permissions", "Ready"];
-
-function gb(value) {
-  const number = Number(value) || 0;
-  return number >= 10 ? `${Math.round(number)} GB` : `${Math.round(number * 10) / 10} GB`;
-}
+const STEPS = ["Welcome", "Language", "Models", "Permissions", "Ready"];
 
 const KEY_CAPABILITIES = [
   "media.image",
@@ -39,28 +38,53 @@ const KEY_CAPABILITIES = [
   "usb.migrate",
 ];
 
+const API_KEY_FIELDS = [
+  ["openai", "OpenAI"],
+  ["anthropic", "Anthropic"],
+  ["google", "Google"],
+  ["openrouter", "OpenRouter"],
+  ["groq", "Groq"],
+  ["mistral", "Mistral"],
+];
+
+function gb(value) {
+  const number = Number(value) || 0;
+  return number >= 10 ? `${Math.round(number)} GB` : `${Math.round(number * 10) / 10} GB`;
+}
+
 export default function SetupWizard({ open = false, onClose = () => {}, showAlert = async () => {} }) {
   const [step, setStep] = useState(0);
   const [wizard, setWizard] = useState(null);
   const [capabilities, setCapabilities] = useState([]);
   const [granted, setGranted] = useState([]);
+  const [language, setLanguageState] = useState("");
+  const [apiKeys, setApiKeys] = useState({});
   const [downloading, setDownloading] = useState("");
   const [downloaded, setDownloaded] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const load = async () => {
+    const [payload, permissions] = await Promise.all([getSetupWizard(), getStudioPermissions()]);
+    setWizard(payload);
+    setCapabilities(permissions.capabilities || []);
+    const saved = permissions.permissions || [];
+    setGranted(saved.length ? saved : KEY_CAPABILITIES);
+    setLanguageState(payload.language || "en");
+    return payload;
+  };
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     (async () => {
       try {
-        const [payload, permissions] = await Promise.all([getSetupWizard(), getStudioPermissions()]);
-        if (cancelled) return;
-        setWizard(payload);
-        setCapabilities(permissions.capabilities || []);
-        setGranted(permissions.permissions || []);
-        setStep(0);
-        setError("");
+        const payload = await load();
+        if (!cancelled) {
+          setStep(0);
+          setError("");
+          if (payload.language) setLanguageState(payload.language);
+        }
       } catch (err) {
         if (!cancelled) setError(err.message || String(err));
       }
@@ -72,6 +96,17 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
 
   const toggle = (id) => {
     setGranted((previous) => (previous.includes(id) ? previous.filter((entry) => entry !== id) : [...previous, id]));
+  };
+
+  const chooseLanguage = async (id) => {
+    setLanguageState(id);
+    try {
+      await setSetupLanguage(id);
+      const payload = await getSetupWizard();
+      setWizard(payload);
+    } catch (err) {
+      setError(err.message || String(err));
+    }
   };
 
   const download = async (entry) => {
@@ -90,10 +125,29 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
     }
   };
 
+  const downloadEverything = async () => {
+    setDownloading("all");
+    try {
+      const ids = (wizard?.catalog?.recommended || []).map((entry) => entry.id);
+      const result = await downloadAllSuggestedModels(ids);
+      setDownloaded((previous) => [...previous, ...ids]);
+      await showAlert({
+        title: "Downloads queued",
+        message: result.message || `${result.queued || 0} model(s) queued. The Model Manager shows progress.`,
+      });
+    } catch (err) {
+      await showAlert({ title: "Download failed", message: err.message, danger: true });
+    } finally {
+      setDownloading("");
+    }
+  };
+
   const finish = async () => {
     setSaving(true);
     try {
       await saveStudioPermissions(granted);
+      const filled = Object.fromEntries(Object.entries(apiKeys).filter(([, value]) => String(value || "").trim()));
+      if (Object.keys(filled).length) await saveSetupApiKeys(filled);
       await completeSetupWizard("done");
       onClose(true);
     } catch (err) {
@@ -104,7 +158,8 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
   };
 
   const hardware = wizard?.hardware || {};
-  const suggestions = (wizard?.suggestions || []).filter((entry) => entry.fits);
+  const catalog = wizard?.catalog || { groups: [], recommended: [], totalGb: 0 };
+  const installed = (entry) => entry.installed || downloaded.includes(entry.id);
 
   return (
     <div className="sc-modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(false); }}>
@@ -113,15 +168,17 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
           <div>
             <h2 id="setup-title">
               {step === 0 && <><Baby size={20} /> Welcome to your studio</>}
-              {step === 1 && <><Download size={20} /> Get a model</>}
-              {step === 2 && <><ShieldCheck size={20} /> What the agent may do</>}
-              {step === 3 && <><Rocket size={20} /> You're all set</>}
+              {step === 1 && <><Globe size={20} /> Choose your language</>}
+              {step === 2 && <><Download size={20} /> Build your model shelf</>}
+              {step === 3 && <><ShieldCheck size={20} /> What the agent may do</>}
+              {step === 4 && <><Rocket size={20} /> You're all set</>}
             </h2>
             <p>
               {step === 0 && "Everything runs on this stick. No account, no cloud, no telemetry."}
-              {step === 1 && "Pick one that fits this machine; nothing here is required."}
-              {step === 2 && "Every permission is reversible in the Control Center."}
-              {step === 3 && "The same page stays available under Control Center."}
+              {step === 1 && "The studio proposes models and voice that speak it, and speaks it back to you."}
+              {step === 2 && "Chat, code, uncensored, MoE, vision, images, speech and video — download what fits."}
+              {step === 3 && "Every permission is reversible in the Control Center."}
+              {step === 4 && "The same page stays available under Control Center."}
             </p>
           </div>
           <button type="button" className="sc-btn" onClick={() => onClose(false)} aria-label="Close setup">
@@ -167,32 +224,74 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
 
           {step === 1 && (
             <>
-              <p className="sc-sub">
-                {wizard ? `${wizard.counts.text} text and ${wizard.counts.image} image models already on this stick.` : ""}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+                {(wizard?.languages || []).map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className={`sc-btn ${language === entry.id ? "primary" : ""}`}
+                    style={{ justifyContent: "flex-start" }}
+                    onClick={() => chooseLanguage(entry.id)}
+                  >
+                    <Globe size={14} /> {entry.label}
+                  </button>
+                ))}
+              </div>
+              <p className="sc-sub" style={{ marginTop: 14 }}>
+                This language picks the default chat models, the voice input, the replies, and the language Jarvis answers in. English models stay available.
               </p>
-              {suggestions.length === 0 && <p className="sc-empty">No suggestion fits this machine — import a smaller GGUF from the Model Manager.</p>}
-              {suggestions.slice(0, 8).map((entry) => (
-                <div key={entry.id} className="sc-suggestion">
-                  <ModelBadge filename={entry.filename} kind={entry.kind} size={15} />
-                  <div className="sc-suggestion-main">
-                    <b>{entry.name}</b>
-                    <span>{entry.why}</span>
-                    <span>{gb(entry.sizeGb)} · needs {entry.minRamGb} GB RAM</span>
-                  </div>
-                  {entry.installed || downloaded.includes(entry.id) ? (
-                    <span className="sc-ok">Installed</span>
-                  ) : (
-                    <button type="button" className="sc-btn" disabled={Boolean(downloading)} onClick={() => download(entry)}>
-                      {downloading === entry.id ? <LoaderCircle size={14} className="progress-spinner" /> : <Download size={14} />} Download
-                    </button>
-                  )}
-                </div>
-              ))}
             </>
           )}
 
           {step === 2 && (
             <>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <p className="sc-sub" style={{ margin: 0 }}>
+                  {wizard ? `${wizard.counts.text} text and ${wizard.counts.image} image models already on this stick.` : ""}
+                </p>
+                <button type="button" className="sc-btn primary" disabled={downloading === "all" || catalog.recommended.length === 0} onClick={downloadEverything}>
+                  {downloading === "all" ? <LoaderCircle size={14} className="progress-spinner" /> : <Layers size={14} />}
+                  Download everything recommended ({gb(catalog.totalGb)})
+                </button>
+              </div>
+
+              {catalog.groups.length === 0 && <p className="sc-empty">No suggestion fits this machine — import a smaller GGUF from the Model Manager.</p>}
+
+              {catalog.groups.map((group) => (
+                <div key={group.id} style={{ marginTop: 14 }}>
+                  <h3 style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 6px" }}>
+                    <Download size={14} /> {group.label}
+                  </h3>
+                  {group.models.slice(0, 4).map((entry) => (
+                    <div key={entry.id} className="sc-suggestion">
+                      <ModelBadge filename={entry.filename || entry.name} kind={entry.kind} size={15} />
+                      <div className="sc-suggestion-main">
+                        <b>{entry.name}</b>
+                        <span>{entry.why}</span>
+                        <span>≈ {gb(entry.sizeGb)} · needs {entry.minRamGb} GB RAM</span>
+                      </div>
+                      {installed(entry) ? (
+                        <span className="sc-ok">Installed</span>
+                      ) : (
+                        <button type="button" className="sc-btn" disabled={Boolean(downloading)} onClick={() => download(entry)}>
+                          {downloading === entry.id ? <LoaderCircle size={14} className="progress-spinner" /> : <Download size={14} />} Download
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <p className="sc-sub" style={{ margin: 0 }}>Everything is on by default so the agent can work for a long time without stopping.</p>
+                <button type="button" className="sc-btn" onClick={() => setGranted(capabilities.filter((entry) => KEY_CAPABILITIES.includes(entry.id)).map((entry) => entry.id))}>
+                  Allow everything
+                </button>
+              </div>
               {capabilities.filter((entry) => KEY_CAPABILITIES.includes(entry.id)).map((entry) => (
                 <div className="sc-perm" key={entry.id}>
                   <div className="sc-perm-label">
@@ -206,11 +305,30 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                   </label>
                 </div>
               ))}
-              <p className="sc-sub">Loading models is already allowed; these are the ones that cost bandwidth, disk or write access.</p>
+
+              <div className="sc-card" style={{ marginTop: 14 }}>
+                <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}><KeyRound size={15} /> Cloud API keys (optional)</h3>
+                <p className="sc-sub">Only if you want a cloud model next to the local ones. Keys stay on this stick.</p>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8 }}>
+                  {API_KEY_FIELDS.map(([id, label]) => (
+                    <label key={id} className="sc-sub">
+                      {label} {(wizard?.apiKeys || {})[id] ? "· set" : ""}
+                      <input
+                        className="sc-field"
+                        style={{ width: "100%" }}
+                        type="password"
+                        placeholder={(wizard?.apiKeys || {})[id] ? "•••• set" : "sk-…"}
+                        value={apiKeys[id] || ""}
+                        onChange={(event) => setApiKeys((previous) => ({ ...previous, [id]: event.target.value }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
             </>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <>
               {(wizard?.steps || []).map((entry) => (
                 <div key={entry.id} className="sc-row">
@@ -222,7 +340,7 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                 </div>
               ))}
               <p className="sc-sub">
-                Suggested next step: open <b>Control Center</b> to load the best model automatically, or move everything to another USB stick.
+                Next: open <b>Studio Agent</b> for memory, skills, connectors and the phone link, or <b>Control Center</b> to load the best model automatically.
               </p>
             </>
           )}

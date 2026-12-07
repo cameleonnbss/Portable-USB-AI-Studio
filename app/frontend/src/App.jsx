@@ -21,6 +21,7 @@ import Agents from "./components/Agents";
 import CodeAgent from "./components/CodeAgent";
 import CoachStudio from "./components/CoachStudio";
 import ControlCenter from "./components/ControlCenter";
+import AgentStudio from "./components/AgentStudio";
 import SetupWizard from "./components/SetupWizard";
 import JarvisPanel, { JarvisFab } from "./components/JarvisPanel";
 import ServerTab from "./components/ServerTab";
@@ -1072,6 +1073,10 @@ function App() {
             <ControlCenter showAlert={showAlert} onOpenWizard={() => setSetupOpen(true)} />
           </div>
         )}
+
+        <div style={{ display: activeTab === "agent-studio" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+          <AgentStudio showAlert={showAlert} />
+        </div>
 
         <div style={{ display: activeTab === "settings" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
           <Settings

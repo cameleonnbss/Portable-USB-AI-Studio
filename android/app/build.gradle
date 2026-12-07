@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.cameleonnbss.portableaistudio'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.cameleonnbss.portableaistudio"
+        minSdk 24
+        targetSdk 34
+        versionCode 1220
+        versionName "1.22.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // The release APK is signed with the debug key so it can be installed
+            // directly from the releases page. Replace with your own keystore to
+            // publish on a store.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}

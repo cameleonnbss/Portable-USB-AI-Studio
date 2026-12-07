@@ -35,6 +35,12 @@ const soundDesign = require("./sound-design.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
 const cliSessionsLib = require("./cli-sessions.cjs");
 const pluginRuntime = require("./plugin-runtime.cjs");
+const agentMemory = require("./memory.cjs");
+const skillLib = require("./skills.cjs");
+const connectorLib = require("./connectors.cjs");
+const { createTelegramBot } = require("./telegram-bot.cjs");
+const autonomyLib = require("./autonomy.cjs");
+const modelSuggestions = require("./model-suggestions.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -438,9 +444,193 @@ const AGENT_PERMISSIONS_PATH = path.join(LLM_CONFIG_DIR, "agent-permissions.json
 const SETUP_STATE_PATH = path.join(LLM_CONFIG_DIR, "setup.json");
 const REPO_URL = "https://github.com/cameleonnbss/Portable-USB-AI-Studio";
 
+// ---- Studio Agent: memory, skills, connectors, remote bot ------------------
+const AGENT_MEMORY_PATH = path.join(ROOT, "app", "agent", "memory", "notes.json");
+const CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
+const STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
+const API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
+const SKILLS_DIRS = [path.join(ROOT, "skills"), path.join(ROOT, "app", "skills")];
+const RECOMMENDED_LANGUAGE = (process.env.STUDIO_LANG || (String(process.env.LANG || "").toLowerCase().startsWith("fr") ? "fr" : "en"));
+
 let studioOrchestrator = null;
 let migrationJob = { active: false, phase: "idle", percent: 0 };
 let migrationCancelRequested = false;
+let studioTelegramBot = null;
+let setupDownloadQueue = [];
+let setupDownloadPump = null;
+
+function readJsonFile(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeJsonFile(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  fs.renameSync(temp, file);
+  return value;
+}
+
+function readStudioPrefs() {
+  const saved = readJsonFile(STUDIO_PREFS_PATH, {});
+  return {
+    language: String(saved.language || RECOMMENDED_LANGUAGE),
+    autonomy: {
+      maxSteps: Number(saved.autonomy?.maxSteps) || autonomyLib.DEFAULT_MAX_STEPS,
+      maxMinutes: Number(saved.autonomy?.maxMinutes) || autonomyLib.DEFAULT_MAX_MINUTES,
+    },
+    telegram: {
+      enabled: saved.telegram?.enabled === true,
+      allowedChatIds: Array.isArray(saved.telegram?.allowedChatIds) ? saved.telegram.allowedChatIds.map(String) : [],
+      botToken: String(saved.telegram?.botToken || ""),
+    },
+    defaultPermissions: saved.defaultPermissions !== false,
+  };
+}
+
+function writeStudioPrefs(patch = {}) {
+  const current = readStudioPrefs();
+  const next = {
+    ...current,
+    ...patch,
+    autonomy: { ...current.autonomy, ...(patch.autonomy || {}) },
+    telegram: { ...current.telegram, ...(patch.telegram || {}) },
+  };
+  return writeJsonFile(STUDIO_PREFS_PATH, next);
+}
+
+function publicPrefs() {
+  const prefs = readStudioPrefs();
+  return { ...prefs, telegram: { ...prefs.telegram, botToken: prefs.telegram.botToken ? "••••set" : "" } };
+}
+
+function readApiKeys() {
+  return readJsonFile(API_KEYS_PATH, {});
+}
+
+function publicApiKeys() {
+  const keys = readApiKeys();
+  return Object.fromEntries(Object.entries(keys).map(([name, value]) => [name, value ? (typeof value === "string" ? "••••set" : { ...value, key: "••••set" }) : ""]));
+}
+
+// Keys typed at setup become normal environment variables for the agent and the
+// LLM providers; they are only ever read from the local config file.
+function applyApiKeysToEnv() {
+  const keys = readApiKeys();
+  const envMap = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", google: "GOOGLE_API_KEY", openrouter: "OPENROUTER_API_KEY", groq: "GROQ_API_KEY", mistral: "MISTRAL_API_KEY" };
+  for (const [name, envName] of Object.entries(envMap)) {
+    if (typeof keys[name] === "string" && keys[name]) process.env[envName] = keys[name];
+  }
+  return Object.keys(envMap).filter((name) => keys[name]).length;
+}
+
+function readConnectors() {
+  const data = readJsonFile(CONNECTORS_PATH, { connectors: [] });
+  return Array.isArray(data.connectors) ? data.connectors : [];
+}
+
+function writeConnectors(list) {
+  return writeJsonFile(CONNECTORS_PATH, { version: 1, connectors: list });
+}
+
+function newConnectorId() {
+  return `conn_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function getStudioSkills() {
+  return skillLib.discoverSkills(SKILLS_DIRS).skills;
+}
+
+applyApiKeysToEnv();
+
+function ensureTelegramBot({ restart = false } = {}) {
+  const prefs = readStudioPrefs();
+  if (!prefs.telegram.botToken || prefs.telegram.allowedChatIds.length === 0) return null;
+  if (studioTelegramBot && !restart) return studioTelegramBot;
+  if (studioTelegramBot) studioTelegramBot.stop();
+  studioTelegramBot = createTelegramBot({
+    token: prefs.telegram.botToken,
+    allowedChatIds: prefs.telegram.allowedChatIds,
+    onMessage: async (text) => {
+      const result = await executeJarvis(text);
+      try {
+        agentMemory.addNote(AGENT_MEMORY_PATH, { text: `Remote command: ${text}`, title: "Telegram command", tags: ["telegram", result.intent], source: "telegram", importance: 2 });
+      } catch (_) {}
+      return { text: result.reply || "…" };
+    },
+  });
+  return studioTelegramBot;
+}
+
+// One download at a time: the queue survives a slow link and reports progress.
+function pumpSetupDownloads() {
+  if (setupDownloadPump) return;
+  setupDownloadPump = setInterval(() => {
+    if (downloadState.active) return;
+    const next = setupDownloadQueue.find((entry) => entry.status === "queued");
+    if (!next) {
+      setupDownloadQueue = setupDownloadQueue.filter((entry) => entry.status !== "done");
+      if (setupDownloadQueue.length === 0) {
+        clearInterval(setupDownloadPump);
+        setupDownloadPump = null;
+      }
+      return;
+    }
+    try {
+      if (next.skip) {
+        next.status = "skipped";
+        return;
+      }
+      startModelDownload(next.url, next.filename, next.dir, next.kind);
+      next.status = downloadState.error ? "failed" : "started";
+      next.error = downloadState.error || "";
+    } catch (err) {
+      next.status = "failed";
+      next.error = err.message || String(err);
+    }
+  }, 2500);
+  if (typeof setupDownloadPump.unref === "function") setupDownloadPump.unref();
+}
+
+function queueSetupDownload(entry) {
+  const model = modelSuggestions.findSuggestion(entry.id || entry.suggestionId);
+  if (!model) return { queued: false, reason: "Unknown suggestion." };
+  if (model.kind === "video") return { queued: false, reason: `${model.name} is downloaded from Video Generator → Local models.`, id: model.id };
+  const dirs = { text: LLM_MODELS, image: MODELS, speech: path.join(ROOT, "app", "speech-models") };
+  const dir = dirs[model.kind] || LLM_MODELS;
+  const files = [{ url: modelSuggestions.downloadUrlFor(model), filename: model.filename }];
+  if (model.projector) files.push({ url: modelSuggestions.projectorUrlFor(model), filename: model.projector });
+  let queued = 0;
+  for (const file of files) {
+    if (!file.url) continue;
+    if (fs.existsSync(path.join(dir, file.filename))) continue;
+    setupDownloadQueue.push({ ...file, dir, kind: model.kind, status: "queued", modelId: model.id, error: "" });
+    queued += 1;
+  }
+  pumpSetupDownloads();
+  return { queued: queued > 0, files: queued, id: model.id };
+}
+
+// "Move to another stick": delete the copied source areas once the destination
+// has been verified. Built-in skills are never deleted, and nothing is removed
+// when the copy reported itself incomplete.
+function pruneMigratedSources(plan) {
+  const removed = [];
+  for (const area of plan.areas) {
+    if (area.scope === "skills") continue;
+    const target = path.join(plan.source, area.dir);
+    if (!fs.existsSync(target)) continue;
+    try {
+      fs.rmSync(target, { recursive: true, force: true });
+      removed.push(area.dir);
+    } catch (_) {}
+  }
+  return removed;
+}
 
 function studioHardware() {
   let gpu = {};
@@ -557,6 +747,9 @@ function setupWizardPayload() {
     { id: "chat", label: "A first conversation", done: Boolean(state.runtime.text.loaded), detail: state.runtime.text.loaded ? state.runtime.text.model : "Load a model to start" },
     { id: "image", label: "An image model", done: state.counts.image > 0, optional: true, detail: state.counts.image ? `${state.counts.image} downloaded` : "Optional" },
   ];
+  const prefs = readStudioPrefs();
+  const catalog = modelSuggestions.catalogForHardware(state.hardware, { language: prefs.language });
+  const permissions = getOrchestrator().permissions();
   return {
     ok: true,
     firstRun: !setup.completed,
@@ -570,6 +763,12 @@ function setupWizardPayload() {
     counts: state.counts,
     runtime: state.runtime,
     suggestions: state.suggestions,
+    language: prefs.language,
+    languages: modelSuggestions.LAUNCH_LANGUAGES,
+    catalog,
+    defaultPermissions: prefs.defaultPermissions,
+    granted: permissions.permissions || [],
+    apiKeys: publicApiKeys(),
     steps,
     doneCount: steps.filter((step) => step.done).length,
     stepCount: steps.length,
@@ -771,6 +970,59 @@ const STUDIO_AGENT_TOOLS = {
       startModelDownload(url, filename, kind === "text" ? LLM_MODELS : MODELS, kind);
       if (!downloadState.active && downloadState.error) throw new Error(downloadState.error);
       return `Download started: ${filename} (${kind}). It runs in the background; the Model Manager shows progress.`;
+    },
+  },
+  memory_save: {
+    capability: "",
+    help: "memory_save {text, tags?, importance?} — keep a durable note (decisions, preferences, project state) for future sessions.",
+    run: async (input = {}) => {
+      const note = agentMemory.addNote(AGENT_MEMORY_PATH, { text: input.text || input.note, tags: input.tags, importance: input.importance, source: "agent" });
+      return `Saved note ${note.id} (${note.tags.join(", ") || "no tags"}).`;
+    },
+  },
+  memory_search: {
+    capability: "",
+    help: "memory_search {query, limit?} — recall what you saved earlier about a topic.",
+    run: async (input = {}) => {
+      const notes = agentMemory.searchNotes(AGENT_MEMORY_PATH, input.query || "", { limit: input.limit || 8 });
+      return notes.length
+        ? notes.map((note) => `- ${note.title} (${note.tags.join(",")}): ${String(note.text).slice(0, 300)}`).join("\n")
+        : "No matching note.";
+    },
+  },
+  skills_list: {
+    capability: "",
+    help: "skills_list {query?} — available skill playbooks; match a request to the right one.",
+    run: async (input = {}) => {
+      const all = getStudioSkills();
+      const list = input.query ? skillLib.matchSkills(all, input.query, { limit: 8 }) : all;
+      return list.map((skill) => `- ${skill.slug}: ${skill.description}`).join("\n") || "No skill matches.";
+    },
+  },
+  skill_load: {
+    capability: "",
+    help: "skill_load {name} — load the full playbook of a skill before following it.",
+    run: async (input = {}) => {
+      const skill = skillLib.findSkill(getStudioSkills(), input.name || input.skill);
+      if (!skill) throw new Error(`Unknown skill "${input.name}". Use skills_list first.`);
+      return `## ${skill.title}\n${skill.body}`;
+    },
+  },
+  connector_list: {
+    capability: "",
+    help: "connector_list {} — GitHub/Telegram/Discord/HTTP connectors configured by the user (secrets masked).",
+    run: async () => readConnectors().map((entry) => connectorLib.connectorSummary(entry)),
+  },
+  connector_send: {
+    capability: "net.fetch",
+    reviewed: true,
+    preview: (input) => `Connector ${input.id}: ${input.action || "send"}`,
+    help: "connector_send {id, action, payload} — call one configured connector (send a Telegram/Discord message, open a GitHub issue, POST a webhook).",
+    run: async (input = {}) => {
+      const connector = readConnectors().find((entry) => entry.id === input.id);
+      if (!connector) throw new Error(`Unknown connector "${input.id}". Use connector_list.`);
+      const result = await connectorLib.executeConnector(connector, input.action || "send", input.payload || {});
+      return JSON.stringify(result).slice(0, 4000);
     },
   },
   migrate_studio: {
@@ -11279,6 +11531,253 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
+  // ── Setup: the curated model shelf, API keys, language ────────────────────
+  if (req.url.startsWith("/api/setup/catalog") && req.method === "GET") {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const prefs = readStudioPrefs();
+    const language = parsed.searchParams.get("language") || prefs.language;
+    return json(res, 200, { ok: true, ...modelSuggestions.catalogForHardware(studioHardware(), { language }) });
+  }
+
+  if (req.url === "/api/setup/download-all" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    let ids = Array.isArray(body.ids) ? body.ids : [];
+    if (ids.length === 0) {
+      const prefs = readStudioPrefs();
+      ids = modelSuggestions.catalogForHardware(studioHardware(), { language: prefs.language }).recommended.map((entry) => entry.id);
+    }
+    const results = ids.map((id) => queueSetupDownload({ id }));
+    return json(res, 202, {
+      ok: true,
+      queued: results.filter((entry) => entry.queued).length,
+      results,
+      message: `${results.filter((entry) => entry.queued).length} download(s) queued. The Model Manager shows progress.`,
+    });
+  }
+
+  if (req.url === "/api/setup/api-keys" && req.method === "GET") {
+    return json(res, 200, { ok: true, keys: publicApiKeys() });
+  }
+
+  if (req.url === "/api/setup/api-keys" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const incoming = body.keys && typeof body.keys === "object" ? body.keys : body;
+    const allowed = ["openai", "anthropic", "google", "openrouter", "groq", "mistral"];
+    const current = readApiKeys();
+    for (const name of allowed) {
+      if (!(name in incoming)) continue;
+      const value = String(incoming[name] || "").trim();
+      if (value) current[name] = value;
+      else delete current[name];
+    }
+    writeJsonFile(API_KEYS_PATH, current);
+    applyApiKeysToEnv();
+    return json(res, 200, { ok: true, keys: publicApiKeys() });
+  }
+
+  if (req.url === "/api/setup/language" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const language = String(body.language || "en").toLowerCase();
+    if (!modelSuggestions.LAUNCH_LANGUAGES.some((entry) => entry.id === language)) {
+      return json(res, 400, { ok: false, error: "Unsupported language." });
+    }
+    writeStudioPrefs({ language });
+    return json(res, 200, { ok: true, language, catalog: modelSuggestions.catalogForHardware(studioHardware(), { language }) });
+  }
+
+  // ── Agent studio: memory, skills, connectors, remote control ──────────────
+  if (req.url.startsWith("/api/studio/")) {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const pathname = parsed.pathname;
+
+    if (pathname === "/api/studio/overview" && req.method === "GET") {
+      const prefs = readStudioPrefs();
+      let telegram = studioTelegramBot ? studioTelegramBot.status() : { running: false, received: 0, answered: 0, rejected: 0, lastError: "", allowedChats: prefs.telegram.allowedChatIds.length };
+      if (prefs.telegram.enabled && prefs.telegram.botToken && prefs.telegram.allowedChatIds.length && !studioTelegramBot) {
+        const bot = ensureTelegramBot();
+        if (bot) { bot.start(); telegram = bot.status(); }
+      }
+      const skills = getStudioSkills();
+      return json(res, 200, {
+        ok: true,
+        prefs: publicPrefs(),
+        memory: agentMemory.stats(AGENT_MEMORY_PATH),
+        skills: { count: skills.length, items: skillLib.summariseSkills(skills) },
+        connectors: readConnectors().map((entry) => connectorLib.connectorSummary(entry)),
+        connectorTypes: connectorLib.CONNECTOR_TYPES,
+        telegram,
+        apiKeys: publicApiKeys(),
+        autonomy: { ...autonomyLib.nextStep, defaults: { maxSteps: autonomyLib.DEFAULT_MAX_STEPS, maxMinutes: autonomyLib.DEFAULT_MAX_MINUTES } },
+      });
+    }
+
+    if (pathname === "/api/studio/memory" && req.method === "GET") {
+      const query = parsed.searchParams.get("query") || "";
+      const limit = Number(parsed.searchParams.get("limit")) || 50;
+      return json(res, 200, {
+        ok: true,
+        notes: query ? agentMemory.searchNotes(AGENT_MEMORY_PATH, query, { limit }) : agentMemory.listNotes(AGENT_MEMORY_PATH, { limit }),
+        stats: agentMemory.stats(AGENT_MEMORY_PATH),
+      });
+    }
+
+    if (pathname === "/api/studio/memory" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      try {
+        const note = agentMemory.addNote(AGENT_MEMORY_PATH, body);
+        return json(res, 200, { ok: true, note, stats: agentMemory.stats(AGENT_MEMORY_PATH) });
+      } catch (err) {
+        return json(res, 400, { ok: false, error: err.message || String(err) });
+      }
+    }
+
+    if (pathname.startsWith("/api/studio/memory/") && req.method === "DELETE") {
+      const id = decodeURIComponent(pathname.slice("/api/studio/memory/".length));
+      return json(res, 200, { ok: agentMemory.deleteNote(AGENT_MEMORY_PATH, id), stats: agentMemory.stats(AGENT_MEMORY_PATH) });
+    }
+
+    if (pathname === "/api/studio/skills" && req.method === "GET") {
+      const query = parsed.searchParams.get("query") || "";
+      const skills = getStudioSkills();
+      const items = query ? skillLib.matchSkills(skills, query) : skillLib.summariseSkills(skills);
+      return json(res, 200, { ok: true, query, skills: items });
+    }
+
+    if (pathname.startsWith("/api/studio/skills/") && req.method === "GET") {
+      const slug = decodeURIComponent(pathname.slice("/api/studio/skills/".length));
+      const skill = skillLib.findSkill(getStudioSkills(), slug);
+      return skill ? json(res, 200, { ok: true, skill }) : json(res, 404, { ok: false, error: "Unknown skill." });
+    }
+
+    if (pathname === "/api/studio/connectors" && req.method === "GET") {
+      return json(res, 200, {
+        ok: true,
+        connectors: readConnectors().map((entry) => connectorLib.connectorSummary(entry)),
+        types: connectorLib.CONNECTOR_TYPES,
+      });
+    }
+
+    if (pathname === "/api/studio/connectors" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const type = String(body.type || "").toLowerCase();
+      const check = connectorLib.validateConnector(type, body.config || {});
+      if (!check.ok) return json(res, 400, { ok: false, error: check.error });
+      const list = readConnectors();
+      const existing = body.id ? list.find((entry) => entry.id === body.id) : null;
+      const connector = {
+        id: existing ? existing.id : newConnectorId(),
+        type,
+        name: String(body.name || check.type.label).slice(0, 60),
+        config: { ...(existing?.config || {}), ...(body.config || {}) },
+        createdAt: existing?.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const next = existing ? list.map((entry) => (entry.id === connector.id ? connector : entry)) : [...list, connector];
+      writeConnectors(next);
+      return json(res, 200, { ok: true, connector: connectorLib.connectorSummary(connector), connectors: next.map((entry) => connectorLib.connectorSummary(entry)) });
+    }
+
+    if (pathname.startsWith("/api/studio/connectors/") && req.method === "DELETE") {
+      const id = decodeURIComponent(pathname.slice("/api/studio/connectors/".length));
+      const next = readConnectors().filter((entry) => entry.id !== id);
+      writeConnectors(next);
+      return json(res, 200, { ok: true, connectors: next.map((entry) => connectorLib.connectorSummary(entry)) });
+    }
+
+    if (pathname.startsWith("/api/studio/connectors/") && pathname.endsWith("/run") && req.method === "POST") {
+      const id = decodeURIComponent(pathname.slice("/api/studio/connectors/".length, -4).replace(/\/$/, ""));
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const connector = readConnectors().find((entry) => entry.id === id);
+      if (!connector) return json(res, 404, { ok: false, error: "Unknown connector." });
+      try {
+        const result = await connectorLib.executeConnector(connector, body.action || "send", body.payload || body, {});
+        return json(res, 200, { ok: true, result });
+      } catch (err) {
+        return json(res, 400, { ok: false, error: err.message || String(err) });
+      }
+    }
+
+    if (pathname === "/api/studio/telegram/status" && req.method === "GET") {
+      const prefs = readStudioPrefs();
+      if (prefs.telegram.enabled && prefs.telegram.botToken && prefs.telegram.allowedChatIds.length && !studioTelegramBot) {
+        const bot = ensureTelegramBot();
+        if (bot) bot.start();
+      }
+      return json(res, 200, {
+        ok: true,
+        configured: Boolean(prefs.telegram.botToken && prefs.telegram.allowedChatIds.length),
+        enabled: prefs.telegram.enabled,
+        allowedChatIds: prefs.telegram.allowedChatIds,
+        state: studioTelegramBot ? studioTelegramBot.status() : { running: false, received: 0, answered: 0, rejected: 0, lastError: "" },
+      });
+    }
+
+    if (pathname === "/api/studio/telegram/start" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const token = String(body.botToken || "").trim() || readStudioPrefs().telegram.botToken;
+      const allowedChatIds = (Array.isArray(body.allowedChatIds) ? body.allowedChatIds : String(body.allowedChatIds || "").split(/[,\s]+/))
+        .map(String).map((entry) => entry.trim()).filter(Boolean);
+      if (!token) return json(res, 400, { ok: false, error: "Paste the bot token from @BotFather first." });
+      if (!allowedChatIds.length) return json(res, 400, { ok: false, error: "Add at least one chat id — otherwise the bot answers nobody." });
+      writeStudioPrefs({ telegram: { enabled: true, botToken: token, allowedChatIds } });
+      const bot = ensureTelegramBot({ restart: true });
+      if (!bot) return json(res, 400, { ok: false, error: "The bot could not start." });
+      bot.start({ onError: (err) => console.log(`  [telegram] ${err.message || err}`) });
+      return json(res, 200, { ok: true, state: bot.status(), hint: "Send /start to the bot from an allowed chat." });
+    }
+
+    if (pathname === "/api/studio/telegram/stop" && req.method === "POST") {
+      if (studioTelegramBot) await studioTelegramBot.stop();
+      writeStudioPrefs({ telegram: { enabled: false } });
+      return json(res, 200, { ok: true, state: studioTelegramBot ? studioTelegramBot.status() : { running: false } });
+    }
+
+    if (pathname === "/api/studio/telegram/test" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const bot = ensureTelegramBot();
+      if (!bot) return json(res, 400, { ok: false, error: "Configure the bot token and a chat id first." });
+      try {
+        await bot.send(String(body.text || "Studio remote is connected."), body.chatId || readStudioPrefs().telegram.allowedChatIds[0]);
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        return json(res, 400, { ok: false, error: err.message || String(err) });
+      }
+    }
+
+    if (pathname === "/api/studio/prefs" && req.method === "GET") {
+      return json(res, 200, { ok: true, prefs: publicPrefs() });
+    }
+
+    if (pathname === "/api/studio/prefs" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const patch = {};
+      if (body.language) patch.language = String(body.language).toLowerCase();
+      if (body.defaultPermissions != null) patch.defaultPermissions = body.defaultPermissions === true;
+      if (body.autonomy) patch.autonomy = { maxSteps: Number(body.autonomy.maxSteps) || undefined, maxMinutes: Number(body.autonomy.maxMinutes) || undefined };
+      if (body.telegram && body.telegram.allowedChatIds) patch.telegram = { allowedChatIds: body.telegram.allowedChatIds.map(String) };
+      writeStudioPrefs(patch);
+      return json(res, 200, { ok: true, prefs: publicPrefs(), saved: true });
+    }
+
+    return json(res, 404, { ok: false, error: "Unknown studio endpoint." });
+  }
+
+  // ── Long-horizon planner: the UI keeps a run going with these decisions ───
+  if (req.url === "/api/agent/autonomy/next" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    return json(res, 200, { ok: true, decision: autonomyLib.nextStep(body) });
+  }
+
   // ── Migration to another USB stick ────────────────────────────────────────
   if (req.url.startsWith("/api/migrate/plan") && req.method === "GET") {
     const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -11300,16 +11799,19 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (migrationJob.active) return json(res, 409, { ok: false, error: "A migration is already running." });
     try {
       const scopes = Array.isArray(body.scopes) && body.scopes.length ? body.scopes : ["data", "skills"];
+      const mode = body.mode === "move" ? "move" : "copy";
       const plan = migrationLib.planMigration({ root: ROOT, target: body.target, scopes });
-      if (body.dryRun === true) return json(res, 200, { ok: true, plan });
+      if (body.dryRun === true) return json(res, 200, { ok: true, plan, mode });
       migrationCancelRequested = false;
-      migrationJob = { active: true, phase: "Preparing", percent: 0, ...plan };
+      migrationJob = { active: true, phase: "Preparing", percent: 0, mode, ...plan };
       migrationLib.runMigration(plan, {
         onProgress: (progress) => { migrationJob = { ...migrationJob, ...progress }; },
         shouldCancel: () => migrationCancelRequested,
       }).then(({ summary }) => {
-        migrationJob = { ...migrationJob, active: false, summary, phase: summary.cancelled ? "Cancelled" : "Finished" };
-        console.log(`  [migrate] ${summary.files} files copied to ${summary.target} (${summary.complete ? "complete" : "partial"})`);
+        let removed = [];
+        if (mode === "move" && summary.complete) removed = pruneMigratedSources(plan);
+        migrationJob = { ...migrationJob, active: false, summary, mode, removed, phase: summary.cancelled ? "Cancelled" : "Finished" };
+        console.log(`  [migrate] ${summary.files} files copied to ${summary.target} (${summary.complete ? "complete" : "partial"})${removed.length ? ` · source removed: ${removed.join(", ")}` : ""}`);
       }).catch((err) => {
         migrationJob = { ...migrationJob, active: false, phase: "Failed", error: err.message || String(err) };
       });
@@ -11359,6 +11861,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const text = String(body.text || body.command || "").trim();
     if (!text) return json(res, 400, { ok: false, error: "Say something first." });
     const result = await executeJarvis(text);
+    try {
+      agentMemory.addNote(AGENT_MEMORY_PATH, {
+        text: `Jarvis: ${text}\n→ ${String(result.reply || "").slice(0, 600)}`,
+        title: `Jarvis · ${text.slice(0, 60)}`,
+        tags: ["jarvis", result.intent],
+        source: "jarvis",
+        importance: result.ok === false ? 2 : 3,
+      });
+    } catch (_) {}
     return json(res, 200, result);
   }
 

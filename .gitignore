@@ -40,3 +40,6 @@ dist-exe/*
 !dist-exe/PortableAIStudio-win-x64.exe
 dist-release/*
 !dist-release/PortableAIStudio-*.tar.gz
+
+# Agent runtime data (memory notes, transcripts)
+app/agent/
