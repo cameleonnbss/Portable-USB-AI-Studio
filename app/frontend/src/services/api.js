@@ -1113,6 +1113,15 @@ export async function savePlugins(plugins) {
   return await readJsonResponse(res, "The local server returned an invalid plugins save response.");
 }
 
+export async function scaffoldPlugin(payload) {
+  const res = await fetch("/api/plugins/scaffold", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid scaffold response.");
+}
+
 export async function runExternalPlugin(key, payload = {}) {
   const res = await fetch(`/api/plugins/${encodeURIComponent(key)}/run`, {
     method: "POST",

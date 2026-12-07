@@ -33,6 +33,22 @@ const payload = JSON.parse(process.argv[2] || "{}");
 console.log(JSON.stringify({ hello: "world", ...payload }));
 ```
 
+## Creating a plugin without an editor
+
+The **Plugins** tab has a *Create a plugin* box: enter a key and a name and it
+writes `plugins/<key>/plugin.json`, `run.cjs` and `README.md` for you. The same
+thing over HTTP:
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/plugins/scaffold \
+  -H 'Content-Type: application/json' \
+  -d '{"key":"my-plugin","label":"My Plugin","description":"Does things"}'
+```
+
+`GET /api/plugins` also returns `errors`, one entry per folder that could not be
+loaded (missing/invalid `plugin.json`, duplicate key), and the tab shows them in
+a red banner instead of hiding the plugin silently.
+
 ## Included plugins
 
 - `plugins/system-info/` — returns host OS/CPU/RAM info.

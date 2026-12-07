@@ -4,6 +4,43 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.0] — 2026-12-07
+
+### Terminal
+
+- **Command history survives reloads** (last 50 commands, `localStorage`), with
+  ↑/↓ recall as before.
+- **Ctrl+C stops the running command, Ctrl+L clears** the screen.
+- **Copy** button copies the whole transcript; the input keeps focus after each
+  command so you can type the next one immediately.
+- Colour escape codes are stripped from streamed output, which used to render as
+  literal `[0;32m` noise; live output and screen history are capped (200 k chars
+  / 2000 lines) so long builds cannot freeze the tab.
+- Each command reports its duration next to the exit code.
+
+### Plugins
+
+- **A real plugin pipeline**: `scripts/server/plugins.cjs` validates manifests,
+  reports every folder that fails to load (missing/invalid `plugin.json`,
+  duplicate keys) and exposes it as `errors` from `GET /api/plugins` — the tab
+  shows a red banner instead of silently skipping them.
+- **Create a plugin from the UI** (`POST /api/plugins/scaffold`): writes
+  `plugins/<key>/plugin.json`, `run.cjs` and `README.md` with a working starter
+  script, refuses overwrites and invalid keys.
+- **Run with a payload**: each plugin card has a JSON payload field, shows the
+  returned JSON and how long the run took; cards also show folder, version,
+  author and whether `run.cjs` exists.
+
+### Verified
+
+- **112 unit tests** pass (6 new plugin tests: slugify, manifest loading, broken
+  and duplicate manifests, saved toggles, scaffold).
+- **`node scripts/dev/plugins-e2e.cjs` passes 12/12** against a real studio with a
+  throwaway root: load, scaffold three files, run with `{"x":42}` and read it
+  back, refuse overwrite, validate the key, report two broken folders, refuse a
+  duplicate key, persist a toggle.
+- Frontend production build passes.
+
 ## [1.14.0] — 2026-12-07
 
 ### Added

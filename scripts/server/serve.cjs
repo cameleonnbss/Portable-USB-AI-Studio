@@ -21,6 +21,7 @@ const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs
 const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
 const { buildFramePlan, renderFrames, LOOP_MODES } = require("./video-frames.cjs");
+const pluginStore = require("./plugins.cjs");
 const { encodeGif } = require("./video-gif.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
@@ -6673,39 +6674,16 @@ const DEFAULT_PLUGINS = {
 // plugin.json manifest) and can be toggled on/off from the UI like real plugins.
 const EXTERNAL_PLUGINS_DIR = path.join(ROOT, "plugins");
 
+function loadExternalPluginSet() {
+  return pluginStore.loadExternalPlugins(EXTERNAL_PLUGINS_DIR);
+}
+
 function loadExternalPlugins() {
-  const out = {};
-  if (!fs.existsSync(EXTERNAL_PLUGINS_DIR)) return out;
-  let folders;
-  try {
-    folders = fs.readdirSync(EXTERNAL_PLUGINS_DIR, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name);
-  } catch (_) {
-    return out;
-  }
-  for (const folder of folders) {
-    const dir = path.join(EXTERNAL_PLUGINS_DIR, folder);
-    const manifestPath = path.join(dir, "plugin.json");
-    if (!fs.existsSync(manifestPath)) continue;
-    let manifest = {};
-    try { manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")); } catch (_) { continue; }
-    const key = String(manifest.key || manifest.name || folder).toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || folder;
-    out[key] = {
-      key,
-      label: manifest.label || key,
-      description: manifest.description || `External plugin from plugins/${folder}.`,
-      category: "External Plugins",
-      version: String(manifest.version || "1.0.0"),
-      external: true,
-      core: false,
-      enabledByDefault: manifest.enabledByDefault !== false, // set false to ship disabled
-      folder,
-      script: manifest.script || null,
-    };
-  }
-  return out;
+  return loadExternalPluginSet().plugins;
+}
+
+function pluginErrors() {
+  return loadExternalPluginSet().errors;
 }
 
 function getPlugins() {
@@ -6716,9 +6694,9 @@ function getPlugins() {
     merged[key] = { ...def, core: true, enabled: true };
   }
   // External plugins are optional and toggleable (respect the saved preference).
-  for (const [key, p] of Object.entries(loadExternalPlugins())) {
-    const savedEnabled = saved && typeof saved[key]?.enabled === "boolean" ? saved[key].enabled : p.enabledByDefault !== false;
-    merged[key] = { ...p, enabled: savedEnabled };
+  for (const [key, plugin] of Object.entries(loadExternalPlugins())) {
+    const enabled = saved && typeof saved[key]?.enabled === "boolean" ? saved[key].enabled : plugin.enabledByDefault !== false;
+    merged[key] = { ...plugin, enabled };
   }
   return merged;
 }
@@ -6739,7 +6717,7 @@ function runExternalPlugin(key, payload) {
   const plugin = loadExternalPlugins()[key];
   if (!plugin) return Promise.reject(new Error(`Unknown external plugin: ${key}`));
   const script = path.join(EXTERNAL_PLUGINS_DIR, plugin.folder, "run.cjs");
-  if (!fs.existsSync(script)) return Promise.reject(new Error(`External plugin "${key}" has no run.cjs script.`));
+  if (!plugin.hasScript) return Promise.reject(new Error(`External plugin "${key}" has no run.cjs script.`));
   const { execFile } = require("child_process");
   return new Promise((resolve, reject) => {
     execFile(process.execPath, [script, JSON.stringify(payload || {})], {
@@ -9299,7 +9277,23 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
 
   // GET/POST /api/plugins — plugin registry
   if (req.url === "/api/plugins" && req.method === "GET") {
-    return json(res, 200, { ok: true, plugins: getPlugins() });
+    return json(res, 200, { ok: true, plugins: getPlugins(), errors: pluginErrors() });
+  }
+  // POST /api/plugins/scaffold — create plugins/<key>/ from the UI
+  if (req.url === "/api/plugins/scaffold" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const created = pluginStore.scaffoldPlugin(EXTERNAL_PLUGINS_DIR, {
+        key: body.key || body.label,
+        label: body.label,
+        description: body.description,
+      });
+      pushServerLog(`Plugin scaffolded: plugins/${created.folder}`, "plugin");
+      return json(res, 200, { ok: true, created, plugins: getPlugins(), errors: pluginErrors() });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
   }
   if (req.url === "/api/plugins" && req.method === "POST") {
     const body = await readJsonBody(req, res);
