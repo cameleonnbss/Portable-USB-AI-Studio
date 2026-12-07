@@ -49,9 +49,25 @@ STUDIO_AGENT_LLM_MODEL=qwen2.5-coder-14b \
 | `STUDIO_AGENT_LLM_MODEL` | Model name sent in the request (default `external-model`) |
 | `STUDIO_AGENT_LLM_KEY` | Optional bearer token |
 
-`/api/agent/tools` then reports `llm.source: "external"` and the agent works even
-if no GGUF is loaded in Model Manager. Without the variable it keeps using the
+You can also do all of this from the UI: **Code Agent → Model server**, fill in
+base URL, model and (optional) API key, then **Save**. The panel shows whether
+the agent is currently using the local model, the saved server, or an
+environment override, and **Use studio model** resets it.
+
+Precedence is **environment > saved settings > studio model**; `/api/agent/tools`
+reports `llm.source: "external"` either way, so the agent works even if no GGUF is
+loaded in Model Manager. Without any backend configured it keeps using the
 studio's own model, as before.
+
+Settings live in `app/config/agent-llm.json`. The API key is stored there in
+plain text (like the other provider keys in this app) and is never sent back to
+the browser — `GET /api/agent/settings` only returns `apiKeySet` and the last
+four characters. Keep that file on your own drive and out of git.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/agent/settings` | masked config, env flags, effective backend |
+| `POST /api/agent/settings` | `{baseUrl, model, apiKey?, clearApiKey?}` — blank `apiKey` keeps the saved one |
 
 ## Using it
 
@@ -126,8 +142,11 @@ stop), 2 is a usage error. See [CLI.md](CLI.md).
 OpenAI-compatible server and a real studio on port 3199, then drives the whole
 agent over HTTP: create a reviewed session, verify it pauses with a diff, approve
 it, check the file on disk, write without review, list/preview files and confirm
-an escaping path is refused. It is the quickest way to know the stack still
-works without a model.
+an escaping path is refused. A second studio (port 3200, no environment
+variables) checks the settings API: empty start, invalid URL rejected, key
+masked and persisted, agent answering through the saved server, and the reset
+back to the studio model. 24 checks in total. It is the quickest way to know the
+stack still works without a model.
 
 ## Transcripts and diffs
 

@@ -1674,6 +1674,17 @@ export async function getAgentInfo() {
   }
 }
 
+export async function getAgentSettings() {
+  return agentJson("/api/agent/settings");
+}
+
+export async function saveAgentSettings(patch) {
+  return agentJson("/api/agent/settings", {
+    method: "POST",
+    body: JSON.stringify(patch),
+  });
+}
+
 export async function listAgentSessions() {
   try {
     return await agentJson("/api/agent/sessions");

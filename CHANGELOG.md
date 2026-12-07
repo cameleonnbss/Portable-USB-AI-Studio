@@ -4,6 +4,28 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.13.0] — 2026-12-07
+
+### Added
+
+- **Model server settings in the UI**: Code Agent → **Model server** sets the
+  base URL, model and optional API key for Ollama/LM Studio/any OpenAI-compatible
+  server, without environment variables. Shows the effective backend
+  (env > settings > studio model) and resets with **Use studio model**.
+- `GET/POST /api/agent/settings`, backed by `scripts/server/agent-llm.cjs`:
+  URL validation (http/https only), atomic writes to
+  `app/config/agent-llm.json`, masked key in every response (`apiKeySet` + last
+  four characters), blank key keeps the saved one, `clearApiKey` removes it.
+
+### Verified
+
+- **92 unit tests** pass (5 new for URL normalisation, key retention/clearing,
+  corrupt config files, masking and backend precedence).
+- **24 end-to-end checks** against two real studio processes: env-based backend,
+  reviewed pause/approve/write, explorer, sandbox rejection, then a studio with
+  no env where the settings API is used end to end (invalid URL → 400, masked
+  key, agent answering, reset).
+
 ## [1.12.0] — 2026-12-07
 
 ### Added

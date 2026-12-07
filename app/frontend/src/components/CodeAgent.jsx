@@ -8,7 +8,7 @@ import React, { memo, useEffect, useRef, useState } from "react";
 import {
   Bot, Send, Square, RotateCcw, FolderOpen, ShieldCheck, ShieldAlert,
   Terminal, FileText, Search, Globe, CheckCircle2, XCircle, LoaderCircle, Sparkles,
-  FolderTree, ChevronRight, X, RefreshCw, ArrowUp,
+  FolderTree, ChevronRight, X, RefreshCw, ArrowUp, Server, Save, PlugZap,
 } from "lucide-react";
 import {
   getAgentInfo,
@@ -20,6 +20,8 @@ import {
   approveAgentSession,
   getAgentDir,
   getAgentFile,
+  getAgentSettings,
+  saveAgentSettings,
 } from "../services/api";
 
 function formatSize(bytes) {
@@ -140,11 +142,21 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   const [browseLoading, setBrowseLoading] = useState(false);
   const [previewFile, setPreviewFile] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [serverOpen, setServerOpen] = useState(false);
+  const [serverStatus, setServerStatus] = useState(null);
+  const [serverForm, setServerForm] = useState({ baseUrl: "", model: "", apiKey: "" });
+  const [serverSaving, setServerSaving] = useState(false);
+  const [serverError, setServerError] = useState("");
   const bottomRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
     getAgentInfo().then((data) => { if (!cancelled && data?.ok !== false) setInfo(data); });
+    getAgentSettings().then((data) => {
+      if (cancelled || data?.ok === false) return;
+      setServerStatus(data);
+      setServerForm({ baseUrl: data?.config?.baseUrl || "", model: data?.config?.model || "", apiKey: "" });
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -278,6 +290,27 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
     setExplorerOpen(false);
   };
 
+  const handleSaveServer = async (patch = null) => {
+    setServerSaving(true);
+    setServerError("");
+    try {
+      const payload = patch || {
+        baseUrl: serverForm.baseUrl,
+        model: serverForm.model,
+        ...(serverForm.apiKey ? { apiKey: serverForm.apiKey } : {}),
+      };
+      const data = await saveAgentSettings(payload);
+      setServerStatus(data);
+      setServerForm({ baseUrl: data?.config?.baseUrl || "", model: data?.config?.model || "", apiKey: "" });
+      const refreshed = await getAgentInfo();
+      if (refreshed?.ok !== false) setInfo(refreshed);
+    } catch (err) {
+      setServerError(err.message);
+    } finally {
+      setServerSaving(false);
+    }
+  };
+
   const messages = session?.messages || [];
 
   return (
@@ -309,6 +342,15 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           <button type="button" className="m3-btn m3-btn-secondary" onClick={handleNew} disabled={busy}>
             <RotateCcw size={15} />
             <span>New session</span>
+          </button>
+          <button
+            type="button"
+            className="m3-btn m3-btn-secondary"
+            onClick={() => setServerOpen((open) => !open)}
+            title="Choose the model server the agent thinks with"
+          >
+            <Server size={15} />
+            <span>Model server</span>
           </button>
         </div>
 
@@ -358,9 +400,80 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           Commands stay inside the workspace, time out after 45 s, and destructive ones are always blocked.
           File tools are available without this toggle; the setting applies to new sessions.
         </div>
+        {serverOpen && (
+          <div style={{ marginTop: "12px", padding: "12px", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface-variant)", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", fontWeight: 600 }}>
+              <PlugZap size={15} />
+              <span>Agent model server</span>
+              <span style={{ flex: 1 }} />
+              <span style={{ fontSize: "0.71rem", fontWeight: 400, color: "var(--md-sys-color-outline)" }}>
+                {serverStatus?.effective?.source === "external"
+                  ? `Using ${serverStatus.effective.model} (${serverStatus.effective.origin})`
+                  : "Using the studio's local model"}
+              </span>
+            </div>
+            <div style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)" }}>
+              Point the agent at Ollama, LM Studio or any OpenAI-compatible server. A URL ending in <code>/v1</code> is what you want.
+              {serverStatus?.env?.baseUrlSet ? " STUDIO_AGENT_LLM_URL is set in the environment and overrides these fields." : ""}
+            </div>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <div className="m3-text-field" style={{ flex: 1, minWidth: "240px", margin: 0 }}>
+                <label className="m3-text-field-label">Base URL</label>
+                <input
+                  className="m3-input"
+                  value={serverForm.baseUrl}
+                  onChange={(event) => setServerForm({ ...serverForm, baseUrl: event.target.value })}
+                  placeholder="http://127.0.0.1:11434/v1"
+                  disabled={serverSaving}
+                />
+              </div>
+              <div className="m3-text-field" style={{ flex: 1, minWidth: "180px", margin: 0 }}>
+                <label className="m3-text-field-label">Model</label>
+                <input
+                  className="m3-input"
+                  value={serverForm.model}
+                  onChange={(event) => setServerForm({ ...serverForm, model: event.target.value })}
+                  placeholder="qwen2.5-coder:7b"
+                  disabled={serverSaving}
+                />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "flex-end" }}>
+              <div className="m3-text-field" style={{ flex: 1, minWidth: "240px", margin: 0 }}>
+                <label className="m3-text-field-label">
+                  API key {serverStatus?.config?.apiKeySet ? `(saved ${serverStatus.config.apiKeyHint})` : "(optional)"}
+                </label>
+                <input
+                  className="m3-input"
+                  type="password"
+                  value={serverForm.apiKey}
+                  onChange={(event) => setServerForm({ ...serverForm, apiKey: event.target.value })}
+                  placeholder={serverStatus?.config?.apiKeySet ? "Leave blank to keep the saved key" : "sk-…"}
+                  disabled={serverSaving}
+                />
+              </div>
+              <button type="button" className="m3-btn m3-btn-primary" onClick={() => handleSaveServer()} disabled={serverSaving}>
+                <Save size={15} />
+                <span>{serverSaving ? "Saving…" : "Save"}</span>
+              </button>
+              <button
+                type="button"
+                className="m3-btn m3-btn-secondary"
+                onClick={() => handleSaveServer({ baseUrl: "", model: "", clearApiKey: true })}
+                disabled={serverSaving}
+              >
+                <RotateCcw size={15} />
+                <span>Use studio model</span>
+              </button>
+            </div>
+            {serverError && (
+              <div style={{ fontSize: "0.76rem", color: "var(--md-sys-color-error)" }}>{serverError}</div>
+            )}
+          </div>
+        )}
         {!llmReady && (
           <div style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "var(--md-shape-corner-medium)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", fontSize: "0.82rem", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            <span>Load a GGUF text model in Model Manager first — the agent thinks with the local model.</span>
+            <span>Load a GGUF text model in Model Manager, or set an agent model server above (Ollama, LM Studio…).</span>
             <button type="button" className="m3-btn m3-btn-secondary" onClick={() => setActiveTab("models")}>
               <FolderOpen size={14} />
               <span>Open Model Manager</span>

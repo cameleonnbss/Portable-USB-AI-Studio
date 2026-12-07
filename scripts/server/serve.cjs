@@ -365,25 +365,24 @@ let agentManager = null;
 
 // The Code Agent can think with any OpenAI-compatible server instead of the
 // built-in llama.cpp process: Ollama, LM Studio, a remote llama-server, vLLM…
-// Set STUDIO_AGENT_LLM_URL (e.g. http://127.0.0.1:11434/v1) and optionally
-// STUDIO_AGENT_LLM_MODEL / STUDIO_AGENT_LLM_KEY before starting the studio.
-const AGENT_LLM_URL = String(process.env.STUDIO_AGENT_LLM_URL || "").trim().replace(/\/+$/, "");
-const AGENT_LLM_KEY = String(process.env.STUDIO_AGENT_LLM_KEY || "").trim();
-const AGENT_LLM_MODEL = String(process.env.STUDIO_AGENT_LLM_MODEL || "").trim();
+// Precedence: STUDIO_AGENT_LLM_URL (env) > saved settings > local model.
+const agentLlm = require("./agent-llm.cjs");
+const AGENT_LLM_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "agent-llm.json");
+let agentLlmConfig = agentLlm.readConfig(AGENT_LLM_CONFIG_PATH);
 
 function agentBackend() {
-  if (AGENT_LLM_URL) {
-    return { source: "external", url: AGENT_LLM_URL, model: AGENT_LLM_MODEL || "external-model" };
-  }
-  return {
-    source: "local",
-    url: `http://127.0.0.1:${PORT_LLM}/v1`,
-    model: llmSettings.model || "local-model",
-  };
+  return agentLlm.resolveBackend({
+    envUrl: process.env.STUDIO_AGENT_LLM_URL || "",
+    envModel: process.env.STUDIO_AGENT_LLM_MODEL || "",
+    envKey: process.env.STUDIO_AGENT_LLM_KEY || "",
+    config: agentLlmConfig,
+    localModel: llmSettings.model || "",
+    localPort: PORT_LLM,
+  });
 }
 
 function agentReady() {
-  return Boolean(AGENT_LLM_URL) || llmReady;
+  return agentBackend().source === "external" || llmReady;
 }
 
 async function agentLlmChat(messages) {
@@ -392,7 +391,7 @@ async function agentLlmChat(messages) {
     throw new Error("No local text model is loaded. Load a GGUF model in Model Manager → Text Models first, or set STUDIO_AGENT_LLM_URL to an OpenAI-compatible server.");
   }
   const headers = { "Content-Type": "application/json" };
-  if (AGENT_LLM_KEY) headers.Authorization = `Bearer ${AGENT_LLM_KEY}`;
+  if (backend.apiKey) headers.Authorization = `Bearer ${backend.apiKey}`;
   const data = await requestJson(`${backend.url}/chat/completions`, {
     method: "POST",
     headers,
@@ -9485,6 +9484,32 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   // ---- Built-in coding agent (Studio Code Agent) ---------------------------
+
+  // GET/POST /api/agent/settings — where the agent's model comes from
+  if (req.url === "/api/agent/settings" && req.method === "GET") {
+    const backend = agentBackend();
+    return json(res, 200, {
+      ok: true,
+      config: agentLlm.maskConfig(agentLlmConfig),
+      env: { baseUrlSet: Boolean(process.env.STUDIO_AGENT_LLM_URL), model: process.env.STUDIO_AGENT_LLM_MODEL || "" },
+      effective: { source: backend.source, origin: backend.origin, model: backend.model, url: backend.source === "external" ? backend.url : "" },
+    });
+  }
+  if (req.url === "/api/agent/settings" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      agentLlmConfig = agentLlm.saveConfig(AGENT_LLM_CONFIG_PATH, body, agentLlmConfig);
+      const backend = agentBackend();
+      return json(res, 200, {
+        ok: true,
+        config: agentLlm.maskConfig(agentLlmConfig),
+        effective: { source: backend.source, origin: backend.origin, model: backend.model, url: backend.source === "external" ? backend.url : "" },
+      });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+  }
 
   // GET /api/agent/tools — what the agent can do, for the UI and docs
   if (req.url === "/api/agent/tools" && req.method === "GET") {
