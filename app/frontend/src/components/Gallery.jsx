@@ -16,19 +16,39 @@ function Gallery({ showAlert = async () => {} }) {
   const [selected, setSelected] = useState(new Set());
   const [lightbox, setLightbox] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setError("");
     try {
-      setItems(await listGeneratedOutputs());
-    } catch (_) {
+      const list = await listGeneratedOutputs();
+      if (!Array.isArray(list)) throw new Error("The local server returned an invalid gallery response.");
+      setItems(list);
+      setSelected((prev) => {
+        if (prev.size === 0) return prev;
+        const stillThere = new Set(list.map((item) => item.url));
+        return new Set([...prev].filter((url) => stillThere.has(url)));
+      });
+    } catch (err) {
       setItems([]);
+      setError(err?.message || "Could not load the gallery from the local server.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  // Escape closes the full-size preview.
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setLightbox(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightbox]);
 
   const models = [...new Set(items.map((i) => i.model || "unknown").filter(Boolean))].sort();
   const filtered = items.filter((i) => {
@@ -91,11 +111,22 @@ function Gallery({ showAlert = async () => {} }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by prompt, model, seed…"
+            aria-label="Search the gallery"
             style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "inherit", fontSize: 13 }}
           />
-          {query && <X size={14} style={{ cursor: "pointer", color: "var(--md-sys-color-outline)" }} onClick={() => setQuery("")} />}
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              title="Clear search"
+              style={{ background: "none", border: "none", padding: 0, display: "flex", alignItems: "center", cursor: "pointer", color: "var(--md-sys-color-outline)" }}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
-        <select value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} style={{ height: 32, fontSize: 12, background: "var(--md-sys-color-surface-container-low)", color: "inherit", border: "1px solid var(--md-sys-color-outline-variant)", borderRadius: 8, padding: "0 8px" }}>
+        <select aria-label="Filter by model" value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} style={{ height: 32, fontSize: 12, background: "var(--md-sys-color-surface-container-low)", color: "inherit", border: "1px solid var(--md-sys-color-outline-variant)", borderRadius: 8, padding: "0 8px" }}>
           <option value="all">All models</option>
           {models.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
@@ -107,10 +138,17 @@ function Gallery({ showAlert = async () => {} }) {
         </button>
       </div>
 
+      {error && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--md-sys-color-error)", background: "rgba(211,47,47,0.08)", border: "1px solid rgba(211,47,47,0.3)", borderRadius: 8, padding: "8px 10px" }}>
+          <span style={{ flex: 1 }}>{error}</span>
+          <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} style={{ height: 26, fontSize: 11 }}>Retry</button>
+        </div>
+      )}
+
       <div style={{ flex: 1, overflow: "auto" }}>
         {loading ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--md-sys-color-on-surface-variant)" }}>
-            <LoaderCircle size={16} className="spin" /> Loading gallery…
+            <LoaderCircle size={16} className="progress-spinner" /> Loading gallery…
           </div>
         ) : filtered.length === 0 ? (
           <div style={{ color: "var(--md-sys-color-on-surface-variant)", fontSize: 13, padding: 24, textAlign: "center" }}>
@@ -127,7 +165,16 @@ function Gallery({ showAlert = async () => {} }) {
                     alt={item.prompt || "generated image"}
                     loading="lazy"
                     onClick={() => setLightbox(item)}
-                    style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setLightbox(item);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${item.prompt || "generated image"} full size`}
+                    style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block", cursor: "zoom-in" }}
                   />
                   <label style={{ position: "absolute", top: 6, left: 6, background: "rgba(0,0,0,0.55)", borderRadius: 6, padding: 2, display: "flex", cursor: "pointer" }}>
                     <input type="checkbox" checked={isSel} onChange={() => toggleSelect(item.url)} style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }} />
@@ -147,19 +194,31 @@ function Gallery({ showAlert = async () => {} }) {
       </div>
 
       {lightbox && (
-        <div onClick={() => setLightbox(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, padding: 24 }}>
-          <img src={lightbox.url} alt="full size" style={{ maxWidth: "92%", maxHeight: "78vh", borderRadius: 10, objectFit: "contain" }} />
-          <div style={{ maxWidth: 640, color: "#ccc", fontSize: 13, textAlign: "center" }}>{lightbox.prompt || "—"}</div>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "center", fontSize: 12, color: "#999" }}>
-            {lightbox.model && <span>Model: {lightbox.model}</span>}
-            {lightbox.seed != null && <span>Seed: {lightbox.seed}</span>}
-            {lightbox.createdAt && <span>{fmtDate(lightbox.createdAt)}</span>}
-            <a className="m3-btn m3-btn-outlined" href={lightbox.url} download style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12, textDecoration: "none", color: "#fff" }}>
-              <Download size={13} /> Download
-            </a>
-            <button className="m3-btn m3-btn-outlined" onClick={() => setLightbox(null)} style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
-              <X size={13} /> Close
-            </button>
+        <div
+          onClick={() => setLightbox(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image preview"
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, padding: 24 }}
+        >
+          {/* Stops clicks inside the preview from closing it (download / text selection). */}
+          <div
+            onClick={(event) => event.stopPropagation()}
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: "92%" }}
+          >
+            <img src={lightbox.url} alt={lightbox.prompt || "generated image"} style={{ maxWidth: "100%", maxHeight: "78vh", borderRadius: 10, objectFit: "contain" }} />
+            <div style={{ maxWidth: 640, color: "#ccc", fontSize: 13, textAlign: "center" }}>{lightbox.prompt || "—"}</div>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "center", fontSize: 12, color: "#999" }}>
+              {lightbox.model && <span>Model: {lightbox.model}</span>}
+              {lightbox.seed != null && <span>Seed: {lightbox.seed}</span>}
+              {lightbox.createdAt && <span>{fmtDate(lightbox.createdAt)}</span>}
+              <a className="m3-btn m3-btn-outlined" href={lightbox.url} download style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12, textDecoration: "none", color: "#fff" }}>
+                <Download size={13} /> Download
+              </a>
+              <button className="m3-btn m3-btn-outlined" onClick={() => setLightbox(null)} style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
+                <X size={13} /> Close
+              </button>
+            </div>
           </div>
         </div>
       )}

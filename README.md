@@ -68,6 +68,8 @@ It unifies four major local AI capabilities into one high-performance desktop in
 *   **🌐 Web Search in Chat:** Optional live web search (DuckDuckGo) so local models can answer with up-to-date sources.
 *   **🧩 Core Features + Real External Plugins:** Every built-in feature (image/text/voice generation, chat, model downloads, history…) is a **core system capability** — always installed, always on, never a toggleable plugin. Optional third-party plugins live in the `plugins/` folder (see `plugins/README.md`): drop a folder with a `plugin.json` (+ optional `run.cjs` script), refresh the Plugins tab, and enable/disable or even **run** them from the UI.
 *   **🌗 Appearance Themes:** Switch the whole UI between light, dark, high-contrast and AMOLED looks.
+*   **⌨️ Keyboard-first:** press **Ctrl/Cmd + K** for a command palette that jumps to any tab or action, **Ctrl/Cmd + B** to toggle the sidebar and **Ctrl/Cmd + Shift + L** to switch light/dark. The last tab you used is restored on reload.
+*   **💾 Backup & Restore:** export your settings, plugins, histories and generated media as one portable `.tar.gz` and restore it on any machine (Settings → Backup & Restore). Model weights and backends are never included, so archives stay small; restores are previewed first and sandboxed to the workspace data folders.
 *   **🖥️ Desktop Launcher:** One click creates a launcher shortcut on your desktop.
 *   **🗃️ Model Load History:** See every model you've loaded in Text/Image/Speech/TTS with timestamps.
 *   **🌍 Multi-language TTS:** 50+ Kokoro voices across 9 languages — **French is on by default** (Kokoro `ff_siwis` voice) — plus one-click system-voice playback for French, Spanish, German, Italian, Portuguese, Japanese, Chinese and more.
@@ -295,6 +297,20 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 > **HF URL Import:** In the Model Manager, paste any `https://huggingface.co/<org>/<repo>` model **page** link (or a direct `/resolve/...` file link) — the studio resolves it to the best downloadable file, detects the model kind from the extension, and downloads it into the correct folder automatically. Tick several library models and press **Download selected** to fetch them **in parallel**.
 
 ---
+
+## ⌨️ Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl/Cmd + K` | Open the command palette (any tab or quick action) |
+| `Ctrl/Cmd + B` | Show / hide the sidebar |
+| `Ctrl/Cmd + Shift + L` | Switch light / dark theme |
+| `↑` `↓` `Enter` | Move through and run a palette entry |
+| `Esc` | Close the palette, a lightbox or a dialog |
+
+> Backups live in **Settings → Backup & Restore**: choose *Settings only* for a
+> tiny archive of your configuration and histories, or *Settings + generated
+> media* to include images, transcriptions, TTS audio and videos.
 
 ## 📚 Documentation
 

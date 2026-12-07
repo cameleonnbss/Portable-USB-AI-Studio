@@ -20,11 +20,18 @@ import Agents from "./components/Agents";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
+import CommandPalette from "./components/CommandPalette";
+import {
+  Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown,
+  Server, Terminal, PackageCheck, Puzzle, Bot, Settings as SettingsIcon, Square, Sun,
+  PanelLeft, DatabaseBackup,
+} from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
 import "./App.css";
 
 function App() {
   const dialogResolverRef = useRef(null);
+  const dialogRef = useRef(null);
   const [dialog, setDialog] = useState(null);
 
   const closeDialog = useCallback((value) => {
@@ -48,6 +55,22 @@ function App() {
     });
   }, []);
 
+  // Dialogs can always be dismissed with Escape and a backdrop click.
+  useEffect(() => {
+    if (!dialog) return;
+    if (dialogRef.current) {
+      try { dialogRef.current.focus(); } catch (_) {}
+    }
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeDialog(dialog.type === "confirm" ? false : true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dialog, closeDialog]);
+
   // Theme State
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem("theme");
@@ -60,8 +83,20 @@ function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
-  // Navigation
-  const [activeTab, setActiveTab] = useState("generator");
+  // Navigation — the last tab you used is restored on reload
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      return localStorage.getItem("activeTab") || "generator";
+    } catch (_) {
+      return "generator";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("activeTab", activeTab);
+    } catch (_) {}
+  }, [activeTab]);
 
   // Plugin registry state (loaded from the server)
   const [plugins, setPlugins] = useState(null);
@@ -261,6 +296,29 @@ function App() {
     document.documentElement.style.setProperty("--app-font-size", `${fontSize}px`);
     localStorage.setItem("fontSize", String(fontSize));
   }, [fontSize]);
+
+  // Command palette (Ctrl/Cmd+K) and a few global shortcuts.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      const isMod = event.metaKey || event.ctrlKey;
+      if (!isMod || event.altKey) return;
+      const key = String(event.key || "").toLowerCase();
+      if (key === "k" && !event.shiftKey) {
+        event.preventDefault();
+        setPaletteOpen((previous) => !previous);
+      } else if (key === "b" && !event.shiftKey) {
+        event.preventDefault();
+        setSidebarVisible((previous) => !previous);
+      } else if (key === "l" && event.shiftKey) {
+        event.preventDefault();
+        setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark"));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [speechTranscriptions, setSpeechTranscriptions] = useState([]);
   const [selectedSpeechTranscript, setSelectedSpeechTranscript] = useState(null);
   const [showSpeechHistory, setShowSpeechHistory] = useState(false);
@@ -748,6 +806,46 @@ function App() {
     }
   }, [serverRunning, isStoppingServer, showAlert]);
 
+  // Everything reachable from the command palette, respecting plugin gates.
+  const paletteItems = useMemo(() => {
+    const tabs = [
+      { id: "generator", label: "Image Generator", hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
+      { id: "chat", label: "Text Chat", hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
+      { id: "speech", label: "Speech Transcriber", hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
+      { id: "tts", label: "Text to Speech", hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
+      { id: "video", label: "Video Generator", hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
+      { id: "gallery", label: "Gallery", hint: "Saved images", icon: Images },
+      { id: "models", label: "Model Manager", hint: "Download & load models", icon: FolderDown },
+      { id: "server", label: "Server", hint: "Runtime status & logs", icon: Server },
+      { id: "terminal", label: "Terminal", hint: "Run shell commands", icon: Terminal },
+      { id: "install", label: "Install & History", hint: "Component status", icon: PackageCheck },
+      { id: "plugins", label: "Plugins", hint: "External plugins", icon: Puzzle },
+      { id: "agents", label: "AI Agents", hint: "Coding agents", icon: Bot, gate: plugins?.agents },
+      { id: "settings", label: "Settings", hint: "Parameters & backup", icon: SettingsIcon },
+    ].filter((tab) => tab.gate?.enabled !== false);
+
+    const list = tabs.map((tab) => ({
+      id: `tab-${tab.id}`,
+      label: tab.label,
+      hint: tab.hint,
+      icon: tab.icon,
+      keywords: `open go to tab ${tab.id}`,
+      run: () => setActiveTab(tab.id),
+    }));
+
+    list.push(
+      { id: "action-backup", label: "Backup & restore", hint: "Open Settings → Backup & Restore", icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
+      { id: "action-sidebar", label: "Toggle sidebar", icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
+      { id: "action-theme", label: "Toggle light / dark theme", icon: Sun, shortcut: "Ctrl ⇧ L", keywords: "appearance dark light", run: () => setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark")) },
+    );
+
+    if (serverRunning) {
+      list.push({ id: "action-stop-server", label: "Stop local model server", icon: Square, keywords: "unload kill", run: handleStopServer });
+    }
+
+    return list;
+  }, [plugins, serverRunning, handleStopServer]);
+
   return (
     <div className="app-container">
       {/* Sidebar with Navigation Rail & Specs */}
@@ -767,6 +865,7 @@ function App() {
           setTheme={setTheme}
           sidebarVisible={sidebarVisible}
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
+          onOpenPalette={() => setPaletteOpen(true)}
           showTheme={plugins?.appearance?.enabled !== false}
         />
 
@@ -935,9 +1034,30 @@ function App() {
         </div>
       </div>
 
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        items={paletteItems}
+      />
+
       {dialog && (
-        <div className="app-dialog-backdrop" role="presentation">
-          <div className="app-dialog" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+        <div
+          className="app-dialog-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeDialog(dialog.type === "confirm" ? false : true);
+            }
+          }}
+        >
+          <div
+            className="app-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="app-dialog-title"
+            ref={dialogRef}
+            tabIndex={-1}
+          >
             <h3 id="app-dialog-title" className="app-dialog-title">{dialog.title}</h3>
             <p className="app-dialog-message">{dialog.message}</p>
             <div className="app-dialog-actions">

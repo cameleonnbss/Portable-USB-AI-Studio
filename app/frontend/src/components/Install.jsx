@@ -13,25 +13,32 @@ function Install({ showAlert = async () => {}, plugins = null }) {
   const [status, setStatus] = useState(null);
   const [history, setHistory] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [isLocalMode, setIsLocalMode] = useState(false);
-
-  useEffect(() => {
-    const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
-    setIsLocalMode(!isTauriDesktop);
-  }, []);
+  const [error, setError] = useState("");
+  // Decided on the first render so the "requires the local server" notice never
+  // flashes before the check runs.
+  const [isLocalMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.__TAURI_INTERNALS__ === undefined;
+  });
 
   const refresh = useCallback(async () => {
     setBusy(true);
+    setError("");
     try {
       const [statusRes, historyRes] = await Promise.all([getSetupStatus(), getModelHistory()]);
       setStatus(statusRes);
-      setHistory(historyRes.history || []);
+      setHistory(Array.isArray(historyRes?.history) ? historyRes.history : []);
     } catch (err) {
-      console.warn("Could not load setup status:", err.message);
+      setError(err?.message || "Could not read the component status from the local server.");
     } finally {
       setBusy(false);
     }
   }, []);
+
+  const formatHistoryDate = (value) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+  };
 
   useEffect(() => {
     if (isLocalMode) refresh();
@@ -58,7 +65,12 @@ function Install({ showAlert = async () => {}, plugins = null }) {
           </button>
         </div>
 
-        {!status ? (
+        {error && !status ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.8rem", color: "var(--md-sys-color-error)", background: "rgba(211,47,47,0.08)", border: "1px solid rgba(211,47,47,0.3)", borderRadius: 8, padding: "8px 10px" }}>
+            <span style={{ flex: 1 }}>{error}</span>
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} disabled={busy} style={{ height: 26, fontSize: 11 }}>Retry</button>
+          </div>
+        ) : !status ? (
           <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>Loading component status...</div>
         ) : (
           <>
@@ -75,7 +87,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {status.components.map((comp) => (
+              {(status.components || []).map((comp) => (
                 <div key={comp.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
                   {comp.installed ? <PackageCheck size={17} style={{ color: "#2e7d32" }} /> : <PackageX size={17} style={{ color: "#d32f2f" }} />}
                   <span style={{ flex: 1, fontSize: "0.82rem" }}>{comp.label}</span>
@@ -121,7 +133,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
               <div key={`${entry.at}-${i}`} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.78rem", padding: "7px 10px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)" }}>
                 <span style={{ fontWeight: 600, textTransform: "capitalize", minWidth: 48 }}>{entry.kind}</span>
                 <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={entry.name}>{entry.name || "(unknown)"}</span>
-                <span style={{ color: "var(--md-sys-color-outline)", fontSize: "0.68rem" }}>{new Date(entry.at).toLocaleString()}</span>
+                <span style={{ color: "var(--md-sys-color-outline)", fontSize: "0.68rem" }}>{formatHistoryDate(entry.at)}</span>
               </div>
             ))}
           </div>

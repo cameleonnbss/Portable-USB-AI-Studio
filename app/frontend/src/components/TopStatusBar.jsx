@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useState, useRef, useEffect } from "react";
-import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft } from "lucide-react";
+import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft, Search } from "lucide-react";
 import { THEMES } from "../themes";
 
 const truncateModelName = (name) => {
@@ -32,6 +32,7 @@ function TopStatusBar({
   setTheme,
   sidebarVisible,
   onToggleSidebar,
+  onOpenPalette = null,
   showTheme = true
 }) {
   const [showThemeMenu, setShowThemeMenu] = useState(false);
@@ -75,10 +76,22 @@ function TopStatusBar({
         <button
           onClick={onToggleSidebar}
           className="sidebar-toggle-btn"
-          title={sidebarVisible ? "Collapse Sidebar" : "Expand Sidebar"}
+          title={sidebarVisible ? "Collapse Sidebar" : "Expand Sidebar (Ctrl+B)"}
+          aria-label={sidebarVisible ? "Collapse sidebar" : "Expand sidebar"}
         >
           {sidebarVisible ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />}
         </button>
+
+        {onOpenPalette && (
+          <button
+            onClick={onOpenPalette}
+            className="sidebar-toggle-btn"
+            title="Search tabs and commands (Ctrl+K)"
+            aria-label="Open the command palette"
+          >
+            <Search size={18} />
+          </button>
+        )}
 
         <div className="current-model-info">
           <div className={getStatusClass()}></div>

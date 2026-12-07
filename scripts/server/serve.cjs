@@ -17,6 +17,8 @@ const os       = require("os");
 const path     = require("path");
 const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
+const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
+const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
 const llmHttpAgent = new http.Agent({
@@ -3761,6 +3763,12 @@ function proxyImageBackendRequest(req, res) {
   });
 
   proxyReq.on("error", (err) => {
+    // The proxied response may already have been piped (headers sent): writing a
+    // JSON error then would throw ERR_HTTP_HEADERS_SENT and crash the server.
+    if (res.headersSent) {
+      try { res.end(); } catch (_) {}
+      return;
+    }
     json(res, 502, { ok: false, error: `Image backend is not reachable: ${err.message}` });
   });
   proxyReq.on("timeout", () => {
@@ -7580,7 +7588,7 @@ function createDesktopLauncher() {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   // CORS preflight
   if (req.method === "OPTIONS") {
     res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "GET,POST" });
@@ -8551,9 +8559,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/terminal" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    const command = String(body.command || "").trim();
-    if (!command) return json(res, 400, { ok: false, error: "Empty command." });
-    if (command.length > 32000) return json(res, 400, { ok: false, error: "Command too long." });
     const timeoutMs = Math.max(1000, Math.min(Number(body.timeoutMs) || 30000, 600000));
     if (body.reset) { killTerminalShell(); return json(res, 200, { ok: true, shell: term.name || "none", reset: true }); }
     if (body.shell) {
@@ -8574,6 +8579,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       pushServerLog("Terminal stopped by user", "term");
       return json(res, 200, { ok: true, stopped: true });
     }
+    // Control payloads above never carry a command; only real commands are
+    // validated here, so session start/stop works on an untouched terminal.
+    const command = String(body.command || "").trim();
+    if (!command) return json(res, 400, { ok: false, error: "Empty command." });
+    if (command.length > 32000) return json(res, 400, { ok: false, error: "Command too long." });
     pushServerLog("$ " + command, "term");
 
     // Serialize commands: only one runs at a time inside the persistent shell.
@@ -8764,9 +8774,12 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/download-model" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    const { url } = body;
+    const url = String(body.url || "").trim();
     if (!url) return json(res, 400, { error: "URL is required" });
-    
+    if (!/^https?:\/\//i.test(url)) {
+      return json(res, 400, { ok: false, error: "URL must start with http:// or https://" });
+    }
+
     startModelDownload(url);
     return json(res, 200, { ok: true, message: "Download started" });
   }
@@ -9090,6 +9103,73 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return json(res, 200, getSetupStatus());
   }
 
+  // ── Backup & Restore ─────────────────────────────────────────────────────
+  // GET /api/backup/info — what a backup would contain, per scope
+  if (req.url === "/api/backup/info" && req.method === "GET") {
+    try {
+      return json(res, 200, { ok: true, backup: getBackupOverview(ROOT) });
+    } catch (err) {
+      console.error("  [api] Backup overview failed:", err);
+      return json(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // GET /api/backup/export?scope=config|workspace — download a .tar.gz backup
+  if (req.url.startsWith("/api/backup/export") && req.method === "GET") {
+    try {
+      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const scope = parsed.searchParams.get("scope") === "workspace" ? "workspace" : "config";
+      const archive = createBackup(ROOT, { scope });
+      console.log(`  [api] Backup exported (${scope}): ${archive.fileCount} file(s), ${formatBytes(archive.archiveBytes)}`);
+      res.writeHead(200, {
+        "Content-Type": "application/gzip",
+        "Content-Length": archive.buffer.length,
+        "Content-Disposition": `attachment; filename="${archive.filename}"`,
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": "*",
+      });
+      return res.end(archive.buffer);
+    } catch (err) {
+      console.error("  [api] Backup export failed:", err);
+      return json(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // POST /api/backup/import?dryRun=1 — restore a .tar.gz backup into the workspace
+  if (req.url.startsWith("/api/backup/import") && req.method === "POST") {
+    let tempPath = null;
+    try {
+      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const dryRun = parsed.searchParams.get("dryRun") === "1";
+      tempPath = path.join(os.tmpdir(), `ai-studio-restore-${Date.now()}-${Math.random().toString(36).slice(2)}.tar.gz`);
+      await new Promise((resolve, reject) => {
+        const out = fs.createWriteStream(tempPath);
+        let bytes = 0;
+        req.on("data", (chunk) => {
+          bytes += chunk.length;
+          if (bytes > MAX_BACKUP_BYTES) {
+            req.destroy();
+            out.destroy();
+            reject(new Error(`Backup file is too large. Limit is ${Math.round(MAX_BACKUP_BYTES / (1024 * 1024))} MB.`));
+          }
+        });
+        req.on("error", reject);
+        req.on("aborted", () => reject(new Error("Restore cancelled")));
+        out.on("error", reject);
+        out.on("finish", resolve);
+        req.pipe(out);
+      });
+      const result = restoreBackup(ROOT, fs.readFileSync(tempPath), { dryRun });
+      console.log(`  [api] Backup ${dryRun ? "inspected" : "restored"}: ${result.restoredCount} file(s)${dryRun ? "" : " written"}`);
+      return json(res, 200, result);
+    } catch (err) {
+      console.error("  [api] Backup restore failed:", err);
+      return json(res, /too large/i.test(err.message) ? 413 : 400, { ok: false, error: err.message });
+    } finally {
+      if (tempPath) { try { fs.unlinkSync(tempPath); } catch (_) {} }
+    }
+  }
+
   // GET/POST /api/plugins — plugin registry
   if (req.url === "/api/plugins" && req.method === "GET") {
     return json(res, 200, { ok: true, plugins: getPlugins() });
@@ -9097,7 +9177,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/plugins" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    const ok = savePlugins(body.plugins || body);
+    const payload = body.plugins || body;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json(res, 400, { ok: false, error: "plugins must be an object keyed by plugin name." });
+    }
+    const ok = savePlugins(payload);
     return json(res, ok ? 200 : 500, { ok, plugins: getPlugins() });
   }
 
@@ -9351,6 +9435,24 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (err) { res.writeHead(404); res.end("Not found"); return; }
     res.writeHead(200, { "Content-Type": mime, "Access-Control-Allow-Origin": "*" });
     res.end(data);
+  });
+}
+
+// Never let an unexpected handler error crash the process or leave a request
+// hanging: async handlers that throw would otherwise reject with nobody
+// listening (the browser waits forever and Node logs an unhandled rejection).
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    console.error("  [api] Unhandled request error:", req.method, String(req.url || "").split("?")[0], err);
+    try {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      json(res, 500, { ok: false, error: "Internal server error while handling this request." });
+    } catch (_) {
+      try { res.end(); } catch (_) {}
+    }
   });
 });
 

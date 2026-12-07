@@ -18,14 +18,19 @@ function ServerTab({ showAlert = async () => {} }) {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyLlm, setBusyLlm] = useState(false);
+  const [error, setError] = useState("");
+  // Timestamp of the last "Clear view" — logs older than this stay hidden even
+  // though the status poll keeps returning the full server buffer.
+  const [logsClearedAt, setLogsClearedAt] = useState(0);
   const logRef = useRef(null);
 
   const refresh = useCallback(async () => {
     try {
       const res = await getServerStatus();
       setStatus(res);
+      setError("");
     } catch (err) {
-      console.warn("Could not load server status:", err);
+      setError(err?.message || "Could not reach the local server.");
     } finally {
       setLoading(false);
     }
@@ -37,9 +42,11 @@ function ServerTab({ showAlert = async () => {} }) {
     return () => clearInterval(t);
   }, [refresh]);
 
+  const visibleLogs = (status?.logs || []).filter((entry) => Number(entry.t) > logsClearedAt);
+
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [status?.logs]);
+  }, [status?.logs, logsClearedAt]);
 
   const handleStopLlm = async () => {
     setBusyLlm(true);
@@ -91,9 +98,17 @@ function ServerTab({ showAlert = async () => {} }) {
           <RefreshCw size={14} className={loading || busyLlm ? "progress-spinner" : ""} /> Refresh
         </button>
         <span style={{ fontSize: 12, color: "var(--md-sys-color-on-surface-variant)" }}>
-          {loading ? "Loading…" : ready ? "At least one runtime is online." : "No runtime is currently running."}
+          {loading && !status ? "Loading…" : error ? "Cannot reach the local server." : ready ? "At least one runtime is online." : "No runtime is currently running."}
         </span>
       </div>
+
+      {error && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--md-sys-color-error)", background: "rgba(211,47,47,0.08)", border: "1px solid rgba(211,47,47,0.3)", borderRadius: 8, padding: "8px 10px" }}>
+          <AlertTriangle size={14} />
+          <span style={{ flex: 1 }}>{error}</span>
+          <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} style={{ height: 26, fontSize: 11 }}>Retry</button>
+        </div>
+      )}
 
       {/* llama.cpp card */}
       <div className="m3-card" style={{ margin: 0, padding: 16 }}>
@@ -126,12 +141,7 @@ function ServerTab({ showAlert = async () => {} }) {
             <button className="m3-btn" disabled style={{ display: "flex", gap: 6, alignItems: "center" }}><LoaderCircle size={14} className="progress-spinner" /> Starting…</button>
           ) : (
             <button className="m3-btn m3-btn-filled" onClick={handleStartLlm} disabled={busyLlm} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <Play size={14} /> Start llama
-            </button>
-          )}
-          {llm.model && !llm.ready && !llm.running && (
-            <button className="m3-btn m3-btn-outlined" onClick={handleStartLlm} disabled={busyLlm} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <RotateCcw size={14} /> Restart
+              {llm.error ? <RotateCcw size={14} /> : <Play size={14} />} {llm.error ? "Retry start" : "Start llama"}
             </button>
           )}
           {!llm.model && <span style={{ fontSize: 12, color: "var(--md-sys-color-outline)" }}>No text model loaded — load one in Model Manager → Text Models first.</span>}
@@ -159,15 +169,25 @@ function ServerTab({ showAlert = async () => {} }) {
       <div className="m3-card" style={{ margin: 0, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <strong style={{ flex: 1, fontSize: 13 }}>Log tail (live, in-memory)</strong>
-          <button className="m3-btn m3-btn-outlined" onClick={() => setStatus((s) => (s ? { ...s, logs: [] } : s))} style={{ display: "flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
+          <button
+            className="m3-btn m3-btn-outlined"
+            onClick={() => setLogsClearedAt(Date.now())}
+            disabled={visibleLogs.length === 0}
+            title="Hide the current log lines (new output still appears)"
+            style={{ display: "flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}
+          >
             <Trash2 size={13} /> Clear view
           </button>
         </div>
         <div ref={logRef} style={{ height: 320, overflow: "auto", background: "#111", borderRadius: 8, padding: 10, fontSize: 11.5, fontFamily: "monospace", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-          {(status?.logs || []).length === 0 ? (
-            <span style={{ color: "#888" }}>No runtime logs captured yet. Start a runtime or run a terminal command to see output here.</span>
+          {visibleLogs.length === 0 ? (
+            <span style={{ color: "#888" }}>
+              {logsClearedAt > 0
+                ? "Log view cleared — new output will appear here."
+                : "No runtime logs captured yet. Start a runtime or run a terminal command to see output here."}
+            </span>
           ) : (
-            status.logs.map((entry, i) => (
+            visibleLogs.map((entry, i) => (
               <div key={i} style={{ color: KIND_COLOR[entry.kind] || "#ccc" }}>
                 <span style={{ color: "#666" }}>[{new Date(entry.t).toLocaleTimeString()}]</span> {entry.line}
               </div>

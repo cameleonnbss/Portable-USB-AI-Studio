@@ -43,13 +43,13 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
   const [tasks, setTasks] = useState([]);
   const [videos, setVideos] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [isLocalMode, setIsLocalMode] = useState(false);
+  // Decided on the first render so the "requires the local server" notice never
+  // flashes before the check runs.
+  const [isLocalMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.__TAURI_INTERNALS__ === undefined;
+  });
   const pollRef = useRef(null);
-
-  useEffect(() => {
-    const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
-    setIsLocalMode(!isTauriDesktop);
-  }, []);
 
   const refreshVideos = useCallback(async () => {
     try {
@@ -136,6 +136,11 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
     }
   };
 
+  const formatVideoDate = (value) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+  };
+
   const handleDelete = async (video) => {
     const ok = await showConfirm({
       title: "Delete Video",
@@ -163,6 +168,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
   }
 
   const activeTasks = tasks.filter((t) => t.status === "starting" || t.status === "running");
+  const failedTasks = tasks.filter((t) => t.status === "failed" || t.status === "error");
 
   return (
     <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16, overflowY: "auto" }}>
@@ -173,6 +179,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
           <button
             className="m3-btn m3-btn-outlined"
             onClick={() => setConfigOpen(!configOpen)}
+            aria-expanded={configOpen}
             style={{ display: "flex", alignItems: "center", gap: 6 }}
           >
             <Settings2 size={15} /> Provider Settings
@@ -307,6 +314,19 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
         </div>
       )}
 
+      {/* Failed tasks used to disappear silently — they are surfaced with their error. */}
+      {failedTasks.length > 0 && (
+        <div className="m3-card" style={{ margin: 0 }}>
+          <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Failed Tasks</h3>
+          {failedTasks.map((task) => (
+            <div key={task.id} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "8px 0", borderBottom: "1px solid var(--md-sys-color-outline-variant)", fontSize: "0.78rem" }}>
+              <span style={{ fontWeight: 600 }}>{task.prompt?.slice(0, 80) || task.id}</span>
+              <span style={{ color: "var(--md-sys-color-error)", wordBreak: "break-word" }}>{task.error || "Generation failed"}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {videoHistoryEnabled && (
       <div className="m3-card" style={{ margin: 0 }}>
         <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Video History</h3>
@@ -318,8 +338,12 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
             {videos.map((video) => (
               <div key={video.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
-                {video.url && String(video.url).toLowerCase().endsWith(".gif") ? (
-                  <img src={video.url} alt="Local animated video" style={{ width: "100%", borderRadius: 8, background: "#000" }} />
+                {!video.url ? (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, borderRadius: 8, background: "#000", color: "#888", fontSize: "0.75rem" }}>
+                    Video file not found
+                  </div>
+                ) : String(video.url).toLowerCase().endsWith(".gif") ? (
+                  <img src={video.url} alt={video.prompt || "Local animated video"} style={{ width: "100%", borderRadius: 8, background: "#000" }} />
                 ) : (
                   <video src={video.url} controls preload="metadata" style={{ width: "100%", borderRadius: 8, background: "#000" }} />
                 )}
@@ -327,7 +351,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   {video.prompt || video.id}
                 </span>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)" }}>{video.model} • {new Date(video.createdAt).toLocaleString()}</span>
+                  <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)" }}>{[video.model, formatVideoDate(video.createdAt)].filter(Boolean).join(" • ")}</span>
                   <button className="m3-btn m3-btn-outlined" onClick={() => handleDelete(video)} style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: "0.72rem" }}>
                     <Trash2 size={13} /> Delete
                   </button>

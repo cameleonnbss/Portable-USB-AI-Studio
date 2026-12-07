@@ -128,6 +128,40 @@ export async function cleanupCandidates(ids) {
   return await readJsonResponse(res, "The local server returned invalid cleanup data.");
 }
 
+// ── Backup & Restore ──────────────────────────────────────────────────────────
+
+export async function getBackupInfo() {
+  const res = await fetch("/api/backup/info");
+  const data = await readJsonResponse(res, "The local server returned invalid backup data.");
+  return data.backup;
+}
+
+// Returns the archive as a Blob plus the filename the server suggested.
+export async function exportBackup(scope = "config") {
+  const res = await fetch(`/api/backup/export?scope=${encodeURIComponent(scope)}`);
+  if (!res.ok) {
+    let message = `Backup failed (HTTP ${res.status})`;
+    try {
+      const data = JSON.parse(await res.text());
+      if (data?.error) message = data.error;
+    } catch (_) {}
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  return { blob, filename: match ? match[1] : `ai-studio-backup-${scope}.tar.gz` };
+}
+
+// Sends a .tar.gz file to the server. dryRun only inspects the archive.
+export async function importBackup(file, { dryRun = false } = {}) {
+  const res = await fetch(`/api/backup/import${dryRun ? "?dryRun=1" : ""}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/gzip" },
+    body: file,
+  });
+  return await readJsonResponse(res, "The local server returned invalid restore data.");
+}
+
 // Get CPU and GPU specifications
 export async function getHardwareSpecs() {
   if (cachedSpecs) return cachedSpecs;

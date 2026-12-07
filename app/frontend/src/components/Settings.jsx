@@ -10,7 +10,7 @@ import {
   ChevronDown, Image, Type, Settings2, Gauge, Brain, Sparkles,
   Monitor, HardDrive, MemoryStick, Thermometer, Hash, Layers,
   ChevronRight, Box, Wand2, Lightbulb, RotateCcw, Check, Palette, Volume2,
-  DownloadCloud, RefreshCw
+  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck
 } from "lucide-react";
 import {
   stopServer,
@@ -24,6 +24,9 @@ import {
   downloadBackend,
   getDownloadProgress,
   getBackendOptions,
+  getBackupInfo,
+  exportBackup,
+  importBackup,
 } from "../services/api";
 import { THEMES } from "../themes";
 
@@ -313,6 +316,7 @@ function Settings({
       text: localStorage.getItem("settings_section_text") === "true",
       speech: localStorage.getItem("settings_section_speech") === "true",
       tts: localStorage.getItem("settings_section_tts") === "true",
+      backup: localStorage.getItem("settings_section_backup") === "true",
     };
   });
 
@@ -323,6 +327,88 @@ function Settings({
       return { ...prev, [section]: nextState };
     });
   };
+
+  // ─── Backup & Restore ───
+  const [backupInfo, setBackupInfo] = useState(null);
+  const [backupBusy, setBackupBusy] = useState("");
+  const [restoreFile, setRestoreFile] = useState(null);
+  const [restorePreview, setRestorePreview] = useState(null);
+  const [restoreResult, setRestoreResult] = useState(null);
+
+  const loadBackupInfo = useCallback(async () => {
+    try {
+      setBackupInfo(await getBackupInfo());
+    } catch (_) {
+      setBackupInfo(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBackupInfo();
+  }, [loadBackupInfo]);
+
+  const handleExportBackup = useCallback(async (scope) => {
+    setBackupBusy(`export-${scope}`);
+    try {
+      const { blob, filename } = await exportBackup(scope);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showAlert({ title: "Backup Created", message: `Saved ${filename}. Keep this file somewhere safe — you can restore it on any machine running the studio.` });
+    } catch (err) {
+      showAlert({ title: "Backup Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setBackupBusy("");
+    }
+  }, [showAlert]);
+
+  const handleSelectRestoreFile = useCallback(async (file) => {
+    setRestoreFile(file || null);
+    setRestorePreview(null);
+    setRestoreResult(null);
+    if (!file) return;
+    setBackupBusy("inspect");
+    try {
+      setRestorePreview(await importBackup(file, { dryRun: true }));
+    } catch (err) {
+      setRestoreFile(null);
+      showAlert({ title: "Invalid Backup", message: err.message || String(err), danger: true });
+    } finally {
+      setBackupBusy("");
+    }
+  }, [showAlert]);
+
+  const handleRestoreBackup = useCallback(async () => {
+    if (!restoreFile || !restorePreview) return;
+    const ok = await showConfirm({
+      title: "Restore Backup?",
+      message: `This overwrites ${restorePreview.restoredCount} file(s) in your workspace with the backup contents (settings, histories and saved media). Model weights and backends are never touched. Continue?`,
+      confirmLabel: "Restore",
+      danger: true,
+    });
+    if (!ok) return;
+    setBackupBusy("restore");
+    try {
+      const result = await importBackup(restoreFile);
+      setRestoreResult(result);
+      setRestorePreview(null);
+      setRestoreFile(null);
+      loadBackupInfo();
+      showAlert({
+        title: "Backup Restored",
+        message: `${result.restoredCount} file(s) restored. Reload the studio (F5) to see the restored settings and history.`,
+      });
+    } catch (err) {
+      showAlert({ title: "Restore Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setBackupBusy("");
+    }
+  }, [restoreFile, restorePreview, showAlert, showConfirm, loadBackupInfo]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1506,6 +1592,153 @@ function Settings({
     );
   };
 
+  // ─── Backup Settings ───
+  const renderBackupSettings = () => {
+    const scopes = backupInfo?.scopes || [];
+    return (
+      <>
+        <SectionHeader
+          icon={DatabaseBackup}
+          title="Backup & Restore"
+          count={3}
+          color="#0ea5e9"
+          isExpanded={expandedSections.backup}
+          onToggle={() => toggleSection("backup")}
+        />
+
+        {expandedSections.backup && (
+          <div className="settings-expanded-content">
+            <div className="settings-two-column">
+              <div className="settings-column">
+                <div className="settings-subsection">
+                  <div className="settings-subsection-title">
+                    <DownloadCloud size={16} />
+                    Create a backup
+                  </div>
+                  {scopes.length === 0 ? (
+                    <span className="settings-option-desc">Reading workspace data…</span>
+                  ) : (
+                    scopes.map((scope) => (
+                      <div
+                        key={scope.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "16px",
+                          padding: "14px",
+                          marginBottom: "10px",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "12px",
+                          background: "var(--md-sys-color-surface-container-low)",
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: "8px" }}>
+                            <Archive size={14} />
+                            {scope.label}
+                          </div>
+                          <span className="settings-option-desc" style={{ display: "block", marginTop: "2px" }}>
+                            {scope.description}
+                          </span>
+                          <span className="settings-value-badge" style={{ marginTop: "6px", display: "inline-block" }}>
+                            {scope.fileCount} file(s) · {formatBytes(scope.sizeBytes)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="m3-btn m3-btn-outlined"
+                          disabled={Boolean(backupBusy)}
+                          onClick={() => handleExportBackup(scope.id)}
+                        >
+                          {backupBusy === `export-${scope.id}` ? "Preparing…" : "Download"}
+                        </button>
+                      </div>
+                    ))
+                  )}
+                  <span className="settings-option-desc" style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
+                    <ShieldCheck size={14} style={{ marginTop: "2px", flexShrink: 0 }} />
+                    Backups never include model weights or backend binaries, so they stay small and portable.
+                  </span>
+                </div>
+              </div>
+
+              <div className="settings-column">
+                <div className="settings-subsection">
+                  <div className="settings-subsection-title">
+                    <Upload size={16} />
+                    Restore a backup
+                  </div>
+
+                  <label
+                    className="m3-btn m3-btn-outlined"
+                    style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: "pointer", marginBottom: "12px" }}
+                  >
+                    <FileArchive size={16} />
+                    {backupBusy === "inspect" ? "Reading backup…" : "Choose a .tar.gz backup…"}
+                    <input
+                      type="file"
+                      accept=".gz,.tgz,application/gzip,application/x-gzip"
+                      style={{ display: "none" }}
+                      disabled={Boolean(backupBusy)}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] || null;
+                        event.target.value = "";
+                        handleSelectRestoreFile(file);
+                      }}
+                    />
+                  </label>
+
+                  {restoreFile && (
+                    <div style={{ fontSize: "0.8rem", marginBottom: "10px", opacity: 0.8 }}>{restoreFile.name}</div>
+                  )}
+
+                  {restorePreview && (
+                    <div
+                      style={{
+                        padding: "14px",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "12px",
+                        background: "var(--md-sys-color-surface-container-low)",
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, marginBottom: "6px" }}>Backup contents</div>
+                      <div className="settings-option-desc">Created {new Date(restorePreview.manifest?.createdAt || Date.now()).toLocaleString()}</div>
+                      <div className="settings-option-desc">Scope: {restorePreview.manifest?.scope || "unknown"}</div>
+                      <div className="settings-value-badge" style={{ margin: "8px 0", display: "inline-block" }}>
+                        {restorePreview.restoredCount} file(s) · {formatBytes(restorePreview.totalBytes)}
+                      </div>
+                      <div className="settings-option-desc">Areas: {(restorePreview.areas || []).join(", ") || "none"}</div>
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-filled"
+                        style={{ marginTop: "12px" }}
+                        disabled={Boolean(backupBusy)}
+                        onClick={handleRestoreBackup}
+                      >
+                        {backupBusy === "restore" ? "Restoring…" : "Restore now"}
+                      </button>
+                    </div>
+                  )}
+
+                  {restoreResult && (
+                    <div className="settings-option-desc" style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                      <Check size={14} /> Restored {restoreResult.restoredCount} file(s).
+                    </div>
+                  )}
+
+                  <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
+                    Restoring overwrites matching files in your workspace. Existing models and generated media that are not part of the backup are kept.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
   const renderAppearanceSettings = () => (
     <>
       <SectionHeader 
@@ -1649,6 +1882,9 @@ function Settings({
 
       {/* Text to Speech Settings Section */}
       {renderTtsSettings()}
+
+      {/* Backup & Restore Section */}
+      {renderBackupSettings()}
     </div>
   );
 }
