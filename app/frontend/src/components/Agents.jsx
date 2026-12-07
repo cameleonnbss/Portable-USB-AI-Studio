@@ -7,6 +7,7 @@
 import React, { memo, useState, useEffect, useCallback, useRef } from "react";
 import { Bot, Terminal, LoaderCircle, RefreshCw, DownloadCloud, Play, ChevronDown, Zap, Plug, PlugZap } from "lucide-react";
 import { getAgents, runAgent, getAgentTasks, installAgent, connectAgent } from "../services/api";
+import CliAgentsPanel from "./CliAgentsPanel";
 
 function Agents({ showAlert, plugins = null }) {
   const oneClickEnabled = plugins ? plugins.agentOneClick?.enabled !== false : true;
@@ -226,6 +227,8 @@ function Agents({ showAlert, plugins = null }) {
           local models or cloud APIs and can edit files in the studio's workspace.
         </p>
       </div>
+
+      <CliAgentsPanel showAlert={showAlert} />
 
       {/* Local server connection banner */}
       {connectEnabled && (

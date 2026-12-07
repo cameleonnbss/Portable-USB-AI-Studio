@@ -4,6 +4,53 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.21.0] — 2026-12-07
+
+### Added
+
+- **Real local video models** (`scripts/server/video-catalog.cjs` + `scripts/video/diffusers_worker.py`):
+  Wan 2.1 1.3B/14B, Wan 2.2 TI2V 5B, LTX-Video 0.9.5, CogVideoX 2B/5B,
+  HunyuanVideo, Mochi 1, Stable Video Diffusion XT and AnimateDiff Lightning,
+  plus MiniMax Hailuo 02/H3 and Wan 2.5 in the same picker. Each model carries
+  its weight size, minimum VRAM, resolution, steps and a plain-language fit
+  verdict for this machine; weights download from Hugging Face three files at a
+  time with progress, and rendering streams live progress from the Python
+  worker.
+- **MP4 output with audio** (`scripts/server/video-render.cjs`): PNG sequences
+  become H.264 MP4 (`yuv420p`, `+faststart`) through ffmpeg, and a generated
+  soundtrack or a Music Studio track is muxed in as AAC. Without ffmpeg the
+  studio writes a GIF plus the WAV and says so — it never reports a video it
+  did not make.
+- **Soundtrack generation**: 8 procedurally synthesised music beds (cinematic,
+  epic, ambient, lo-fi, dark, tension, upbeat, playful) with preview, and a
+  **20-effect sound bank** (`scripts/server/sound-design.cjs`) — whoosh,
+  impact, explosion, rain, thunder, wind, birds, city, engine, heartbeat,
+  laser, glitch, UI clicks, alarm… rendered offline to WAV.
+- **Agent terminals for installed CLIs** (`scripts/server/cli-agents.cjs`,
+  `scripts/server/cli-sessions.cjs`): scans PATH, `~/.local/bin`, `~/.bun/bin`,
+  `~/.cargo/bin`, npm/pip globals and `app/agents/bin` for Claude Code, Codex,
+  Qwen Code, OpenCode, Aider, Gemini CLI, Crush, Goose, Cursor Agent and
+  Copilot CLI, then opens a real pseudo-terminal session per agent, streams its
+  output, forwards keystrokes and can point it at the local llama.cpp server.
+- **System actions**: `/api/system/info` and `/api/system/open` (file manager,
+  native terminal, http(s) URL), plus Home / OS files / OS terminal buttons in
+  the Terminal tab.
+- **Installable plugins** (`scripts/server/plugin-runtime.cjs`): install from a
+  git URL or npm package into `plugins/`, declare named actions with their own
+  command and payload schema, run them with a timeout and parsed JSON, and
+  expose every enabled action to agents.
+- **New agent tools**: `video_models`, `generate_sound`, `render_local_video`
+  (reviewed, permission-gated).
+
+### Checks
+
+- `node --test scripts/tests/*.test.cjs` — **241 tests, 0 failures** (43 new).
+- `node scripts/dev/media-e2e.cjs` — **43 checks** against a live studio:
+  catalog, WAV effects, stereo soundtrack, fake-CLI detection, live terminal
+  session with input, plugin action, system info and every error path.
+- `STUDIO_FFMPEG=… node scripts/dev/video-render-e2e.cjs` — real MP4 verified
+  with ffprobe: H.264 video and AAC soundtrack, both 2.000 s.
+
 ## [1.20.0] — 2026-12-07
 
 ### Added

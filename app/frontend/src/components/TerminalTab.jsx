@@ -5,8 +5,8 @@
  */
 
 import React, { memo, useState, useRef, useEffect } from "react";
-import { Terminal, ChevronRight, Trash2, LoaderCircle, RefreshCw, Square, FolderOpen, Copy, Check } from "lucide-react";
-import { runTerminalCommand, getTerminalStatus, resetTerminalSession, switchTerminalShell, startTerminalSession, stopTerminalSession, streamTerminalCommand } from "../services/api";
+import { Terminal, ChevronRight, Trash2, LoaderCircle, RefreshCw, Square, FolderOpen, Copy, Check, Home, ExternalLink } from "lucide-react";
+import { runTerminalCommand, getTerminalStatus, resetTerminalSession, switchTerminalShell, startTerminalSession, stopTerminalSession, streamTerminalCommand, openSystemTarget } from "../services/api";
 
 const HISTORY_KEY = "studio.terminal.history";
 const MAX_LINES = 2000;
@@ -259,6 +259,31 @@ function TerminalTab({ showAlert = async () => {} }) {
             <FolderOpen size={13} /> Project root
           </button>
         )}
+        <button className="m3-btn m3-btn-outlined" onClick={() => run("cd ~ && pwd")} disabled={busy} title="Jump to your home folder — this is the real computer, not a sandbox" style={{ display: "flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
+          <Home size={13} /> Home
+        </button>
+        <button
+          className="m3-btn m3-btn-outlined"
+          onClick={async () => {
+            try { await openSystemTarget("folder", rootRef.current || ""); }
+            catch (err) { addLines([{ kind: "err", text: err.message || String(err) }]); }
+          }}
+          title="Open the current folder in your operating system's file manager"
+          style={{ display: "flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}
+        >
+          <FolderOpen size={13} /> OS files
+        </button>
+        <button
+          className="m3-btn m3-btn-outlined"
+          onClick={async () => {
+            try { await openSystemTarget("terminal", rootRef.current || ""); }
+            catch (err) { addLines([{ kind: "err", text: err.message || String(err) }]); }
+          }}
+          title="Open a native terminal window on this computer (needed for full-screen agent TUIs)"
+          style={{ display: "flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}
+        >
+          <ExternalLink size={13} /> OS terminal
+        </button>
         <button className="m3-btn m3-btn-outlined" onClick={stopRun} disabled={!busy} title="Interrupt the running command (kills the shell session)" style={{ display: "flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
           <Square size={13} /> Stop
         </button>

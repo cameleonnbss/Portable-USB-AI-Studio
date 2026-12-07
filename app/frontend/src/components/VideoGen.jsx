@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
-import { Clapperboard, Play, Trash2, Settings2, LoaderCircle, KeyRound, Video } from "lucide-react";
+import { Clapperboard, Play, Trash2, Settings2, LoaderCircle, KeyRound, Video, Download, RefreshCw, Music2, Volume2, Wand2 } from "lucide-react";
 import { VIDEO_PRESETS, LOCAL_SIZES, LOOP_MODES, videoDuration, framePlanLength, applyVideoPreset } from "../data/videoPresets";
 import {
   getVideoConfig,
@@ -14,6 +14,12 @@ import {
   getVideoTasks,
   listVideoHistory,
   deleteVideo,
+  getVideoCatalog,
+  getVideoBackend,
+  downloadVideoModel,
+  getVideoModelDownloads,
+  generateSoundtrack,
+  generateSoundEffect,
 } from "../services/api";
 
 const RATIOS = ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"];
@@ -47,6 +53,17 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
   const [tasks, setTasks] = useState([]);
   const [videos, setVideos] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [catalog, setCatalog] = useState({ models: [], soundtrackStyles: [], soundEffects: [] });
+  const [backend, setBackend] = useState(null);
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [downloads, setDownloads] = useState([]);
+  const [audioMode, setAudioMode] = useState("none");
+  const [audioStyle, setAudioStyle] = useState("cinematic");
+  const [audioPreview, setAudioPreview] = useState("");
+  const [audioBusy, setAudioBusy] = useState(false);
+  const [sfxBusy, setSfxBusy] = useState("");
+  const [sfxUrl, setSfxUrl] = useState("");
+  const [sfxLabel, setSfxLabel] = useState("");
   // Decided on the first render so the "requires the local server" notice never
   // flashes before the check runs.
   const [isLocalMode] = useState(() => {
@@ -63,6 +80,24 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
     } catch (err) {
       console.warn("Could not load video state:", err.message);
     }
+    try {
+      const res = await getVideoModelDownloads();
+      setDownloads(res.downloads || []);
+    } catch (_) {}
+  }, []);
+
+  const refreshCatalog = useCallback(async (refreshBackend = false) => {
+    try {
+      const cat = await getVideoCatalog();
+      setCatalog(cat);
+      const models = (cat.models || []).filter((model) => model.local);
+      const preferred = models.find((model) => model.id === cat.recommendation) || models[0];
+      setSelectedModelId((current) => current || (preferred ? preferred.id : ""));
+      const status = await getVideoBackend(refreshBackend);
+      setBackend(status);
+    } catch (err) {
+      console.warn("Could not load the video catalog:", err.message);
+    }
   }, []);
 
   useEffect(() => {
@@ -72,11 +107,12 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
         const res = await getVideoConfig();
         setConfig((prev) => ({ ...prev, ...(res.config || {}) }));
       } catch (_) {}
+      await refreshCatalog();
       await refreshVideos();
     })();
     pollRef.current = setInterval(refreshVideos, 8000);
     return () => clearInterval(pollRef.current);
-  }, [isLocalMode, refreshVideos]);
+  }, [isLocalMode, refreshVideos, refreshCatalog]);
 
   const handleSaveConfig = async () => {
     setSaving(true);
@@ -94,6 +130,49 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
 
   const applyPreset = (preset) => setConfig((prev) => applyVideoPreset(prev, preset));
 
+  const localModels = (catalog.models || []).filter((model) => model.local);
+  const selectedModel = localModels.find((model) => model.id === selectedModelId) || null;
+  const selectedDownload = downloads.find((entry) => entry.id === selectedModelId) || selectedModel?.download?.download || null;
+
+  const handleDownloadModel = async () => {
+    if (!selectedModel) return;
+    try {
+      const res = await downloadVideoModel(selectedModel.id);
+      setDownloads((prev) => [res.download, ...prev.filter((entry) => entry.id !== res.download.id)]);
+      showAlert({
+        title: "Download started",
+        message: `${selectedModel.label}: ${selectedModel.sizeGb} GB from Hugging Face, three files in parallel. Track progress right here — it keeps going if you close this tab.`,
+      });
+    } catch (err) {
+      showAlert({ title: "Download failed", message: err.message || String(err), danger: true });
+    }
+  };
+
+  const handlePreviewSoundtrack = async () => {
+    setAudioBusy(true);
+    try {
+      const res = await generateSoundtrack({ style: audioStyle, seconds: Number(config.duration) || 5 });
+      setAudioPreview(res.audio?.url || "");
+    } catch (err) {
+      showAlert({ title: "Soundtrack failed", message: err.message || String(err), danger: true });
+    } finally {
+      setAudioBusy(false);
+    }
+  };
+
+  const playSfx = async (effect) => {
+    setSfxBusy(effect.id);
+    try {
+      const res = await generateSoundEffect({ id: effect.id });
+      setSfxUrl(res.effect?.url || "");
+      setSfxLabel(`${res.effect?.label || effect.label} · ${res.effect?.seconds || effect.seconds}s`);
+    } catch (err) {
+      showAlert({ title: "Sound effect failed", message: err.message || String(err), danger: true });
+    } finally {
+      setSfxBusy("");
+    }
+  };
+
   const planLength = framePlanLength(config.frames, config.localMode, config.localSmooth, config.localFade);
   const playedDuration = videoDuration(planLength, config.fps);
   const localSizeLabel = `${config.width}×${config.height}`;
@@ -104,7 +183,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       showAlert({ title: "Prompt Required", message: "Write a prompt describing the video you want.", danger: true });
       return;
     }
-    const isLocal = config.provider === "local";
+    const isLocal = config.provider === "local" || config.provider === "local-model";
     if (!isLocal && !config.apiKey.trim() && !config.apiKeySet) {
       showAlert({
         title: "API Key Required",
@@ -121,6 +200,9 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
         ratio: config.ratio,
         provider: config.provider,
         model: config.model,
+        modelId: selectedModelId,
+        lowVram: config.lowVram === true,
+        soundtrack: audioMode === "none" ? null : { mode: audioMode, style: audioStyle },
         resolution: config.resolution,
         duration: config.duration,
         baseUrl: config.baseUrl,
@@ -136,11 +218,15 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
         localFade: config.localFade,
       });
       if (!res.ok) throw new Error(res.error || "Generation failed");
+      const selectedModel = catalog.models?.find((model) => model.id === selectedModelId);
       showAlert({
         title: isLocal ? "Local Video Started" : "Video Task Started",
-        message: isLocal
-          ? `Generating ${config.frames || 8} local frames with your image model — 100% offline, no API key. This takes a minute per frame.`
-          : `Task ${res.task?.id || ""} queued with ${res.task?.model || config.model}. Videos usually take a few minutes. Progress shows below.`,
+        message:
+          config.provider === "local-model"
+            ? `${selectedModel?.label || config.model} is rendering ${config.duration || 5}s of video with ${audioMode === "none" ? "no soundtrack" : "a generated soundtrack"}. First run loads the weights; progress shows in Active Tasks.`
+            : config.provider === "local"
+              ? `Generating ${config.frames || 8} local frames with your image model — 100% offline, no API key. This takes a minute per frame.`
+              : `Task ${res.task?.id || ""} queued with ${res.task?.model || config.model}. Videos usually take a few minutes. Progress shows below.`,
       });
       await refreshVideos();
     } catch (err) {
@@ -206,7 +292,8 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                 Provider
                 <select className="m3-input" value={config.provider} onChange={(e) => setConfig({ ...config, provider: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
-                  <option value="local">🖥️ Local (Stable Diffusion — offline, no key)</option>
+                  <option value="local-model">🎬 Local video model (Wan / LTX / CogVideoX — real text-to-video)</option>
+                  <option value="local">🖼️ Animate a still image (Stable Diffusion frames → Gif/MP4)</option>
                   <option value="minimax">MiniMax Hailuo (H3)</option>
                   <option value="custom">Custom / Generic Endpoint</option>
                 </select>
@@ -387,6 +474,185 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
             </div>
           </div>
         )}
+
+        {config.provider === "local-model" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, marginBottom: 12, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <strong style={{ fontSize: "0.85rem" }}>Local video model</strong>
+              <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
+                Real text-to-video through diffusers — Wan 2.1/2.2, LTX-Video, CogVideoX, HunyuanVideo, Mochi, AnimateDiff.
+              </span>
+              <span style={{ flex: 1 }} />
+              <button
+                className="m3-btn m3-btn-outlined"
+                onClick={() => refreshCatalog(true)}
+                style={{ height: 28, fontSize: "0.72rem", display: "flex", gap: 5, alignItems: "center" }}
+              >
+                <RefreshCw size={12} /> Re-check
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Model
+                <select
+                  className="m3-input"
+                  value={selectedModelId}
+                  onChange={(e) => setSelectedModelId(e.target.value)}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                >
+                  {localModels.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.label} · {model.sizeGb} GB · {model.vramGb} GB VRAM
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Duration: {config.duration}s
+                <input
+                  type="range" min={1} max={selectedModel?.maxSeconds || 10} step={1}
+                  value={Math.min(config.duration, selectedModel?.maxSeconds || 10)}
+                  onChange={(e) => setConfig({ ...config, duration: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.76rem", alignSelf: "end", paddingBottom: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={config.lowVram === true}
+                  onChange={(e) => setConfig({ ...config, lowVram: e.target.checked })}
+                  style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }}
+                />
+                Low VRAM (CPU offload — slower, fits smaller cards)
+              </label>
+            </div>
+
+            {selectedModel && (
+              <div style={{ fontSize: "0.74rem", lineHeight: 1.5, color: "var(--md-sys-color-on-surface-variant)" }}>
+                <div>
+                  <b>{selectedModel.resolution}</b> at {selectedModel.fps} fps · {selectedModel.steps} steps · {(selectedModel.capabilities || []).join(" + ")} · {selectedModel.license}
+                </div>
+                <div>{selectedModel.note}</div>
+                <div style={{ color: ["too-big", "cpu-only"].includes(selectedModel.fit?.verdict) ? "var(--md-sys-color-error)" : "inherit" }}>
+                  {selectedModel.fit?.reason}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              {selectedModel?.download?.installed ? (
+                <span style={{ fontSize: "0.74rem", color: "#2e7d32" }}>● Weights present ({selectedModel.download.downloadedGb} GB)</span>
+              ) : (
+                <button className="m3-btn m3-btn-filled" onClick={handleDownloadModel} style={{ height: 30, fontSize: "0.74rem", display: "flex", gap: 6, alignItems: "center" }}>
+                  <Download size={14} /> Download weights ({selectedModel?.sizeGb || "?"} GB)
+                </button>
+              )}
+              {selectedDownload && selectedDownload.status === "running" && (
+                <span style={{ fontSize: "0.72rem", flex: 1, minWidth: 180 }}>
+                  <span style={{ display: "block", height: 6, borderRadius: 3, background: "var(--md-sys-color-surface)", overflow: "hidden", marginBottom: 3 }}>
+                    <span style={{ display: "block", width: `${selectedDownload.progress || 0}%`, height: "100%", background: "var(--md-sys-color-primary)" }} />
+                  </span>
+                  {selectedDownload.filesDone}/{selectedDownload.filesTotal} files · {selectedDownload.progress}%
+                </span>
+              )}
+              {selectedDownload && selectedDownload.status === "failed" && (
+                <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-error)", flex: 1, minWidth: 200 }}>{selectedDownload.error}</span>
+              )}
+            </div>
+
+            <div style={{ fontSize: "0.72rem", color: backend?.backend?.ok ? "#2e7d32" : "var(--md-sys-color-error)", lineHeight: 1.5 }}>
+              {backend?.backend?.ok
+                ? `Python ${backend.backend.python} · torch ${backend.backend.torch} · diffusers ${backend.backend.diffusers} · ${backend.backend.device}${backend.backend.gpu ? ` (${backend.backend.gpu})` : ""}`
+                : `Backend not ready: ${backend?.backend?.hint || "checking…"}`}
+              <br />
+              {backend?.ffmpeg?.available
+                ? `ffmpeg ${backend.ffmpeg.version} found — MP4 with soundtrack enabled.`
+                : `ffmpeg missing — ${backend?.ffmpeg?.hint || "install it to get MP4 with audio"}.`}
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, marginBottom: 12, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Music2 size={16} />
+            <strong style={{ fontSize: "0.85rem" }}>Soundtrack</strong>
+            <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
+              Music is generated offline and muxed into the clip with ffmpeg.
+            </span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+              Audio
+              <select
+                className="m3-input"
+                value={audioMode}
+                onChange={(e) => setAudioMode(e.target.value)}
+                style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+              >
+                <option value="none">Silent (no audio track)</option>
+                <option value="soundtrack">Generate a music bed</option>
+                <option value="music">Use the newest Music Studio track</option>
+              </select>
+            </label>
+            {audioMode === "soundtrack" && (
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Style
+                <select
+                  className="m3-input"
+                  value={audioStyle}
+                  onChange={(e) => setAudioStyle(e.target.value)}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                >
+                  {(catalog.soundtrackStyles || []).map((style) => (
+                    <option key={style.id} value={style.id}>{style.label} · {style.bpm} BPM</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+              <button
+                className="m3-btn m3-btn-outlined"
+                onClick={handlePreviewSoundtrack}
+                disabled={audioBusy || audioMode !== "soundtrack"}
+                style={{ height: 30, fontSize: "0.74rem", display: "flex", gap: 5, alignItems: "center" }}
+              >
+                {audioBusy ? <LoaderCircle size={13} className="progress-spinner" /> : <Volume2 size={13} />} Preview bed
+              </button>
+              {audioPreview && <audio src={audioPreview} controls style={{ height: 32, flex: 1, minWidth: 160 }} />}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, marginBottom: 12, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Wand2 size={16} />
+            <strong style={{ fontSize: "0.85rem" }}>Sound effects</strong>
+            <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
+              {(catalog.soundEffects || []).length} synthesised effects — whooshes, impacts, rain, engines, UI clicks… no model, no network.
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {(catalog.soundEffects || []).map((effect) => (
+              <button
+                key={effect.id}
+                className="m3-btn m3-btn-outlined"
+                onClick={() => playSfx(effect)}
+                disabled={sfxBusy === effect.id}
+                title={`${effect.group} · ${effect.seconds}s`}
+                style={{ height: 28, fontSize: "0.72rem" }}
+              >
+                {sfxBusy === effect.id ? "…" : effect.label}
+              </button>
+            ))}
+          </div>
+          {sfxUrl && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <audio src={sfxUrl} controls autoPlay style={{ height: 32 }} />
+              <span style={{ fontSize: "0.72rem" }}>{sfxLabel}</span>
+              <a href={sfxUrl} download style={{ fontSize: "0.72rem" }}>Download WAV</a>
+            </div>
+          )}
+        </div>
 
         <textarea
           className="m3-input"

@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { Puzzle, Save, RefreshCw, AlertTriangle, Plus, Music, Globe2, Video, Sparkles, Wifi, Bot, Mic, Palette, MonitorSmartphone, Link2, Image as ImageIcon, Wand2, Film, AudioLines, MessageSquareText, BrainCircuit, Search, TerminalSquare, FolderDown, Cpu, Apple, Volume2, Languages, Archive, History, MessageSquarePlus, FileAudio, TvMinimalPlay, Zap, PlugZap, ListChecks, Play, PackagePlus } from "lucide-react";
-import { getPlugins, savePlugins, runExternalPlugin, scaffoldPlugin } from "../services/api";
+import { getPlugins, savePlugins, runExternalPlugin, scaffoldPlugin, installPlugin, runPluginAction } from "../services/api";
 
 const PLUGIN_ICONS = {
   // Generation
@@ -70,6 +70,9 @@ function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
   const [payloads, setPayloads] = useState({});
   const [scaffold, setScaffold] = useState({ key: "", label: "", description: "" });
   const [creating, setCreating] = useState(false);
+  const [installSource, setInstallSource] = useState("");
+  const [installing, setInstalling] = useState(false);
+  const [installNotes, setInstallNotes] = useState("");
 
   useEffect(() => {
     const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
@@ -140,6 +143,49 @@ function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
     }
   };
 
+  const handleInstall = async () => {
+    const source = installSource.trim();
+    if (!source) return;
+    setInstalling(true);
+    setInstallNotes("");
+    try {
+      const res = await installPlugin(source);
+      const next = res.plugins || plugins;
+      setPlugins(next);
+      setErrors(Array.isArray(res.errors) ? res.errors : []);
+      setInstallSource("");
+      setInstallNotes(`Installed into ${res.plan?.target || "plugins/"}. ${(res.plan?.notes || []).join(" ")}`);
+      showAlert({ title: "Plugin installed", message: `${res.plan?.source?.kind || "plugin"} → ${res.plan?.target || "plugins/"}. Reload the list with Refresh if it does not appear yet.` });
+    } catch (err) {
+      setInstallNotes(err.message || String(err));
+      showAlert({ title: "Install failed", message: err.message || String(err), danger: true });
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  const handleAction = async (key, action) => {
+    if (runningPlugin) return;
+    let payload = { requestedBy: "plugins-tab", action: action.id };
+    const raw = String(payloads[key] || "").trim();
+    if (raw) {
+      try { payload = JSON.parse(raw); } catch (err) {
+        setPluginOutputs((prev) => ({ ...prev, [key]: { error: `Payload is not valid JSON: ${err.message}` } }));
+        return;
+      }
+    }
+    setRunningPlugin(`${key}:${action.id}`);
+    try {
+      const started = Date.now();
+      const res = await runPluginAction(key, action.id, payload);
+      setPluginOutputs((prev) => ({ ...prev, [key]: { action: action.id, exitCode: res.exitCode, stdout: res.stdout, stderr: res.stderr, json: res.json, error: res.ok ? undefined : res.error || `Exited with code ${res.exitCode}`, _ms: Date.now() - started } }));
+    } catch (err) {
+      setPluginOutputs((prev) => ({ ...prev, [key]: { error: err.message || String(err) } }));
+    } finally {
+      setRunningPlugin(null);
+    }
+  };
+
   const handleScaffold = async () => {
     if (!scaffold.label.trim() && !scaffold.key.trim()) return;
     setCreating(true);
@@ -199,7 +245,32 @@ function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
           </div>
         )}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12, padding: 12, borderRadius: "var(--md-shape-corner-medium)", border: "1px dashed var(--md-sys-color-outline)" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: "0.8rem" }}>
+            <Globe2 size={15} /> Install a plugin from the internet
+          </span>
+          <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-on-surface-variant)" }}>
+            Paste a git repository URL (it must contain a <code>plugin.json</code> at its root) or an npm package. The studio clones it into
+            <code> plugins/</code> and it appears below with its actions.
+          </span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input
+              className="m3-input"
+              value={installSource}
+              onChange={(event) => setInstallSource(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") handleInstall(); }}
+              placeholder="https://github.com/user/studio-plugin  or  npm:my-studio-plugin"
+              style={{ flex: "1 1 320px" }}
+            />
+            <button className="m3-btn m3-btn-filled" onClick={handleInstall} disabled={installing || !installSource.trim()} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              {installing ? <RefreshCw size={15} className="progress-spinner" /> : <PackagePlus size={15} />}
+              {installing ? "Installing…" : "Install"}
+            </button>
+          </div>
+          {installNotes && <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-on-surface-variant)", wordBreak: "break-word" }}>{installNotes}</span>}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
           {plugins && CATEGORY_ORDER.map((cat) => {
             // Built-in (core) features are always installed and always on — they
             // are hidden here on purpose. Only real, toggleable external plugins
@@ -241,6 +312,21 @@ function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
                               {runningPlugin === key ? "Running…" : "Run"}
                             </button>
                           )}
+                          {(plugin.actions || [])
+                            .filter((action) => !(action.id === "run" && plugin.script))
+                            .map((action) => (
+                              <button
+                                key={action.id}
+                                className="m3-btn m3-btn-outlined"
+                                onClick={() => handleAction(key, action)}
+                                disabled={runningPlugin !== null || plugin.enabled === false}
+                                title={action.description || action.command || `Run ${action.label}`}
+                                style={{ display: "flex", gap: 5, alignItems: "center", height: 32, fontSize: "0.73rem" }}
+                              >
+                                {runningPlugin === `${key}:${action.id}` ? <RefreshCw size={13} className="progress-spinner" /> : <Zap size={13} />}
+                                {action.label}
+                              </button>
+                            ))}
                           <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: "0.78rem" }}>
                             <input type="checkbox" checked={plugin.enabled} onChange={() => toggle(key)} style={{ width: 17, height: 17, accentColor: "var(--md-sys-color-primary)" }} />
                             {plugin.enabled ? "Enabled" : "Disabled"}

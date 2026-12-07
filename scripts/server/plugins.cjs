@@ -47,8 +47,32 @@ function readPlugin(dir, folder) {
 
   const key = slugifyKey(manifest.key || manifest.name || folder);
   if (!key) return { error: "could not derive a plugin key from key/name/folder" };
-  const scriptPath = path.join(dir, "run.cjs");
+  const declaredScript = manifest.script ? path.basename(String(manifest.script)) : "run.cjs";
+  const scriptPath = path.join(dir, declaredScript);
   const hasScript = fs.existsSync(scriptPath) && fs.statSync(scriptPath).isFile();
+
+  // A plugin can declare named actions; without any, its script is one action.
+  const actions = Array.isArray(manifest.actions)
+    ? manifest.actions.map((entry, index) => {
+        if (typeof entry === "string") {
+          return { id: slugifyKey(entry) || `action-${index + 1}`, label: entry, description: "", command: "", args: [], input: "" };
+        }
+        if (!entry || typeof entry !== "object") return null;
+        const id = slugifyKey(entry.id || entry.label || `action-${index + 1}`);
+        if (!id) return null;
+        return {
+          id,
+          label: String(entry.label || entry.id || id),
+          description: String(entry.description || ""),
+          command: String(entry.command || ""),
+          args: Array.isArray(entry.args) ? entry.args.map(String) : [],
+          input: String(entry.input || ""),
+        };
+      }).filter(Boolean)
+    : [];
+  if (actions.length === 0 && hasScript) {
+    actions.push({ id: "run", label: "Run", description: manifest.description || "", command: "", args: [], input: "" });
+  }
 
   return {
     plugin: {
@@ -63,7 +87,9 @@ function readPlugin(dir, folder) {
       enabledByDefault: manifest.enabledByDefault !== false,
       folder,
       hasScript,
-      script: hasScript ? "run.cjs" : null,
+      script: hasScript ? declaredScript : null,
+      actions,
+      permissions: Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : [],
     },
   };
 }

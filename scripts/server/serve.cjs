@@ -29,6 +29,12 @@ const pluginStore = require("./plugins.cjs");
 const audioEngine = require("./audio.cjs");
 const midiEngine = require("./midi.cjs");
 const { encodeGif } = require("./video-gif.cjs");
+const videoCatalog = require("./video-catalog.cjs");
+const videoRender = require("./video-render.cjs");
+const soundDesign = require("./sound-design.cjs");
+const cliAgentsLib = require("./cli-agents.cjs");
+const cliSessionsLib = require("./cli-sessions.cjs");
+const pluginRuntime = require("./plugin-runtime.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -673,6 +679,80 @@ const STUDIO_AGENT_TOOLS = {
         }
       }
       return `Video task ${task.id} is still running. Check the Video Generator tab; it keeps rendering after this answer.`;
+    },
+  },
+  video_models: {
+    capability: "models.list",
+    help: "video_models {} — every real local video model (Wan, LTX, CogVideoX…) ranked for this GPU, with download sizes.",
+    run: async () => {
+      const hardware = videoHardware();
+      const ranked = videoCatalog.rankVideoModels(videoCatalog.LOCAL_VIDEO_MODELS, hardware);
+      return JSON.stringify({
+        hardware,
+        ffmpeg: findFfmpeg(),
+        models: ranked.slice(0, 8).map((model) => ({
+          id: model.id,
+          label: model.label,
+          sizeGb: model.sizeGb,
+          vramGb: model.vramGb,
+          resolution: model.resolution,
+          fit: model.fit.verdict,
+          why: model.fit.reason,
+          installed: videoModelStatus(model).installed,
+        })),
+      }, null, 2);
+    },
+  },
+  generate_sound: {
+    capability: "media.audio",
+    help: "generate_sound {effect?, style?, seconds?} — render a sound effect (whoosh, impact, rain…) or a music bed offline and return its file.",
+    run: async (input = {}) => {
+      if (input.effect) {
+        const rendered = soundDesign.renderSfx(String(input.effect), { seconds: input.seconds, seed: input.seed });
+        const file = `sfx_${rendered.preset.id}_${Date.now()}.wav`;
+        fs.writeFileSync(path.join(VIDEOS_DIR, file), rendered.buffer);
+        return `Sound effect ready: ${file} (served at /videos/${file}) — ${rendered.preset.label}, ${rendered.seconds}s.`;
+      }
+      const rendered = videoRender.synthesizeSoundtrack({
+        seconds: Number(input.seconds) || 8,
+        style: input.style || "cinematic",
+        seed: Number(input.seed) || 7,
+      });
+      const file = `soundtrack_${rendered.style}_${Date.now()}.wav`;
+      fs.writeFileSync(path.join(VIDEOS_DIR, file), rendered.buffer);
+      return `Music bed ready: ${file} (served at /videos/${file}) — ${rendered.style}, ${rendered.seconds}s.`;
+    },
+  },
+  render_local_video: {
+    capability: "media.video",
+    reviewed: true,
+    preview: (input) => `Render a local video with ${input.model || "the recommended model"}: "${input.prompt || ""}"`,
+    help: "render_local_video {prompt, model?, seconds?, ratio?, soundtrack?} — real text-to-video with a downloaded local model, muxed with a generated soundtrack.",
+    run: async (input = {}) => {
+      const prompt = String(input.prompt || "").trim();
+      if (!prompt) throw new Error("A video prompt is required.");
+      const hardware = videoHardware();
+      const model = input.model
+        ? videoCatalog.findVideoModel(input.model)
+        : videoCatalog.recommendVideoModel(hardware, { capability: "t2v" });
+      if (!model) throw new Error("No video model is available.");
+      const task = await startLocalModelVideoTask({
+        prompt,
+        modelId: model.id,
+        seconds: Number(input.seconds) || 5,
+        ratio: input.ratio || "16:9",
+        soundtrack: input.soundtrack === false ? null : { mode: "soundtrack", style: input.style || "cinematic" },
+        negativePrompt: input.negativePrompt || "",
+      });
+      const started = Date.now();
+      while (Date.now() - started < 240000) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const current = VIDEO_TASKS.get(task.id);
+        if (!current) return `Video finished: ${task.video || task.id}`;
+        if (current.status === "succeeded") return `Video ready: ${current.video?.video || task.video} (${current.video?.url || ""}) with ${current.video?.soundtrack || "no soundtrack"}.`;
+        if (["failed", "timeout"].includes(current.status)) throw new Error(current.error || `Video generation ${current.status}.`);
+      }
+      return `Video task ${task.id} is still rendering — it keeps going after this answer.`;
     },
   },
   download_model: {
@@ -7650,6 +7730,10 @@ async function startVideoTask({ prompt, config, ratio }) {
           state.error = "Generation timed out after ~20 minutes. The provider may still be processing — check the provider dashboard.";
         }
       }
+      // The clip exists: give it the soundtrack the user asked for.
+      if (state.status === "succeeded" && config.soundtrack) {
+        await attachSoundtrackToMeta(state, config);
+      }
     } catch (err) {
       state.status = "failed";
       state.error = err.message || String(err);
@@ -7699,6 +7783,718 @@ function deleteVideo(id) {
   }
   VIDEO_TASKS.delete(safeId);
   return true;
+}
+
+// ── Real local video models ──────────────────────────────────────────────────
+// Wan 2.1/2.2, LTX-Video, CogVideoX, HunyuanVideo, Mochi, SVD and AnimateDiff are
+// loaded by scripts/video/diffusers_worker.py; this side downloads the weights,
+// starts the worker, reports progress and muxes a generated soundtrack with
+// ffmpeg. Everything degrades with a clear message instead of a fake success.
+const VIDEO_MODELS_DIR = path.join(ROOT, "app", "video-models");
+if (!fs.existsSync(VIDEO_MODELS_DIR)) fs.mkdirSync(VIDEO_MODELS_DIR, { recursive: true });
+const VIDEO_MODEL_DOWNLOADS = new Map(); // modelId -> { status, progress, ... }
+const VIDEO_BACKEND_CACHE = { at: 0, value: null };
+let FFMPEG_CACHE = null;
+
+function videoHardware() {
+  let gpu = {};
+  try { gpu = getGpuInfo() || {}; } catch (_) { gpu = {}; }
+  return {
+    ramGb: Math.round(os.totalmem() / (1024 ** 3)),
+    vramGb: Number(gpu.vram_gb) || 0,
+    gpu: gpu.name || gpu.model || gpu.gpu || "",
+  };
+}
+
+function findFfmpeg({ refresh = false } = {}) {
+  if (FFMPEG_CACHE && !refresh) return FFMPEG_CACHE;
+  for (const candidate of videoRender.ffmpegCandidates({ root: ROOT })) {
+    try {
+      const probe = spawnSync(candidate, ["-version"], { encoding: "utf8", timeout: 8000, windowsHide: true });
+      if (probe.status === 0) {
+        FFMPEG_CACHE = {
+          available: true,
+          path: candidate,
+          version: videoRender.parseFfmpegVersion(probe.stdout),
+          hint: "",
+        };
+        return FFMPEG_CACHE;
+      }
+    } catch (_) {}
+  }
+  FFMPEG_CACHE = { available: false, path: "", version: "", hint: videoRender.installHint() };
+  return FFMPEG_CACHE;
+}
+
+function pythonCandidates() {
+  const list = [];
+  if (process.env.STUDIO_PYTHON) list.push(process.env.STUDIO_PYTHON);
+  if (process.platform === "win32") {
+    list.push(path.join(ROOT, "runtime", "python", "python.exe"));
+    list.push(path.join(ROOT, "app", "runtime", "python", "python.exe"));
+    list.push("python");
+    list.push("py");
+  } else {
+    list.push(path.join(ROOT, "runtime", "bin", "python3"));
+    list.push(path.join(ROOT, ".venv", "bin", "python"));
+    list.push("python3");
+    list.push("python");
+  }
+  return list;
+}
+
+function resolvePython() {
+  for (const candidate of pythonCandidates()) {
+    try {
+      const probe = spawnSync(candidate, ["-c", "import sys;print(sys.version.split()[0])"], { encoding: "utf8", timeout: 8000, windowsHide: true });
+      if (probe.status === 0) return { path: candidate, version: String(probe.stdout || "").trim() };
+    } catch (_) {}
+  }
+  return { path: "", version: "" };
+}
+
+/** Ask the Python worker what this machine can actually do (cached for a minute). */
+async function probeVideoBackend({ refresh = false } = {}) {
+  if (!refresh && VIDEO_BACKEND_CACHE.value && Date.now() - VIDEO_BACKEND_CACHE.at < 60000) {
+    return VIDEO_BACKEND_CACHE.value;
+  }
+  const python = resolvePython();
+  const base = {
+    python: python.version,
+    pythonPath: python.path,
+    ok: false,
+    torch: null,
+    diffusers: null,
+    device: "cpu",
+    gpu: "",
+    vramGb: 0,
+    pipelines: {},
+    missing: [],
+    hint: "",
+  };
+  if (!python.path) {
+    const value = {
+      ...base,
+      missing: ["python"],
+      hint: "Python 3.10+ is required for local video models. Install Python, then: pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow",
+    };
+    VIDEO_BACKEND_CACHE.at = Date.now();
+    VIDEO_BACKEND_CACHE.value = value;
+    return value;
+  }
+  try {
+    const result = await runChildProcess(python.path, [path.join(ROOT, "scripts", "video", "diffusers_worker.py"), JSON.stringify({ mode: "check" })], { timeoutMs: 30000 });
+    const line = String(result.stdout || "").trim().split(/\r?\n/).filter((entry) => entry.startsWith("{")).pop();
+    const parsed = line ? JSON.parse(line) : null;
+    const value = parsed
+      ? { ...base, ...parsed, pythonPath: python.path, hint: parsed.ok ? "" : "Install the missing packages: pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow" }
+      : { ...base, missing: ["worker"], hint: `The video worker did not answer: ${(result.stderr || result.stdout || "unknown error").slice(0, 300)}` };
+    VIDEO_BACKEND_CACHE.at = Date.now();
+    VIDEO_BACKEND_CACHE.value = value;
+    return value;
+  } catch (err) {
+    const value = { ...base, missing: ["worker"], hint: err.message || String(err) };
+    VIDEO_BACKEND_CACHE.at = Date.now();
+    VIDEO_BACKEND_CACHE.value = value;
+    return value;
+  }
+}
+
+function runChildProcess(command, args, { timeoutMs = 60000, cwd = ROOT, env = {}, onStdoutLine = null } = {}) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(command, args, {
+        cwd,
+        env: { ...process.env, ...env, PYTHONUNBUFFERED: "1" },
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (err) {
+      return resolve({ ok: false, exitCode: null, stdout: "", stderr: err.message || String(err) });
+    }
+    let stdout = "";
+    let stderr = "";
+    let buffer = "";
+    const timer = setTimeout(() => {
+      try { child.kill("SIGTERM"); } catch (_) {}
+    }, Math.max(5000, timeoutMs));
+    child.stdout?.on("data", (data) => {
+      const text = data.toString();
+      stdout += text;
+      if (!onStdoutLine) return;
+      buffer += text;
+      let index;
+      while ((index = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line) {
+          try { onStdoutLine(line); } catch (_) {}
+        }
+      }
+    });
+    child.stderr?.on("data", (data) => { stderr += data.toString(); });
+    child.on?.("error", (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, exitCode: null, stdout, stderr: stderr + (err.message || String(err)) });
+    });
+    child.on?.("close", (code) => {
+      clearTimeout(timer);
+      resolve({ ok: code === 0, exitCode: code, stdout, stderr });
+    });
+  });
+}
+
+function runFfmpeg(args, { timeoutMs = 300000 } = {}) {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg.available) {
+    return Promise.reject(new Error(`ffmpeg is not installed. ${ffmpeg.hint}`));
+  }
+  return runChildProcess(ffmpeg.path, args, { timeoutMs }).then((result) => {
+    if (!result.ok) {
+      throw new Error(`ffmpeg failed: ${(result.stderr || result.stdout || "unknown error").slice(-600)}`);
+    }
+    return result;
+  });
+}
+
+function videoModelDir(model) {
+  return path.join(VIDEO_MODELS_DIR, model.id);
+}
+
+function videoModelStatus(model) {
+  const dir = videoModelDir(model);
+  const installed = fs.existsSync(path.join(dir, "model_index.json")) || fs.existsSync(path.join(dir, "config.json"));
+  let bytes = 0;
+  try {
+    const walk = (folder) => {
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const full = path.join(folder, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile()) bytes += fs.statSync(full).size;
+      }
+    };
+    if (fs.existsSync(dir)) walk(dir);
+  } catch (_) {}
+  const download = VIDEO_MODEL_DOWNLOADS.get(model.id);
+  return {
+    id: model.id,
+    installed,
+    dir,
+    downloadedGb: Math.round((bytes / (1024 ** 3)) * 10) / 10,
+    download: download ? { ...download } : null,
+  };
+}
+
+function downloadToFile(url, destPath, onProgress) {
+  return new Promise((resolve, reject) => {
+    const request = (target, redirects = 0) => {
+      const mod = String(target).startsWith("https:") ? https : http;
+      const req = mod.get(target, { headers: { "User-Agent": "Uncensored-AI-Studio" }, timeout: 60000 }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 6) {
+          res.resume();
+          return request(new URL(res.headers.location, target).toString(), redirects + 1);
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode} for ${String(target).slice(0, 160)}`));
+        }
+        const partial = `${destPath}.part`;
+        fs.mkdirSync(path.dirname(destPath), { recursive: true });
+        const out = fs.createWriteStream(partial);
+        let received = 0;
+        res.on("data", (chunk) => {
+          received += chunk.length;
+          onProgress?.(chunk.length);
+        });
+        res.pipe(out);
+        out.on("finish", () => {
+          out.close(() => {
+            try {
+              fs.renameSync(partial, destPath);
+              resolve({ bytes: received });
+            } catch (err) {
+              reject(err);
+            }
+          });
+        });
+        out.on("error", reject);
+      });
+      req.on("timeout", () => req.destroy(new Error("Download timed out")));
+      req.on("error", reject);
+    };
+    request(url);
+  });
+}
+
+async function startVideoModelDownload(modelId) {
+  const model = videoCatalog.findVideoModel(modelId);
+  if (!model || !model.local) throw new Error("This model is not a downloadable local video model.");
+  const existing = VIDEO_MODEL_DOWNLOADS.get(model.id);
+  if (existing && existing.status === "running") return { ...existing };
+
+  const state = {
+    id: model.id,
+    label: model.label,
+    status: "running",
+    progress: 0,
+    filesDone: 0,
+    filesTotal: 0,
+    bytesDone: 0,
+    bytesTotal: 0,
+    error: "",
+    startedAt: new Date().toISOString(),
+    finishedAt: "",
+  };
+  VIDEO_MODEL_DOWNLOADS.set(model.id, state);
+
+  (async () => {
+    try {
+      const tree = await requestHttpsJson(`https://huggingface.co/api/models/${model.repo}/tree/main?recursive=true`);
+      if (!Array.isArray(tree)) throw new Error(`Hugging Face returned no file list for ${model.repo}.`);
+      const wanted = tree.filter((entry) => {
+        if (!entry || entry.type !== "file" || !entry.path) return false;
+        // The worker loads .safetensors, configs and tokenizers; ONNX and the
+        // redundant fp16/bf16 full-precision twins waste tens of gigabytes.
+        if (/\.(onnx|msgpack|h5|ckpt|md|gitattributes)$/i.test(entry.path)) return false;
+        if (/(^|\/)(onnx|examples?|assets?)\./i.test(entry.path)) return false;
+        return /\.(safetensors|json|txt|model|pth|bin)$/i.test(entry.path);
+      });
+      if (wanted.length === 0) throw new Error("No downloadable weights were listed for this model.");
+      state.filesTotal = wanted.length;
+      state.bytesTotal = wanted.reduce((total, entry) => total + (Number(entry.size) || 0), 0);
+      const dir = videoModelDir(model);
+      fs.mkdirSync(dir, { recursive: true });
+
+      const queue = [...wanted];
+      const worker = async () => {
+        while (queue.length) {
+          const entry = queue.shift();
+          const dest = path.join(dir, entry.path);
+          if (fs.existsSync(dest) && Number(entry.size) > 0 && fs.statSync(dest).size === Number(entry.size)) {
+            state.filesDone += 1;
+            state.bytesDone += Number(entry.size) || 0;
+            continue;
+          }
+          const url = `https://huggingface.co/${model.repo}/resolve/main/${entry.path}`;
+          await downloadToFile(url, dest, (chunk) => {
+            state.bytesDone += chunk;
+            state.progress = state.bytesTotal ? Math.min(99, Math.round((state.bytesDone / state.bytesTotal) * 100)) : 0;
+          });
+          state.filesDone += 1;
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      state.progress = 100;
+      state.status = "done";
+      state.finishedAt = new Date().toISOString();
+      console.log(`  [video] model downloaded: ${model.label} -> ${dir}`);
+    } catch (err) {
+      state.status = "failed";
+      state.error = err.message || String(err);
+      if (/401|403|gated|authoriz/i.test(state.error)) {
+        state.error += " — this repository is gated: accept its license on huggingface.co, then set HF_TOKEN in the environment.";
+      }
+      state.finishedAt = new Date().toISOString();
+    }
+  })();
+
+  return { ...state };
+}
+
+function videoCatalogPayload() {
+  const hardware = videoHardware();
+  const models = videoCatalog.allVideoModels().map((model) => ({
+    ...model,
+    fit: videoCatalog.fitVideoModel(model, hardware),
+    download: model.local ? videoModelStatus(model) : null,
+  }));
+  const recommendation = videoCatalog.recommendVideoModel(hardware);
+  return {
+    hardware,
+    models,
+    recommendation: recommendation ? recommendation.id : "",
+    ffmpeg: findFfmpeg(),
+    soundtrackStyles: videoRender.listSoundtrackStyles(),
+    soundEffects: soundDesign.listSfx(),
+  };
+}
+
+/** Resolve the audio bed a video generation asked for, writing a WAV when needed. */
+async function prepareVideoAudio(audio = {}, seconds = 5, taskId = "video") {
+  const mode = String(audio.mode || "none");
+  if (mode === "none") return null;
+  if (mode === "music") {
+    const wanted = audio.musicId || audio.id || "";
+    let track;
+    if (wanted) {
+      track = readMusicTrack(wanted);
+    } else {
+      const newest = listMusicTracks()[0];
+      if (!newest) throw new Error("The Music studio has no track yet — generate one first, or use the built-in soundtrack.");
+      track = readMusicTrack(newest.id);
+    }
+    return { path: track.audioPath, label: track.meta.title || track.meta.id || "Music track", mode };
+  }
+  if (mode === "soundtrack") {
+    const style = videoRender.findSoundtrackStyle(audio.style) ? audio.style : "cinematic";
+    const rendered = videoRender.synthesizeSoundtrack({ seconds, style, seed: audio.seed || 7 });
+    const file = `${taskId}-soundtrack.wav`;
+    const dest = path.join(VIDEOS_DIR, file);
+    fs.writeFileSync(dest, rendered.buffer);
+    return { path: dest, url: `/videos/${file}`, label: `Generated soundtrack (${rendered.style})`, mode, seconds: rendered.seconds };
+  }
+  if (mode === "file") {
+    const name = path.basename(String(audio.file || ""));
+    const dest = path.join(VIDEOS_DIR, name);
+    if (!name || !pathInside(dest, VIDEOS_DIR) || !fs.existsSync(dest)) throw new Error("The chosen audio file is not in app/videos.");
+    return { path: dest, url: `/videos/${name}`, label: name, mode };
+  }
+  return null;
+}
+
+/** Render a set of PNG frames (+ optional audio) into a real MP4. */
+async function encodeFramesToMp4({ framesDir, fps, outPath, audioPath, seconds }) {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg.available) throw new Error(`ffmpeg is required to build an MP4. ${ffmpeg.hint}`);
+  const args = videoRender.buildFramesToVideoArgs({
+    framesDir,
+    fps,
+    out: outPath,
+    audio: audioPath || undefined,
+    seconds: seconds || undefined,
+  });
+  await runFfmpeg(args, { timeoutMs: 600000 });
+  return outPath;
+}
+
+async function muxAudioIntoVideo({ videoPath, audioPath, outPath }) {
+  const args = videoRender.buildMuxArgs({ video: videoPath, audio: audioPath, out: outPath });
+  await runFfmpeg(args, { timeoutMs: 600000 });
+  return outPath;
+}
+
+async function startLocalModelVideoTask({ prompt, modelId, seconds = 5, ratio = "16:9", fps, soundtrack, negativePrompt, seed, lowVram, image }) {
+  const model = videoCatalog.findVideoModel(modelId);
+  if (!model) throw new Error(`Unknown video model "${modelId}".`);
+  if (!model.local) throw new Error(`${model.label} runs through the API provider settings, not the local worker.`);
+  if (!videoModelStatus(model).installed) {
+    throw new Error(`${model.label} is not downloaded yet. Use “Download” in the Video tab (${model.sizeGb} GB), or load it once with diffusers and it will be cached.`);
+  }
+  const backend = await probeVideoBackend();
+  if (!backend.ok) throw new Error(`Local video needs torch + diffusers. ${backend.hint}`.trim());
+
+  const plan = videoCatalog.renderPlan(model, { seconds, ratio, fps });
+  const taskId = `video_${Date.now()}_${++VIDEO_TASK_SEQ}`;
+  const workDir = path.join(VIDEOS_DIR, `${taskId}.work`);
+  fs.mkdirSync(workDir, { recursive: true });
+  const state = {
+    id: taskId,
+    status: "starting",
+    provider: "local-model",
+    model: model.label,
+    modelId: model.id,
+    prompt: prompt || "",
+    error: null,
+    video: null,
+    phase: "Preparing…",
+    progress: 0,
+    startedAt: new Date().toISOString(),
+  };
+  VIDEO_TASKS.set(taskId, state);
+
+  (async () => {
+    try {
+      state.status = "running";
+      state.phase = `Loading ${model.label} (first run downloads weights if the cache is empty)…`;
+      const payload = {
+        mode: "generate",
+        repo: model.repo,
+        pipeline: model.pipeline,
+        baseModel: model.baseModel || "",
+        motionAdapter: model.motionAdapter || "",
+        prompt: prompt || "",
+        negativePrompt: negativePrompt || "",
+        width: plan.width,
+        height: plan.height,
+        frames: plan.frames,
+        fps: plan.fps,
+        steps: plan.steps,
+        guidance: plan.guidance,
+        seed: Number(seed) || 42,
+        lowVram: Boolean(lowVram),
+        image: image || "",
+        outDir: workDir,
+      };
+      const python = resolvePython();
+      const result = await runChildProcess(
+        python.path,
+        [path.join(ROOT, "scripts", "video", "diffusers_worker.py"), JSON.stringify(payload)],
+        {
+          cwd: ROOT,
+          timeoutMs: 60 * 60 * 1000,
+          onStdoutLine: (line) => {
+            let event;
+            try { event = JSON.parse(line); } catch (_) { return; }
+            if (event.stage === "error") {
+              state.error = event.error || "Worker failed";
+              return;
+            }
+            if (event.message) state.phase = event.message;
+            if (Number.isFinite(Number(event.progress))) state.progress = Number(event.progress);
+            if (event.stage === "done") {
+              state.workerVideo = event.video || "";
+              state.frameCount = event.frameCount || plan.frames;
+              state.device = event.device || "";
+            }
+          },
+        },
+      );
+      if (!result.ok) throw new Error(state.error || `The video worker exited with code ${result.exitCode}. ${(result.stderr || "").slice(-600)}`);
+
+      const framesDir = path.join(workDir, "frames");
+      if (!fs.existsSync(framesDir)) throw new Error("The worker finished without writing frames.");
+      state.phase = "Encoding the video…";
+      state.progress = 88;
+
+      const audio = await prepareVideoAudio(soundtrack, plan.seconds, taskId);
+      let ext = ".mp4";
+      let videoFile = path.join(VIDEOS_DIR, `${taskId}.mp4`);
+      let outputKind = "mp4";
+
+      try {
+        await encodeFramesToMp4({ framesDir, fps: plan.fps, outPath: videoFile, audioPath: audio?.path, seconds: plan.seconds });
+      } catch (ffmpegError) {
+        // No ffmpeg: still deliver a real animated file instead of failing the
+        // whole render. The soundtrack WAV stays next to it.
+        state.phase = "ffmpeg missing — writing an animated GIF instead…";
+        const frameFiles = fs.readdirSync(framesDir).filter((file) => file.endsWith(".png")).sort();
+        const rgbaFrames = frameFiles.slice(0, 48).map((file) => decodePngToRgba(fs.readFileSync(path.join(framesDir, file))));
+        if (rgbaFrames.length < 2) throw ffmpegError;
+        videoFile = path.join(VIDEOS_DIR, `${taskId}.gif`);
+        ext = ".gif";
+        outputKind = "gif";
+        fs.writeFileSync(videoFile, encodeGif(rgbaFrames, Math.round(100 / plan.fps)));
+        state.warning = ffmpegError.message;
+      }
+
+      const meta = {
+        id: taskId,
+        provider: "local-model",
+        model: model.label,
+        modelId: model.id,
+        prompt: prompt || "",
+        createdAt: new Date().toISOString(),
+        video: `${taskId}${ext}`,
+        url: `/videos/${taskId}${ext}`,
+        local: true,
+        outputKind,
+        frames: plan.frames,
+        fps: plan.fps,
+        width: plan.width,
+        height: plan.height,
+        durationSeconds: plan.seconds,
+        audio: audio ? { url: audio.url || null, label: audio.label, mode: audio.mode } : null,
+        soundtrack: audio ? audio.label : "",
+        warning: state.warning || "",
+        device: state.device || backend.device,
+      };
+      writeJsonFileSafe(path.join(VIDEOS_DIR, `${taskId}.json`), meta);
+      state.status = "succeeded";
+      state.progress = 100;
+      state.phase = "Done";
+      state.video = meta;
+      try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
+    } catch (err) {
+      state.status = "failed";
+      state.error = err.message || String(err);
+      try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
+    } finally {
+      setTimeout(() => {
+        const current = VIDEO_TASKS.get(taskId);
+        if (current && ["succeeded", "failed", "timeout"].includes(current.status)) VIDEO_TASKS.delete(taskId);
+      }, 15 * 60 * 1000);
+    }
+  })();
+
+  return state;
+}
+
+/**
+ * Attach a generated soundtrack (or a Music-studio track) to a finished clip.
+ * Re-encoding a GIF or muxing an MP4 both need ffmpeg; when it is missing the
+ * clip is kept as-is and the warning is written next to it in the history.
+ */
+async function attachSoundtrackToMeta(state, config) {
+  const meta = state.video;
+  if (!meta || !meta.video) return;
+  const src = path.join(VIDEOS_DIR, path.basename(String(meta.video)));
+  if (!fs.existsSync(src)) return;
+  const seconds = Number(meta.durationSeconds) || Number(config.duration) || 5;
+  try {
+    const audio = await prepareVideoAudio(config.soundtrack, seconds, meta.id);
+    if (!audio) return;
+    const out = path.join(VIDEOS_DIR, `${meta.id}-av.mp4`);
+    if (String(meta.video).toLowerCase().endsWith(".mp4")) {
+      await muxAudioIntoVideo({ videoPath: src, audioPath: audio.path, outPath: out });
+    } else {
+      await runFfmpeg(videoRender.buildConvertToMp4Args({ input: src, out, audio: audio.path, seconds }), { timeoutMs: 600000 });
+    }
+    const next = {
+      ...meta,
+      video: `${meta.id}-av.mp4`,
+      url: `/videos/${meta.id}-av.mp4`,
+      outputKind: "mp4",
+      audio: { url: audio.url || null, label: audio.label, mode: audio.mode },
+      soundtrack: audio.label,
+    };
+    writeJsonFileSafe(path.join(VIDEOS_DIR, `${meta.id}.json`), next);
+    state.video = next;
+  } catch (err) {
+    state.warning = `Soundtrack not attached: ${err.message || err}`;
+    meta.warning = state.warning;
+    writeJsonFileSafe(path.join(VIDEOS_DIR, `${meta.id}.json`), meta);
+  }
+}
+
+// ── CLI agents installed on this computer ────────────────────────────────────
+function cliSessionManager() {
+  if (cliSessionManagerInstance) return cliSessionManagerInstance;
+  let hasScript = false;
+  try {
+    hasScript = process.platform !== "win32" && spawnSync("sh", ["-c", "command -v script"], { encoding: "utf8", timeout: 4000 }).status === 0;
+  } catch (_) { hasScript = false; }
+  cliSessionManagerInstance = cliSessionsLib.createCliSessionManager({ hasScript });
+  return cliSessionManagerInstance;
+}
+let cliSessionManagerInstance = null;
+
+function cliAgentDirs() {
+  const dirs = [
+    AGENT_BIN_DIR,
+    path.join(AGENT_BIN_DIR, "node_modules", ".bin"),
+    path.join(os.homedir(), ".local", "bin"),
+    path.join(os.homedir(), ".bun", "bin"),
+    path.join(os.homedir(), ".cargo", "bin"),
+    path.join(os.homedir(), "go", "bin"),
+    path.join(os.homedir(), ".npm-global", "bin"),
+  ];
+  if (process.platform === "darwin") dirs.push("/opt/homebrew/bin", "/usr/local/bin");
+  if (process.platform === "linux") dirs.push("/usr/local/bin", "/usr/bin");
+  return dirs.filter(Boolean);
+}
+
+function listCliAgents() {
+  const agents = cliAgentsLib.detectAgents({
+    env: process.env,
+    extraDirs: cliAgentDirs(),
+    found: (candidate) => {
+      try { return fs.existsSync(candidate) && fs.statSync(candidate).isFile(); } catch (_) { return false; }
+    },
+  });
+  return {
+    agents,
+    summary: cliAgentsLib.summarizeAgents(agents),
+    sessions: cliSessionManager().list(),
+    localServer: agentLocalServer,
+    binDir: AGENT_BIN_DIR,
+    platform: process.platform,
+  };
+}
+
+async function installCliAgentTask(agentId) {
+  const agent = cliAgentsLib.findAgent(agentId);
+  if (!agent) throw new Error("Unknown agent.");
+  const command = cliAgentsLib.buildInstallCommand(agent, { binDir: AGENT_BIN_DIR });
+  const taskId = "agent_install_" + Date.now() + "_" + (++AGENT_TASK_SEQ);
+  const state = {
+    id: taskId,
+    agentId: agent.id,
+    agentName: agent.name,
+    prompt: "install",
+    cwd: ROOT,
+    status: "running",
+    output: "$ " + command + "\n",
+    startedAt: new Date().toISOString(),
+    install: true,
+  };
+  AGENT_TASKS.set(taskId, state);
+  (async () => {
+    try {
+      const proc = spawn(command, { cwd: ROOT, shell: true, windowsHide: true, env: { ...process.env, npm_config_prefix: AGENT_BIN_DIR } });
+      state.pid = proc.pid;
+      proc.stdout.on("data", (data) => { state.output += data.toString(); });
+      proc.stderr.on("data", (data) => { state.output += data.toString(); });
+      proc.on("error", (err) => {
+        state.status = "failed";
+        state.output += "\n[error] " + (err.message || err);
+      });
+      proc.on("exit", (code) => {
+        state.exitCode = code;
+        state.status = code === 0 ? "done" : "failed";
+        state.output += code === 0 ? `\n✅ ${agent.name} installed.` : `\n[install] exited with code ${code}.`;
+        setTimeout(() => AGENT_TASKS.delete(taskId), 30 * 60 * 1000);
+      });
+    } catch (err) {
+      state.status = "failed";
+      state.output += "\n[error] " + (err.message || String(err));
+    }
+  })();
+  return state;
+}
+
+// ── System actions on the real computer ─────────────────────────────────────
+function openSystemTarget({ target, value } = {}) {
+  const platform = process.platform;
+  const kind = String(target || "folder");
+  const arg = String(value || ROOT);
+  const isUrl = /^https?:\/\//i.test(arg);
+  let command = "";
+  let args = [];
+  if (kind === "url") {
+    if (!isUrl) throw new Error("Only http(s) URLs can be opened.");
+    if (platform === "win32") { command = "cmd"; args = ["/c", "start", "", arg]; }
+    else if (platform === "darwin") { command = "open"; args = [arg]; }
+    else { command = "xdg-open"; args = [arg]; }
+  } else if (kind === "terminal") {
+    if (platform === "win32") { command = "cmd"; args = ["/c", "start", "cmd", "/K", `cd /d "${arg}"`]; }
+    else if (platform === "darwin") { command = "open"; args = ["-a", "Terminal", arg]; }
+    else { command = "x-terminal-emulator"; args = []; }
+  } else {
+    if (!fs.existsSync(arg)) throw new Error(`Folder does not exist: ${arg}`);
+    if (platform === "win32") { command = "explorer"; args = [arg]; }
+    else if (platform === "darwin") { command = "open"; args = [arg]; }
+    else { command = "xdg-open"; args = [arg]; }
+  }
+  try {
+    const child = spawn(command, args, { cwd: ROOT, detached: true, stdio: "ignore", windowsHide: false });
+    child.unref();
+  } catch (err) {
+    throw new Error(`Could not open ${kind}: ${err.message || err}`);
+  }
+  return { target: kind, value: arg, command };
+}
+
+function systemInfoPayload() {
+  return {
+    platform: process.platform,
+    arch: process.arch,
+    home: os.homedir(),
+    cwd: process.cwd(),
+    root: ROOT,
+    hostname: os.hostname(),
+    shell: process.env.SHELL || process.env.COMSPEC || "",
+    ffmpeg: findFfmpeg(),
+    python: resolvePython(),
+    terminal: { available: true, transport: process.platform === "win32" ? "pipes" : "pty", root: ROOT },
+    videoModelsDir: VIDEO_MODELS_DIR,
+    disk: (() => {
+      try {
+        const stat = fs.statfsSync ? fs.statfsSync(ROOT) : null;
+        return stat ? { freeGb: Math.round((stat.bavail * stat.bsize) / (1024 ** 3)), totalGb: Math.round((stat.blocks * stat.bsize) / (1024 ** 3)) } : null;
+      } catch (_) { return null; }
+    })(),
+  };
 }
 
 // ── TTS model pre-warm ───────────────────────────────────────────────────────
@@ -9915,11 +10711,284 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         localMode: LOOP_MODES.includes(body.localMode) ? body.localMode : config.localMode,
         localSmooth: body.localSmooth !== undefined ? Math.max(0, Math.min(3, Number(body.localSmooth) || 0)) : config.localSmooth,
         localFade: body.localFade !== undefined ? Math.max(1, Math.min(12, Number(body.localFade) || 4)) : config.localFade,
+        soundtrack: body.soundtrack || null,
       };
+      // "local-model" means a real text-to-video model (Wan, LTX, CogVideoX…).
+      if (String(effective.provider) === "local-model") {
+        const task = await startLocalModelVideoTask({
+          prompt: body.prompt || "",
+          modelId: body.modelId || body.model,
+          seconds: Number(body.duration) || config.duration || 5,
+          ratio: effective.ratio,
+          fps: body.fps ? Number(body.fps) : undefined,
+          soundtrack: body.soundtrack || null,
+          negativePrompt: effective.negativePrompt,
+          seed: effective.seed,
+          lowVram: body.lowVram === true,
+          image: body.image || "",
+        });
+        return json(res, 200, { ok: true, task });
+      }
       const task = await startVideoTask({ prompt: body.prompt || "", config: effective });
       return json(res, 200, { ok: true, task });
     } catch (err) {
       return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // ── Real local video models, sound design, CLI agents, system actions ───────
+
+  // GET /api/video/catalog — every model with its hardware fit and backend state
+  if (req.url === "/api/video/catalog" && req.method === "GET") {
+    try {
+      return json(res, 200, { ok: true, ...videoCatalogPayload() });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/video/backend[?refresh=1] — torch/diffusers/GPU capabilities
+  if (req.url.startsWith("/api/video/backend") && req.method === "GET") {
+    const refresh = /[?&]refresh=1/.test(req.url);
+    const backend = await probeVideoBackend({ refresh });
+    return json(res, 200, { ok: true, backend, ffmpeg: findFfmpeg({ refresh }), hardware: videoHardware() });
+  }
+
+  // POST /api/video/models/download — fetch one local video model from Hugging Face
+  if (req.url === "/api/video/models/download" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const state = await startVideoModelDownload(String(body.id || body.modelId || ""));
+      return json(res, 200, { ok: true, download: state });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/video/models/downloads — progress of every model download
+  if (req.url === "/api/video/models/downloads" && req.method === "GET") {
+    return json(res, 200, { ok: true, downloads: [...VIDEO_MODEL_DOWNLOADS.values()] });
+  }
+
+  // POST /api/video/render — encode a folder of PNG frames (+ audio) into an MP4
+  if (req.url === "/api/video/render" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const framesDir = path.join(VIDEOS_DIR, path.basename(String(body.framesDir || "")));
+      if (!body.framesDir || !pathInside(framesDir, VIDEOS_DIR) || !fs.existsSync(framesDir)) {
+        return json(res, 400, { ok: false, error: "framesDir must be a folder inside app/videos." });
+      }
+      const id = `render_${Date.now()}`;
+      const out = path.join(VIDEOS_DIR, `${id}.mp4`);
+      let audio = null;
+      if (body.audio && body.audio.mode && body.audio.mode !== "none") audio = await prepareVideoAudio(body.audio, Number(body.seconds) || 5, id);
+      await encodeFramesToMp4({ framesDir, fps: Number(body.fps) || 16, outPath: out, audioPath: audio?.path, seconds: body.seconds });
+      const meta = {
+        id,
+        provider: "frames",
+        model: "PNG sequence",
+        prompt: String(body.prompt || ""),
+        createdAt: new Date().toISOString(),
+        video: `${id}.mp4`,
+        url: `/videos/${id}.mp4`,
+        outputKind: "mp4",
+        audio: audio ? { url: audio.url || null, label: audio.label, mode: audio.mode } : null,
+      };
+      writeJsonFileSafe(path.join(VIDEOS_DIR, `${id}.json`), meta);
+      return json(res, 200, { ok: true, video: meta });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/video/soundtrack — render a music bed without generating a video
+  if (req.url === "/api/video/soundtrack" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const style = videoRender.findSoundtrackStyle(body.style) ? body.style : "cinematic";
+      const rendered = videoRender.synthesizeSoundtrack({
+        seconds: Math.max(0.5, Math.min(300, Number(body.seconds) || 5)),
+        style,
+        seed: Number(body.seed) || 7,
+      });
+      const file = `soundtrack_${style}_${Date.now()}.wav`;
+      fs.writeFileSync(path.join(VIDEOS_DIR, file), rendered.buffer);
+      return json(res, 200, {
+        ok: true,
+        audio: { file, url: `/videos/${file}`, style: rendered.style, bpm: rendered.bpm, seconds: rendered.seconds, bytes: rendered.buffer.length },
+      });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/sound/effects — the sound-effect bank
+  if (req.url === "/api/sound/effects" && req.method === "GET") {
+    return json(res, 200, { ok: true, effects: soundDesign.listSfx() });
+  }
+
+  // POST /api/sound/design — render one effect as a WAV
+  if (req.url === "/api/sound/design" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const rendered = soundDesign.renderSfx(body.id || body.preset, {
+        seconds: body.seconds,
+        seed: body.seed,
+        gain: body.gain,
+      });
+      const file = `sfx_${rendered.preset.id}_${Date.now()}.wav`;
+      fs.writeFileSync(path.join(VIDEOS_DIR, file), rendered.buffer);
+      return json(res, 200, {
+        ok: true,
+        effect: { id: rendered.preset.id, label: rendered.preset.label, file, url: `/videos/${file}`, seconds: rendered.seconds, sampleRate: rendered.sampleRate },
+      });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/cli-agents — coding agents installed on this computer
+  if (req.url === "/api/cli-agents" && req.method === "GET") {
+    try {
+      return json(res, 200, { ok: true, ...listCliAgents() });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/cli-agents/:id/install — install one, output in the Agents console
+  const cliInstallMatch = req.url.match(/^\/api\/cli-agents\/([a-z0-9-]+)\/install$/);
+  if (cliInstallMatch && req.method === "POST") {
+    try {
+      const task = await installCliAgentTask(cliInstallMatch[1]);
+      return json(res, 200, { ok: true, task });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/cli-agents/:id/terminal — open a terminal session running the agent
+  const cliTerminalMatch = req.url.match(/^\/api\/cli-agents\/([a-z0-9-]+)\/terminal$/);
+  if (cliTerminalMatch && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const agent = listCliAgents().agents.find((entry) => entry.id === cliTerminalMatch[1]);
+      if (!agent) return json(res, 404, { ok: false, error: "Unknown agent." });
+      if (!agent.installed) return json(res, 400, { ok: false, error: `${agent.name} is not installed. Install it first (${agent.install}).` });
+      const useLocal = body.useLocal !== false;
+      const spec = cliAgentsLib.launchSpec(agent, {
+        cwd: String(body.cwd || ROOT),
+        localBaseUrl: useLocal && agentLocalServer ? agentLocalServer.baseUrl : "",
+        model: useLocal && agentLocalServer ? agentLocalServer.model : "",
+        prompt: body.prompt || "",
+      });
+      const session = cliSessionManager().start({ ...spec, label: agent.name, agentId: agent.id });
+      pushServerLog(`Agent terminal opened: ${agent.name}`, "agent");
+      return json(res, 200, { ok: true, session, launched: spec.display });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/cli-agents/sessions — every open agent terminal
+  if (req.url === "/api/cli-agents/sessions" && req.method === "GET") {
+    return json(res, 200, { ok: true, sessions: cliSessionManager().list() });
+  }
+
+  // GET /api/cli-agents/sessions/:id[?offset=N] — poll new output
+  const cliSessionPoll = req.url.match(/^\/api\/cli-agents\/sessions\/([A-Za-z0-9_]+)(?:\?.*)?$/);
+  if (cliSessionPoll && req.method === "GET") {
+    try {
+      const offsetParam = new URL(req.url, "http://localhost").searchParams.get("offset");
+      const result = cliSessionManager().poll(cliSessionPoll[1], { offset: offsetParam === null ? undefined : Number(offsetParam) });
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return json(res, 404, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/cli-agents/sessions/:id/input — type into the agent terminal
+  const cliSessionInput = req.url.match(/^\/api\/cli-agents\/sessions\/([A-Za-z0-9_]+)\/input$/);
+  if (cliSessionInput && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      return json(res, 200, { ok: true, ...cliSessionManager().write(cliSessionInput[1], String(body.data ?? "")) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/cli-agents/sessions/:id/kill — stop an agent terminal
+  const cliSessionKill = req.url.match(/^\/api\/cli-agents\/sessions\/([A-Za-z0-9_]+)\/(kill|close)$/);
+  if (cliSessionKill && req.method === "POST") {
+    const manager = cliSessionManager();
+    const closed = cliSessionKill[2] === "close" ? manager.remove(cliSessionKill[1]) : manager.kill(cliSessionKill[1]);
+    return json(res, closed ? 200 : 404, { ok: closed, closed: Boolean(closed) });
+  }
+
+  // GET /api/system/info — the real computer: home, shell, ffmpeg, python, disk
+  if (req.url === "/api/system/info" && req.method === "GET") {
+    return json(res, 200, { ok: true, ...systemInfoPayload() });
+  }
+
+  // POST /api/system/open — open a folder, the OS terminal or a URL
+  if (req.url === "/api/system/open" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const result = openSystemTarget({ target: body.target, value: body.value || body.path });
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/plugins/install — clone / npm-install a plugin from the internet
+  if (req.url === "/api/plugins/install" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const plan = pluginRuntime.planPluginInstall(body.source || body.url || "", { pluginsDir: EXTERNAL_PLUGINS_DIR });
+    if (!plan.ok) return json(res, 400, { ok: false, error: plan.error, plan });
+    try {
+      for (const step of plan.steps) {
+        const result = await runChildProcess(step.command, step.args, { cwd: step.cwd, timeoutMs: 300000 });
+        if (!result.ok) {
+          return json(res, 500, { ok: false, error: `${step.command} failed: ${(result.stderr || result.stdout).slice(-600)}`, plan });
+        }
+      }
+      const plugins = getPlugins();
+      pushServerLog(`Plugin installed from ${plan.source.kind}: ${plan.source.source}`, "plugin");
+      return json(res, 200, { ok: true, plan, plugins, errors: pluginErrors() });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err), plan });
+    }
+  }
+
+  // POST /api/plugins/:key/actions/:action/run — run one declared plugin action
+  const pluginActionMatch = req.url.match(/^\/api\/plugins\/([A-Za-z0-9-]+)\/actions\/([A-Za-z0-9-]+)\/run$/);
+  if (pluginActionMatch && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const plugins = getPlugins();
+      const plugin = plugins[pluginActionMatch[1]];
+      if (!plugin) return json(res, 404, { ok: false, error: "Unknown plugin." });
+      if (plugin.enabled === false) return json(res, 400, { ok: false, error: `${plugin.label} is disabled. Enable it in the Plugins tab first.` });
+      const dir = path.join(EXTERNAL_PLUGINS_DIR, plugin.folder || pluginActionMatch[1]);
+      const manifestPath = path.join(dir, "plugin.json");
+      let manifest = {};
+      try { manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")); } catch (_) { manifest = {}; }
+      const action = (plugin.actions || []).find((entry) => entry.id === pluginActionMatch[2]) || { id: pluginActionMatch[2] };
+      const result = await pluginRuntime.runPluginAction({ dir, manifest, action, payload: body.payload || body });
+      return json(res, 200, { ok: result.ok, ...result });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
     }
   }
 

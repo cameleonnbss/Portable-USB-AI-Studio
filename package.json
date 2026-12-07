@@ -1,6 +1,6 @@
 {
   "name": "portable-ai-studio",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "private": true,
   "description": "Portable AI Studio — one executable that runs a local AI studio (image, text, speech, TTS and more) from a USB stick.",
   "bin": "scripts/exe/entry.cjs",
@@ -13,7 +13,9 @@
     "test:plugins-e2e": "node scripts/dev/plugins-e2e.cjs",
     "test:music-e2e": "node scripts/dev/music-e2e.cjs",
     "test:coach-e2e": "node scripts/dev/coach-e2e.cjs",
-    "test:control-e2e": "node scripts/dev/control-e2e.cjs"
+    "test:control-e2e": "node scripts/dev/control-e2e.cjs",
+    "test:media-e2e": "node scripts/dev/media-e2e.cjs",
+    "test:render-e2e": "node scripts/dev/video-render-e2e.cjs"
   },
   "pkg": {
     "assets": [

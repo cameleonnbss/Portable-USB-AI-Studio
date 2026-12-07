@@ -1991,3 +1991,137 @@ export async function getJarvisStatus() {
 export async function sendJarvisCommand(text) {
   return studioJson("/api/jarvis/command", { method: "POST", body: JSON.stringify({ text }) });
 }
+
+// ── Real local video models, sound design, CLI agents, system actions ────────
+
+export async function getVideoCatalog() {
+  const res = await fetch("/api/video/catalog");
+  return await readJsonResponse(res, "The local server returned an invalid video catalog.");
+}
+
+export async function getVideoBackend(refresh = false) {
+  const res = await fetch(`/api/video/backend${refresh ? "?refresh=1" : ""}`);
+  return await readJsonResponse(res, "The local server returned an invalid video backend status.");
+}
+
+export async function downloadVideoModel(id) {
+  const res = await fetch("/api/video/models/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid model download response.");
+}
+
+export async function getVideoModelDownloads() {
+  const res = await fetch("/api/video/models/downloads");
+  return await readJsonResponse(res, "The local server returned an invalid download progress response.");
+}
+
+export async function renderFramesToVideo(payload) {
+  const res = await fetch("/api/video/render", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid render response.");
+}
+
+export async function generateSoundtrack(payload) {
+  const res = await fetch("/api/video/soundtrack", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid soundtrack response.");
+}
+
+export async function listSoundEffects() {
+  const res = await fetch("/api/sound/effects");
+  return await readJsonResponse(res, "The local server returned an invalid sound effect list.");
+}
+
+export async function generateSoundEffect(payload) {
+  const res = await fetch("/api/sound/design", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid sound effect response.");
+}
+
+export async function getCliAgents() {
+  const res = await fetch("/api/cli-agents");
+  return await readJsonResponse(res, "The local server returned an invalid agent list.");
+}
+
+export async function installCliAgent(id) {
+  const res = await fetch(`/api/cli-agents/${encodeURIComponent(id)}/install`, { method: "POST" });
+  return await readJsonResponse(res, "The local server returned an invalid agent install response.");
+}
+
+export async function openAgentTerminal(id, payload = {}) {
+  const res = await fetch(`/api/cli-agents/${encodeURIComponent(id)}/terminal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server could not open the agent terminal.");
+}
+
+export async function getCliSessions() {
+  const res = await fetch("/api/cli-agents/sessions");
+  return await readJsonResponse(res, "The local server returned an invalid terminal list.");
+}
+
+export async function pollCliSession(id, offset) {
+  const query = Number.isFinite(Number(offset)) ? `?offset=${Number(offset)}` : "";
+  const res = await fetch(`/api/cli-agents/sessions/${encodeURIComponent(id)}${query}`);
+  return await readJsonResponse(res, "The local server returned an invalid terminal poll response.");
+}
+
+export async function sendCliSessionInput(id, data) {
+  const res = await fetch(`/api/cli-agents/sessions/${encodeURIComponent(id)}/input`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ data }),
+  });
+  return await readJsonResponse(res, "The agent terminal refused the input.");
+}
+
+export async function killCliSession(id, close = false) {
+  const res = await fetch(`/api/cli-agents/sessions/${encodeURIComponent(id)}/${close ? "close" : "kill"}`, { method: "POST" });
+  return await readJsonResponse(res, "The agent terminal could not be stopped.");
+}
+
+export async function getSystemInfo() {
+  const res = await fetch("/api/system/info");
+  return await readJsonResponse(res, "The local server returned invalid system information.");
+}
+
+export async function openSystemTarget(target, value) {
+  const res = await fetch("/api/system/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target, value }),
+  });
+  return await readJsonResponse(res, "The system action failed.");
+}
+
+export async function installPlugin(source) {
+  const res = await fetch("/api/plugins/install", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source }),
+  });
+  return await readJsonResponse(res, "The plugin could not be installed.");
+}
+
+export async function runPluginAction(key, action, payload = {}) {
+  const res = await fetch(`/api/plugins/${encodeURIComponent(key)}/actions/${encodeURIComponent(action)}/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payload }),
+  });
+  return await readJsonResponse(res, "The plugin action failed.");
+}
