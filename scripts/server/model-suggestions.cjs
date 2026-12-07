@@ -24,6 +24,8 @@ const CATEGORIES = [
   { id: "vision", label: "Vision", kind: "text" },
   { id: "image", label: "Image", kind: "image" },
   { id: "speech", label: "Speech recognition", kind: "speech" },
+  { id: "music", label: "Music generation", kind: "music" },
+  { id: "audio", label: "Audio & voices", kind: "audio" },
   { id: "video", label: "Video", kind: "video" },
 ];
 
@@ -36,6 +38,11 @@ const MODELS = [
   { id: "qwen25-32b", name: "Qwen 2.5 32B Instruct", category: "text", kind: "text", repo: "bartowski/Qwen2.5-32B-Instruct-GGUF", filename: "Qwen2.5-32B-Instruct-Q4_K_M.gguf", sizeGb: 20, minRamGb: 40, why: "Close to cloud quality for long reasoning, needs a big machine.", languages: ["multi"] },
   { id: "gemma3-27b", name: "Gemma 3 27B IT (Q4)", category: "text", kind: "text", repo: "bartowski/gemma-3-27b-it-GGUF", filename: "gemma-3-27b-it-Q4_K_M.gguf", sizeGb: 17, minRamGb: 32, why: "The 27B sweet spot: excellent multilingual writing and vision-free chat.", languages: ["multi"] },
   { id: "llama32-3b", name: "Llama 3.2 3B Instruct", category: "text", kind: "text", repo: "bartowski/Llama-3.2-3B-Instruct-GGUF", filename: "Llama-3.2-3B-Instruct-Q4_K_M.gguf", sizeGb: 2.0, minRamGb: 6, why: "Tiny and fast; good fallback on very small laptops.", languages: ["en", "fr"] },
+
+  { id: "qwen3-8b", name: "Qwen 3 8B", category: "text", kind: "text", repo: "unsloth/Qwen3-8B-GGUF", filename: "Qwen3-8B-Q4_K_M.gguf", sizeGb: 5.0, minRamGb: 12, why: "2025 generation: better reasoning than Qwen 2.5 7B at a similar size.", languages: ["multi"] },
+  { id: "gemma3-12b", name: "Gemma 3 12B IT (Q4)", category: "text", kind: "text", repo: "bartowski/gemma-3-12b-it-GGUF", filename: "gemma-3-12b-it-Q4_K_M.gguf", sizeGb: 7.3, minRamGb: 16, why: "Strong multilingual writing and long context for 16 GB machines.", languages: ["multi"] },
+  { id: "mistral-small-31-24b", name: "Mistral Small 3.1 24B", category: "text", kind: "text", repo: "bartowski/Mistral-Small-3.1-24B-Instruct-2503-GGUF", filename: "Mistral-Small-3.1-24B-Instruct-2503-Q4_K_M.gguf", sizeGb: 14, minRamGb: 28, why: "Excellent French, function calling and vision-free chat; 32 GB class.", languages: ["multi"] },
+  { id: "deepseek-r1-8b", name: "DeepSeek R1 Distill 8B", category: "text", kind: "text", repo: "unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF", filename: "DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf", sizeGb: 5.0, minRamGb: 12, why: "Shows its reasoning before answering; good for hard questions.", languages: ["multi"] },
 
   { id: "qwen25-coder-7b", name: "Qwen 2.5 Coder 7B", category: "code", kind: "text", repo: "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF", filename: "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf", sizeGb: 4.7, minRamGb: 10, why: "The default for the Studio Code Agent: fast edits on 8 GB GPUs.", languages: ["multi"] },
   { id: "qwen25-coder-14b", name: "Qwen 2.5 Coder 14B", category: "code", kind: "text", repo: "bartowski/Qwen2.5-Coder-14B-Instruct-GGUF", filename: "Qwen2.5-Coder-14B-Instruct-Q4_K_M.gguf", sizeGb: 9.0, minRamGb: 20, why: "Better multi-file refactors while still fitting a 12 GB card.", languages: ["multi"] },
@@ -61,6 +68,12 @@ const MODELS = [
 
   { id: "whisper-small", name: "Whisper Small", category: "speech", kind: "speech", repo: "ggerganov/whisper.cpp", filename: "ggml-small.bin", sizeGb: 0.47, minRamGb: 8, why: "Good dictation in 99 languages, including French, at real-time speed.", languages: ["multi"] },
   { id: "whisper-medium", name: "Whisper Medium", category: "speech", kind: "speech", repo: "ggerganov/whisper.cpp", filename: "ggml-medium.bin", sizeGb: 1.5, minRamGb: 12, why: "More accurate transcription when you can spare the RAM.", languages: ["multi"] },
+
+  { id: "stable-audio-open", name: "Stable Audio Open 1.0", category: "music", kind: "music", repo: "stabilityai/stable-audio-open-1.0", filename: "model.safetensors", sizeGb: 4.9, minRamGb: 16, minVramGb: 8, why: "Real local music and sound-effect generation, up to 47 s per clip.", languages: ["en"] },
+  { id: "musicgen-medium", name: "MusicGen Medium", category: "music", kind: "music", repo: "facebook/musicgen-medium", filename: "state_dict.bin", sizeGb: 6.5, minRamGb: 16, minVramGb: 8, why: "Meta's text-to-music model: melodies from a prompt, 30 s at a time.", languages: ["en"] },
+  { id: "ace-step", name: "ACE-Step v1 3.5B", category: "music", kind: "music", repo: "ACE-Step/ACE-Step-v1-3.5B", filename: "ace_step_v1_3.5b.safetensors", sizeGb: 7.0, minRamGb: 20, minVramGb: 12, why: "Songs with vocals structure, fast on a 12 GB GPU.", languages: ["multi"] },
+
+  { id: "kokoro-82m", name: "Kokoro 82M voices", category: "audio", kind: "audio", repo: "hexgrad/Kokoro-82M", filename: "kokoro-v1_0.pth", sizeGb: 0.33, minRamGb: 4, why: "Tiny, natural text-to-speech already used by the Text to Speech tab.", languages: ["en", "fr"] },
 
   { id: "wan21-1.3b", name: "Wan 2.1 T2V 1.3B", category: "video", kind: "video", videoModelId: "wan21-t2v-1.3b", sizeGb: 14, minRamGb: 16, minVramGb: 8, why: "Real local text-to-video at 832×480 on an 8 GB GPU.", languages: ["multi"] },
   { id: "wan22-5b", name: "Wan 2.2 TI2V 5B", category: "video", kind: "video", videoModelId: "wan22-ti2v-5b", sizeGb: 22, minRamGb: 24, minVramGb: 12, why: "720p/24 fps local video, the best quality/VRAM balance.", languages: ["multi"] },

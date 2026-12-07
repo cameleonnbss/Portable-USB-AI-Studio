@@ -853,7 +853,6 @@ function App() {
     const tabs = [
       { id: "generator", label: "Image Generator", hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
       { id: "chat", label: "Text Chat", hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
-      { id: "coach", label: "Coach Studio", hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
       { id: "control", label: "Control Center", hint: "Auto model pilot, permissions, setup & USB migration", icon: Gauge, gate: plugins?.studioControl },
       { id: "speech", label: "Speech Transcriber", hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
       { id: "tts", label: "Text to Speech", hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
@@ -867,6 +866,7 @@ function App() {
       { id: "plugins", label: "Plugins", hint: "External plugins", icon: Puzzle },
       { id: "code", label: "Code Agent", hint: "Built-in agent with file, shell and web tools", icon: Code2 },
       { id: "agents", label: "AI Agents", hint: "Coding agents", icon: Bot, gate: plugins?.agents },
+      { id: "coach", label: "Coach Studio", hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
       { id: "settings", label: "Settings", hint: "Parameters & backup", icon: SettingsIcon },
     ].filter((tab) => tab.gate?.enabled !== false);
 

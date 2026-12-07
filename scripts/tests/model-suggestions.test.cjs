@@ -9,7 +9,7 @@ test("every model has a real, downloadable URL", () => {
   for (const entry of suggestions.MODELS) {
     assert.ok(entry.id && entry.name && entry.category, `incomplete entry ${entry.id}`);
     if (entry.kind === "video") continue; // handled by the video catalog downloader
-    assert.match(suggestions.downloadUrlFor(entry), /^https:\/\/huggingface\.co\/.+\/resolve\/main\/.+\.(gguf|safetensors|bin)$/);
+    assert.match(suggestions.downloadUrlFor(entry), /^https:\/\/huggingface\.co\/.+\/resolve\/main\/.+\.(gguf|safetensors|bin|pth|onnx)$/);
   }
 });
 
