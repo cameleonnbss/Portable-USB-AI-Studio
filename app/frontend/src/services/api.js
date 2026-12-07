@@ -1093,6 +1093,38 @@ export async function deleteTtsOutput(filename) {
   return await readJsonResponse(res, "The local server returned an invalid TTS output delete response.");
 }
 
+export async function getMusic() {
+  const res = await fetch("/api/music");
+  return await readJsonResponse(res, "The local server returned an invalid music list.");
+}
+
+export async function generateMusic(payload) {
+  const res = await fetch("/api/music/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid music response.");
+}
+
+export async function processMusic(payload) {
+  const res = await fetch("/api/music/process", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid audio processing response.");
+}
+
+export async function deleteMusic(id) {
+  const res = await fetch("/api/music/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid delete response.");
+}
+
 // ── Setup status / plugins / video / model history ──────────────────────────
 export async function getSetupStatus() {
   const res = await fetch("/api/setup/status");

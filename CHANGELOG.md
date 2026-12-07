@@ -4,6 +4,35 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.0] — 2026-12-07
+
+### Added
+
+- **Music Studio** tab: offline procedural music in four styles (lo-fi,
+  synthwave, ambient, chiptune) with root note, scale, tempo, bars and seed.
+  Renders are 24 kHz 16-bit mono WAV files saved under `app/music/` and served
+  at `/music/<file>.wav`; the response includes the chord progression.
+- **Audio tools**: trim silence, fade in/out, speed (0.5–2× by resampling) and
+  normalise, applied to a copy so the original is preserved.
+- **New audio engine** `scripts/server/audio.cjs`: WAV encode/decode (PCM 16),
+  trim, fades, normalise, resampling, concatenation and a deterministic synth
+  (sine/triangle/square/saw oscillators, ADSR envelopes, kick and hat).
+- **API**: `GET /api/music`, `POST /api/music/generate`, `POST /api/music/process`,
+  `POST /api/music/delete`, `GET /music/<file>`, plus a `musicGeneration` plugin
+  gate and sidebar/command-palette entries.
+
+### Verified
+
+- **123 unit tests** pass (11 new: WAV round-trip and quantisation, header
+  rejection, trim with pad, fades, normalise, speed, processing order, duration
+  and chords per tempo/bars, every style audible, seed determinism, parameter
+  clamping).
+- **`node scripts/dev/music-e2e.cjs` → 15/15** on a real studio with a throwaway
+  root: generate (8 s at 120 BPM / 4 bars), download and decode the served WAV
+  (24 kHz, peak 0.85), process at 2× (4 s), list both, delete one and confirm its
+  URL now returns 404.
+- Frontend production build passes; bundle contains the Music Studio strings.
+
 ## [1.15.0] — 2026-12-07
 
 ### Terminal

@@ -14,6 +14,7 @@ import TextChat from "./components/TextChat";
 import SpeechTranscriber from "./components/SpeechTranscriber";
 import TextToSpeech from "./components/TextToSpeech";
 import VideoGen from "./components/VideoGen";
+import MusicStudio from "./components/MusicStudio";
 import Install from "./components/Install";
 import Plugins from "./components/Plugins";
 import Agents from "./components/Agents";
@@ -23,7 +24,7 @@ import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
 import CommandPalette from "./components/CommandPalette";
 import {
-  Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown,
+  Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup,
 } from "lucide-react";
@@ -815,6 +816,7 @@ function App() {
       { id: "speech", label: "Speech Transcriber", hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
       { id: "tts", label: "Text to Speech", hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
       { id: "video", label: "Video Generator", hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
+      { id: "music", label: "Music Studio", hint: "Procedural tracks + audio tools", icon: Music, gate: plugins?.musicGeneration },
       { id: "gallery", label: "Gallery", hint: "Saved images", icon: Images },
       { id: "models", label: "Model Manager", hint: "Download & load models", icon: FolderDown },
       { id: "server", label: "Server", hint: "Runtime status & logs", icon: Server },
@@ -974,6 +976,12 @@ function App() {
               showConfirm={showConfirm}
               plugins={plugins}
             />
+          </div>
+        )}
+
+        {plugins?.musicGeneration?.enabled !== false && (
+          <div style={{ display: activeTab === "music" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <MusicStudio showAlert={showAlert} showConfirm={showConfirm} />
           </div>
         )}
 

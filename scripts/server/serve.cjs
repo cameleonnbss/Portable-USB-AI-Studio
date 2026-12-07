@@ -22,6 +22,7 @@ const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
 const { buildFramePlan, renderFrames, LOOP_MODES } = require("./video-frames.cjs");
 const pluginStore = require("./plugins.cjs");
+const audioEngine = require("./audio.cjs");
 const { encodeGif } = require("./video-gif.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
@@ -182,6 +183,10 @@ if (!fs.existsSync(TTS_MODELS)) {
   fs.mkdirSync(TTS_MODELS, { recursive: true });
 }
 const TTS_OUTPUTS = path.join(ROOT, "app", "tts-outputs");
+const MUSIC_DIR = path.join(ROOT, "app", "music");
+if (!fs.existsSync(MUSIC_DIR)) {
+  fs.mkdirSync(MUSIC_DIR, { recursive: true });
+}
 const VIDEOS_DIR = path.join(ROOT, "app", "videos");
 if (!fs.existsSync(VIDEOS_DIR)) {
   fs.mkdirSync(VIDEOS_DIR, { recursive: true });
@@ -6631,6 +6636,7 @@ const DEFAULT_PLUGINS = {
   videoGeneration:   { enabled: true, label: "Video Generation",         description: "Videos via external APIs (MiniMax H3) or local animated frames.", category: "Generation" },
   gifFrames:         { enabled: true, label: "Local Animated Frames",    description: "Offline GIF animation from your image model — no API key.", category: "Generation" },
   ttsSpeech:         { enabled: true, label: "Text-to-Speech",           description: "50+ neural voices in 9 languages (Kokoro) + system browser voices.", category: "Generation" },
+  musicGeneration:   { enabled: true, label: "Music Studio",              description: "Offline procedural music (lo-fi, synthwave, ambient, chiptune) with WAV export and audio tools.", category: "Generation" },
 
   // ── Conversation & Agents ──
   textChat:          { enabled: true, label: "Text Chat",                 description: "Multi-language chat with any loaded model, markdown & code.", category: "Conversation & Agents" },
@@ -6778,6 +6784,44 @@ function loadVideoConfig() {
     localSmooth: Math.max(0, Math.min(3, Number(cfg.localSmooth) || 0)),
     localFade: Math.max(1, Math.min(12, Number(cfg.localFade) || 4)),
   };
+}
+
+
+// ── Music studio (offline procedural audio) ─────────────────────────────────
+function musicTrackFromMeta(meta) {
+  return { ...meta, url: `/music/${encodeURIComponent(meta.audioFile)}` };
+}
+
+function listMusicTracks() {
+  try {
+    return fs.readdirSync(MUSIC_DIR)
+      .filter((file) => file.toLowerCase().endsWith(".json"))
+      .map((file) => {
+        try {
+          const meta = JSON.parse(fs.readFileSync(path.join(MUSIC_DIR, file), "utf8"));
+          const audioPath = path.join(MUSIC_DIR, path.basename(String(meta.audioFile || "")));
+          if (!meta.audioFile || !pathInside(audioPath, MUSIC_DIR) || !fs.existsSync(audioPath)) return null;
+          return musicTrackFromMeta(meta);
+        } catch (_) {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  } catch (_) {
+    return [];
+  }
+}
+
+function readMusicTrack(id) {
+  const safe = path.basename(String(id || "").replace(/\.json$/i, ""));
+  if (!safe) throw new Error("Missing track id.");
+  const metaPath = path.join(MUSIC_DIR, `${safe}.json`);
+  if (!pathInside(metaPath, MUSIC_DIR) || !fs.existsSync(metaPath)) throw new Error("Track not found.");
+  const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+  const audioPath = path.join(MUSIC_DIR, path.basename(String(meta.audioFile || "")));
+  if (!pathInside(audioPath, MUSIC_DIR) || !fs.existsSync(audioPath)) throw new Error("Track audio is missing.");
+  return { meta, audioPath };
 }
 
 function requestJson(url, options, timeoutMs = 60000) {
@@ -9379,6 +9423,127 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     } catch (err) {
       return json(res, 500, { ok: false, error: err.message || String(err) });
     }
+  }
+
+  // ── Music studio ──
+  if (req.url === "/api/music" && req.method === "GET") {
+    return json(res, 200, {
+      ok: true,
+      tracks: listMusicTracks(),
+      styles: Object.fromEntries(Object.entries(audioEngine.STYLES).map(([id, style]) => [id, style.label])),
+      scales: Object.keys(audioEngine.SCALES),
+      keys: Object.keys(audioEngine.KEYS),
+    });
+  }
+  if (req.url === "/api/music/generate" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const rendered = audioEngine.renderMusic({
+        style: body.style,
+        key: body.key,
+        scale: body.scale,
+        tempo: body.tempo,
+        bars: body.bars,
+        seed: body.seed,
+        sampleRate: body.sampleRate,
+      });
+      const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+      const id = `music_${stamp}_${Math.random().toString(36).slice(2, 6)}`;
+      const audioFile = `${id}.wav`;
+      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(rendered.samples, rendered.sampleRate));
+      const meta = {
+        id,
+        audioFile,
+        kind: "generated",
+        style: rendered.style,
+        key: rendered.key,
+        scale: rendered.scale,
+        tempo: rendered.tempo,
+        bars: rendered.bars,
+        chords: rendered.chords,
+        durationSeconds: rendered.durationSeconds,
+        sampleRate: rendered.sampleRate,
+        seed: Number(body.seed) || 1,
+        createdAt: new Date().toISOString(),
+      };
+      writeJsonFileSafe(path.join(MUSIC_DIR, `${id}.json`), meta);
+      pushServerLog(`Music generated: ${rendered.style} ${rendered.key} ${rendered.scale} (${rendered.durationSeconds}s)`, "audio");
+      return json(res, 200, { ok: true, track: musicTrackFromMeta(meta), tracks: listMusicTracks() });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+  if (req.url === "/api/music/process" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { meta, audioPath } = readMusicTrack(body.id);
+      const decoded = audioEngine.decodeWav(fs.readFileSync(audioPath));
+      const processed = audioEngine.processAudio(decoded.samples, decoded.sampleRate, {
+        trim: body.trim !== false,
+        threshold: body.threshold,
+        padMs: body.padMs,
+        fadeInMs: Number(body.fadeInMs) || 0,
+        fadeOutMs: Number(body.fadeOutMs) || 0,
+        speed: Number(body.speed) || 1,
+        normalize: body.normalize !== false,
+        peak: Number(body.peak) || 0.89,
+      });
+      if (!processed.length) throw new Error("The result is empty — check the trim settings.");
+      const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+      const id = `${meta.id}_edit_${stamp}`;
+      const audioFile = `${id}.wav`;
+      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(processed, decoded.sampleRate));
+      const newMeta = {
+        ...meta,
+        id,
+        audioFile,
+        kind: "edited",
+        editedFrom: meta.id,
+        ops: {
+          trim: body.trim !== false,
+          fadeInMs: Number(body.fadeInMs) || 0,
+          fadeOutMs: Number(body.fadeOutMs) || 0,
+          speed: Number(body.speed) || 1,
+        },
+        durationSeconds: Number((processed.length / decoded.sampleRate).toFixed(2)),
+        createdAt: new Date().toISOString(),
+      };
+      writeJsonFileSafe(path.join(MUSIC_DIR, `${id}.json`), newMeta);
+      return json(res, 200, { ok: true, track: musicTrackFromMeta(newMeta), tracks: listMusicTracks() });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+  if (req.url.startsWith("/api/music/delete") && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const { meta, audioPath } = readMusicTrack(body.id);
+      for (const target of [audioPath, path.join(MUSIC_DIR, `${meta.id}.json`)]) {
+        if (pathInside(target, MUSIC_DIR) && fs.existsSync(target)) fs.unlinkSync(target);
+      }
+      return json(res, 200, { ok: true, tracks: listMusicTracks() });
+    } catch (err) {
+      return json(res, 404, { ok: false, error: err.message || String(err) });
+    }
+  }
+  if (req.url.startsWith("/music/") && req.method === "GET") {
+    const filename = path.basename(decodeURIComponent(req.url.replace(/^\/music\//, "").split("?")[0] || ""));
+    const filePath = path.join(MUSIC_DIR, filename);
+    if (!filename || !pathInside(filePath, MUSIC_DIR) || !fs.existsSync(filePath)) {
+      return json(res, 404, { ok: false, error: "Track not found" });
+    }
+    const stat = fs.statSync(filePath);
+    res.writeHead(200, {
+      "Content-Type": MIME[path.extname(filePath).toLowerCase()] || "audio/wav",
+      "Content-Length": stat.size,
+      "Cache-Control": "no-cache",
+      "Access-Control-Allow-Origin": "*",
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
   }
 
   // GET /api/video/tasks — live task states

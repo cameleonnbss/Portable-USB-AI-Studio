@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useState, useEffect, useCallback } from "react";
-import { Puzzle, Save, RefreshCw, AlertTriangle, Plus, Globe2, Video, Sparkles, Wifi, Bot, Mic, Palette, MonitorSmartphone, Link2, Image as ImageIcon, Wand2, Film, AudioLines, MessageSquareText, BrainCircuit, Search, TerminalSquare, FolderDown, Cpu, Apple, Volume2, Languages, Archive, History, MessageSquarePlus, FileAudio, TvMinimalPlay, Zap, PlugZap, ListChecks, Play, PackagePlus } from "lucide-react";
+import { Puzzle, Save, RefreshCw, AlertTriangle, Plus, Music, Globe2, Video, Sparkles, Wifi, Bot, Mic, Palette, MonitorSmartphone, Link2, Image as ImageIcon, Wand2, Film, AudioLines, MessageSquareText, BrainCircuit, Search, TerminalSquare, FolderDown, Cpu, Apple, Volume2, Languages, Archive, History, MessageSquarePlus, FileAudio, TvMinimalPlay, Zap, PlugZap, ListChecks, Play, PackagePlus } from "lucide-react";
 import { getPlugins, savePlugins, runExternalPlugin, scaffoldPlugin } from "../services/api";
 
 const PLUGIN_ICONS = {
@@ -15,6 +15,7 @@ const PLUGIN_ICONS = {
   img2img: Wand2,
   videoGeneration: Video,
   gifFrames: Film,
+  musicGeneration: Music,
   ttsSpeech: AudioLines,
   // Conversation & Agents
   textChat: MessageSquareText,
