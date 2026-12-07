@@ -79,6 +79,32 @@ function truncate(text, max = MAX_OUTPUT_CHARS) {
   return `${value.slice(0, max)}\n…[truncated ${value.length - max} chars]`;
 }
 
+/**
+ * Compact single-hunk diff around the changed lines, capped so it stays small
+ * enough to show in the transcript and feed back to the model.
+ */
+function formatDiff(before, after, requested, options = {}) {
+  const original = String(before == null ? "" : before);
+  const updated = String(after == null ? "" : after);
+  if (original === updated) return "";
+  const a = original.split(/\r?\n/);
+  const b = updated.split(/\r?\n/);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
+  const context = Math.max(0, Math.min(5, Number(options.context) || 2));
+  const maxLines = Math.max(10, Number(options.maxLines) || 60);
+  const lines = [`--- ${requested}`, `+++ ${requested}`];
+  for (let i = Math.max(0, start - context); i < start && lines.length < maxLines; i += 1) lines.push(`  ${a[i]}`);
+  for (let i = start; i < endA && lines.length < maxLines; i += 1) lines.push(`- ${a[i]}`);
+  for (let i = start; i < endB && lines.length < maxLines; i += 1) lines.push(`+ ${b[i]}`);
+  for (let i = endA; i < Math.min(a.length, endA + context) && lines.length < maxLines; i += 1) lines.push(`  ${a[i]}`);
+  if (lines.length >= maxLines) lines.push("…[diff truncated]");
+  return lines.join("\n");
+}
+
 function isProbablyText(filePath) {
   const base = path.basename(filePath).toLowerCase();
   if (base.startsWith(".") && !TEXT_EXTENSIONS.has(base)) return false;
@@ -200,9 +226,28 @@ function writeFile(root, requested, content) {
   if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) {
     throw new Error(`Refusing to write more than ${MAX_FILE_BYTES} bytes in one go.`);
   }
+  let before = null;
+  const existed = fs.existsSync(target);
+  if (existed) {
+    try {
+      const stat = fs.statSync(target);
+      if (stat.isFile() && stat.size <= MAX_FILE_BYTES) before = fs.readFileSync(target, "utf8");
+    } catch (_) {}
+  }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, text, "utf8");
-  return `Wrote ${Buffer.byteLength(text, "utf8")} bytes to ${requested}.`;
+  const bytes = Buffer.byteLength(text, "utf8");
+  const parts = [`Wrote ${bytes} bytes to ${requested}.`];
+  if (before === null) {
+    const lines = text.split(/\r?\n/);
+    const shown = lines.slice(0, 20).map((line) => `+ ${line}`);
+    if (lines.length > 20) shown.push(`+ …[${lines.length - 20} more lines]`);
+    parts.push(existed ? "Previous content was too large or binary; new content:" : "New file:", shown.join("\n"));
+  } else {
+    const diff = formatDiff(before, text, requested);
+    parts.push(diff || "Content unchanged.");
+  }
+  return parts.join("\n");
 }
 
 function editFile(root, requested, find, replace, all = false) {
@@ -219,7 +264,8 @@ function editFile(root, requested, find, replace, all = false) {
     throw new Error(`Refusing to write more than ${MAX_FILE_BYTES} bytes in one go.`);
   }
   fs.writeFileSync(target, next, "utf8");
-  return `Replaced ${all ? occurrences : 1} occurrence(s) in ${requested}.`;
+  const diff = formatDiff(original, next, requested);
+  return [`Replaced ${all ? occurrences : 1} occurrence(s) in ${requested}.`, diff].filter(Boolean).join("\n");
 }
 
 function searchFiles(root, query, options = {}) {
@@ -472,9 +518,72 @@ function buildSystemPrompt(workspace, options = {}) {
   return lines.join("\n");
 }
 
-function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = () => Date.now() }) {
+function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = () => Date.now(), storePath = "" }) {
   const workspaceRoot = path.resolve(root);
   const sessions = new Map();
+  const MAX_PERSISTED = 10;
+
+  // Only the transcript survives a restart: status is re-derived, nothing is
+  // auto-run, and the sandbox settings are kept per session.
+  const persistable = (session) => ({
+    id: session.id,
+    workspace: session.workspace,
+    autoApprove: session.autoApprove,
+    status: session.status === "running" || session.status === "stopping" ? "idle" : session.status,
+    error: session.error || null,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+    messages: session.messages.slice(-40),
+    steps: session.steps.slice(-40),
+  });
+
+  const save = () => {
+    if (!storePath) return;
+    try {
+      const payload = {
+        version: 1,
+        savedAt: new Date(now()).toISOString(),
+        sessions: [...sessions.values()]
+          .filter((session) => session.messages.length > 0)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, MAX_PERSISTED)
+          .map(persistable),
+      };
+      fs.mkdirSync(path.dirname(storePath), { recursive: true });
+      const temp = `${storePath}.tmp`;
+      fs.writeFileSync(temp, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      fs.renameSync(temp, storePath);
+    } catch (_) {
+      // A read-only data folder must not break the agent.
+    }
+  };
+
+  const load = () => {
+    if (!storePath || !fs.existsSync(storePath)) return;
+    try {
+      const data = JSON.parse(fs.readFileSync(storePath, "utf8"));
+      for (const entry of data.sessions || []) {
+        if (!entry || typeof entry.id !== "string" || !fs.existsSync(entry.workspace)) continue;
+        sessions.set(entry.id, {
+          id: entry.id,
+          workspace: entry.workspace,
+          autoApprove: entry.autoApprove === true,
+          status: entry.status === "error" ? "error" : (entry.status || "idle"),
+          error: entry.error || null,
+          createdAt: entry.createdAt || now(),
+          updatedAt: entry.updatedAt || now(),
+          messages: Array.isArray(entry.messages) ? entry.messages : [],
+          steps: Array.isArray(entry.steps) ? entry.steps : [],
+          abort: false,
+          running: false,
+        });
+      }
+    } catch (_) {
+      // A corrupt store is ignored; a fresh transcript starts next time.
+    }
+  };
+
+  load();
 
   const prune = () => {
     const cutoff = now() - SESSION_TTL_MS;
@@ -529,6 +638,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
       running: false,
     };
     sessions.set(id, session);
+    save();
     return publicSession(session);
   };
 
@@ -547,7 +657,11 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     messageCount: session.messages.length,
   })).sort((a, b) => b.updatedAt - a.updatedAt);
 
-  const remove = (id) => sessions.delete(id);
+  const remove = (id) => {
+    const removed = sessions.delete(id);
+    if (removed) save();
+    return removed;
+  };
   const stop = (id) => {
     const session = sessions.get(id);
     if (!session) return false;
@@ -566,6 +680,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     session.error = null;
     session.abort = false;
     session.updatedAt = now();
+    save();
     return publicSession(session);
   };
 
@@ -682,6 +797,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
       session.running = false;
       session.abort = false;
       session.updatedAt = now();
+      save();
     }
     return publicSession(session);
   };
@@ -706,6 +822,7 @@ module.exports = {
   runCommand,
   fetchUrl,
   stripHtml,
+  formatDiff,
   parseToolCall,
   buildSystemPrompt,
   createAgentManager,

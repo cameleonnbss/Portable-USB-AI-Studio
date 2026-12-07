@@ -15,7 +15,7 @@ weights and GPU backends are still downloaded on demand.
 ## Get and run the bundle
 
 ```bash
-tar -xzf PortableAIStudio-1.5.0.tar.gz
+tar -xzf PortableAIStudio-1.8.0.tar.gz
 cd portable-ai-studio
 ./studio serve            # creates app/ here, opens http://localhost:1420
 ```
@@ -39,6 +39,7 @@ serve        Start the studio (the default when no command is given)
 status       Is a studio running, on which port?
 models       List downloaded models, grouped by kind
 update       check | apply | status — auto-update
+agent        Run a coding task with the built-in Code Agent (needs a running studio)
 version      Version, runtime and release link
 where        The data folder this copy uses
 help         Usage
@@ -52,6 +53,11 @@ Options:
 | `--no-browser` | serve | Do not open a browser (also `STUDIO_NO_BROWSER=1`) |
 | `--json` | status, models, version, where, update | Machine-readable output |
 | `--kind image\|text\|speech\|tts\|openvino` | models | Filter by model kind |
+| `--workspace <dir>` | agent | Folder the agent may edit (default: the studio folder) |
+| `--allow-commands` | agent | Let the agent run shell commands in that folder |
+| `--session <id>` | agent | Continue an existing session |
+| `--timeout <seconds>` | agent | Time limit, default 600 |
+| `--list` | agent | List agent sessions and exit |
 
 Examples:
 
@@ -71,6 +77,46 @@ STUDIO_ROOT=/media/usb/studio ./studio serve --port 8080 --no-browser
 
 `studio status` exits with code `1` when nothing is running, and `studio` exits
 with code `2` for an unknown command, so it is safe in scripts.
+
+## Code agent from the terminal
+
+The built-in **Code Agent** is normally used from the *Code Agent* tab, but the
+same session can be driven from a terminal. It talks to the running studio, so
+start one first and load a text model in Model Manager; otherwise the command
+exits with a clear message.
+
+```bash
+./studio serve --no-browser &          # or the desktop app
+./studio agent --list                  # sessions kept in this data folder
+./studio agent "explain the scripts/exe folder"
+./studio agent --workspace /path/to/project --allow-commands \
+  "run the tests and fix what fails"
+```
+
+Each tool call is printed as it happens, followed by the agent's final answer:
+
+```
+Workspace: /path/to/project
+Model    : qwen2.5-coder-7b-instruct-q4_k_m.gguf
+Session  : agent-mx1k2-abc123
+
+[1] list_files ✓ 3ms — src/
+[2] read_file ✓ 1ms — 412: export async function…
+[3] run_command ✓ 2410ms — exit 0 in 2398 ms
+
+Done — 3 tool calls.
+```
+
+Exit codes: `0` the agent finished, `1` no model / no studio / error / timeout,
+`2` usage error. `--json` prints the whole session (messages and tool steps)
+instead of the live trace, which is handy in scripts:
+
+```bash
+./studio agent --json "list the TODOs" | python3 -m json.tool
+```
+
+Sessions are saved to `app/config/agent-sessions.json` (last 10 transcripts),
+so `--session <id>` can continue one after a restart of the studio or the CLI.
 
 ## Data folder
 

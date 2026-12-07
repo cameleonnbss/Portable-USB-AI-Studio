@@ -4,6 +4,27 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] — 2026-12-07
+
+### Added
+
+- **`studio agent` command**: run the built-in Code Agent from a terminal against
+  a running studio — `--workspace`, `--allow-commands`, `--session`, `--timeout`,
+  `--list` and `--json`. Tool calls stream as they happen; exit codes separate
+  “finished” (0), model/studio/error/timeout (1) and usage errors (2).
+- **Diffs in tool results**: `write_file` and `edit_file` now return a compact
+  `---/+++/−/+` hunk, shown in the transcript with green/red lines when expanded.
+- **Agent transcripts persist** to `app/config/agent-sessions.json` (last 10,
+  capped at 40 messages/steps each). They reload idle on start, can be resumed
+  with `--session <id>`, and a deleted session is removed from the file.
+
+### Verified
+
+- 74 tests pass (13 new: agent CLI flow with an injected HTTP client, timeout
+  and stop, diff formatting, persistence round-trip, corrupt store handling).
+- `studio agent --list` and `studio agent "..."` exercise the real running
+  studio; without a loaded model the command exits 1 with the expected message.
+
 ## [1.7.0] — 2026-12-07
 
 ### Added

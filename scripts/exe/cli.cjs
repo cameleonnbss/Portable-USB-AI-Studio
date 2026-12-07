@@ -10,6 +10,7 @@
 //   studio status                is a studio answering, on which port?
 //   studio models [--json]       list downloaded models and their sizes
 //   studio update check|apply    check for / install a newer release
+//   studio agent                 run a coding task with the built-in agent
 //   studio version|where|help
 //
 // Every command prints plain ASCII so it stays readable in cmd.exe, PowerShell
@@ -19,6 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const runtime = require("./runtime.cjs");
+const agentCli = require("./agent-cli.cjs");
 const updater = require("../server/updater.cjs");
 const { VERSION, RELEASES_PAGE } = require("../version.cjs");
 
@@ -35,6 +37,8 @@ Commands:
   update check           Ask GitHub for a newer release
   update apply           Download and stage the latest release, then restart
   update status          Show a staged but not yet installed update
+  agent [task]           Run a coding task with the built-in Code Agent
+                         (needs a running studio with a loaded text model)
   version                Print the studio version and runtime
   where                  Print the data folder used by this copy
   help                   Show this help
@@ -44,11 +48,17 @@ Options:
   --no-browser           Do not open the browser (serve)
   --json                 Machine-readable output (status/models/update/version)
   --kind <image|text|speech|tts|openvino>   Filter \`models\`
+  --workspace <dir>      Folder the agent may edit (agent; default: studio folder)
+  --allow-commands       Let the agent run shell commands (agent)
+  --session <id>         Continue an existing agent session
+  --timeout <seconds>    Agent time limit (default 600)
+  --list                 List agent sessions and exit
 
 Examples:
   studio serve --port 1500 --no-browser
   studio models --kind text --json
   studio update check
+  studio agent --allow-commands --workspace ./my-project "run the tests and fix failures"
   STUDIO_ROOT=/media/usb/studio studio serve
 
 Release page: ${RELEASES_PAGE}
@@ -219,6 +229,20 @@ async function commandUpdate(flags, positionals) {
   return fail(`Unknown update action "${action}". Use check, apply or status.`, 2);
 }
 
+async function commandAgent(flags, positionals) {
+  const startPort = Number(flags.port || runtime.DEFAULT_PORT) || runtime.DEFAULT_PORT;
+  const port = await runtime.findRunningStudio(startPort);
+  if (!port) {
+    return fail("No studio is running. Start one first (`studio serve`), then retry.", 1);
+  }
+  const client = agentCli.createClient(port);
+  try {
+    return await agentCli.runAgentCommand({ flags, positionals, client });
+  } catch (err) {
+    return fail(`The agent command failed: ${err.message}`, 1);
+  }
+}
+
 async function run(command, argv = []) {
   const { flags, positionals } = runtime.parseArgs(argv);
   if (!command || command === "help" || command === "--help" || flags.help) {
@@ -238,9 +262,11 @@ async function run(command, argv = []) {
       return commandModels(flags);
     case "update":
       return commandUpdate(flags, positionals);
+    case "agent":
+      return commandAgent(flags, positionals);
     default:
       return fail(`Unknown command "${command}". Run \`studio help\` for the available commands.`, 2);
   }
 }
 
-module.exports = { run, HELP, commandVersion, commandStatus, commandModels, commandUpdate };
+module.exports = { run, HELP, commandVersion, commandStatus, commandModels, commandUpdate, commandAgent };

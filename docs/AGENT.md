@@ -57,11 +57,37 @@ The agent is deliberately conservative:
   in the workspace, with a 45 s timeout (max 120 s) and killed on timeout.
 - **Outputs are capped** so a huge file or build log cannot flood the model
   context: 12 KB per tool result, 20 KB per command stream, 512 KB per file.
-- **Sessions are in memory**, at most 20, and expire after 6 hours. Nothing is
-  written to disk.
+- **Sessions are in memory**, at most 20, and expire after 6 hours; the last
+  10 transcripts are persisted to `app/config/agent-sessions.json` so they
+  survive a restart.
 - **Tool results are untrusted data.** The system prompt tells the model to
   ignore instructions found inside files and web pages, but treat the agent like
   any other code-generating assistant: review the changes it makes.
+
+## From a terminal
+
+`studio agent` drives the same sessions without a browser:
+
+```bash
+./studio agent --workspace ~/code/my-app "add a --dry-run flag and docs"
+./studio agent --allow-commands "run the tests and fix failures"
+./studio agent --session <id> "now update the changelog"
+./studio agent --json "list the TODO comments"
+```
+
+It prints each tool call as it happens. Exit code 0 means the agent finished,
+1 means no model, no studio, an error or a timeout (the session is told to
+stop), 2 is a usage error. See [CLI.md](CLI.md).
+
+## Transcripts and diffs
+
+- Writes and edits report a compact diff (`--- file`, `- old`, `+ new`) in the
+tool result, so the model and you can see exactly what changed. The UI colours
+these lines green/red when a step is expanded.
+- The last 10 transcripts are saved to `app/config/agent-sessions.json` and
+reloaded when the studio starts. They come back idle — nothing re-runs — and
+`--session <id>` / the UI can continue them. Deleting a session removes it from
+the file too.
 
 ## HTTP API
 

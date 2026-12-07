@@ -263,3 +263,67 @@ test("system prompt documents the protocol and the workspace", () => {
     assert.match(prompt, new RegExp(`- ${tool} `));
   }
 });
+
+test("formatDiff shows only the changed lines with context", () => {
+  const before = "first\nsecond\nthird\n";
+  const after = "first\n2nd\nthird\n";
+  const diff = agent.formatDiff(before, after, "sample.txt");
+  assert.match(diff, /^--- sample\.txt$/m);
+  assert.match(diff, /^- second$/m);
+  assert.match(diff, /^\+ 2nd$/m);
+  assert.match(diff, /^  first$/m);
+  assert.equal(agent.formatDiff("same\n", "same\n", "s.txt"), "");
+});
+
+test("write_file and edit_file reports include a diff", () => {
+  const root = tempWorkspace();
+  assert.match(agent.writeFile(root, "a.txt", "one\ntwo\n"), /New file:\n\+ one/);
+  const edited = agent.editFile(root, "a.txt", "two", "three");
+  assert.match(edited, /^- two$/m);
+  assert.match(edited, /^\+ three$/m);
+  const rewritten = agent.writeFile(root, "a.txt", "one\nthree\nfour\n");
+  assert.match(rewritten, /\+ four/);
+  assert.match(rewritten, /^  one$/m);
+});
+
+test("agent sessions persist across managers and reload without running", async () => {
+  const root = tempWorkspace();
+  const storePath = path.join(tempWorkspace(), "config", "agent-sessions.json");
+  const chat = fakeChat([
+    '```tool\n{"tool":"write_file","path":"kept.txt","content":"saved"}\n```',
+    "FINAL: wrote kept.txt",
+  ]);
+  const first = agent.createAgentManager({ root, chat, storePath });
+  const session = first.create({ autoApprove: true });
+  await first.send(session.id, "save a file");
+
+  assert.equal(fs.existsSync(storePath), true);
+  const stored = JSON.parse(fs.readFileSync(storePath, "utf8"));
+  assert.equal(stored.sessions.length, 1);
+  assert.equal(stored.sessions[0].messages.length, 4);
+
+  const second = agent.createAgentManager({
+    root,
+    storePath,
+    chat: async () => "should not run",
+  });
+  const restored = second.get(session.id);
+  assert.ok(restored, "the session must be restored on start");
+  assert.equal(restored.status, "done");
+  assert.equal(restored.autoApprove, true);
+  assert.equal(restored.messages.length, 4);
+  assert.equal(restored.steps.length, 1);
+
+  second.remove(session.id);
+  const afterDelete = JSON.parse(fs.readFileSync(storePath, "utf8"));
+  assert.equal(afterDelete.sessions.length, 0);
+});
+
+test("a corrupt session store does not break the manager", () => {
+  const root = tempWorkspace();
+  const storePath = path.join(tempWorkspace(), "agent-sessions.json");
+  fs.writeFileSync(storePath, "{not json");
+  const manager = agent.createAgentManager({ root, chat: async () => "x", storePath });
+  assert.deepEqual(manager.list(), []);
+  assert.equal(manager.create({}).workspace, root);
+});

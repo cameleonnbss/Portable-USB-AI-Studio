@@ -23,7 +23,7 @@ const cli = require("./cli.cjs");
 const updater = require("../server/updater.cjs");
 const { VERSION } = require("../version.cjs");
 
-const CLI_COMMANDS = new Set(["help", "version", "where", "status", "models", "update"]);
+const CLI_COMMANDS = new Set(["help", "version", "where", "status", "models", "update", "agent"]);
 
 // A staged update is installed before the server starts, so the running studio
 // never serves a half-written file. Data folders (models, outputs, chats,

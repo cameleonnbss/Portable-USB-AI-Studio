@@ -392,6 +392,7 @@ function getAgentManager() {
       root: ROOT,
       chat: agentLlmChat,
       search: agentWebSearch,
+      storePath: path.join(ROOT, "app", "config", "agent-sessions.json"),
     });
   }
   return agentManager;

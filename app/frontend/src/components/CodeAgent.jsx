@@ -96,7 +96,15 @@ const StepCard = memo(function StepCard({ message }) {
             background: "var(--md-sys-color-surface)",
           }}
         >
-          {message.text}
+          {String(message.text || "").split("\n").map((line, index) => {
+            if (line.startsWith("+") && !line.startsWith("+++")) {
+              return <div key={index} style={{ color: "#1a7f37" }}>{line}</div>;
+            }
+            if (line.startsWith("-") && !line.startsWith("---")) {
+              return <div key={index} style={{ color: "var(--md-sys-color-error)" }}>{line}</div>;
+            }
+            return <div key={index}>{line || " "}</div>;
+          })}
         </pre>
       )}
     </div>
