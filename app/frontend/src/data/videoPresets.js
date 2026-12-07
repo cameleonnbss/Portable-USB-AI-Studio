@@ -7,9 +7,18 @@
  * match common short animations. They only touch local-provider settings.
  */
 
+export const LOOP_MODES = [
+  { id: "forward", label: "Forward", note: "Play 1 → N, then jump back to the start" },
+  { id: "pingpong", label: "Ping-pong", note: "Play 1 → N → 1 for a seamless loop (no extra renders)" },
+  { id: "crossfade", label: "Crossfade", note: "Blend the last frames back into the first" },
+];
+
 export const VIDEO_PRESETS = [
   {
     id: "draft",
+    mode: "forward",
+    smooth: 0,
+    fade: 3,
     label: "Draft",
     note: "Fastest, rough motion — good for trying a prompt",
     frames: 8,
@@ -21,6 +30,9 @@ export const VIDEO_PRESETS = [
   },
   {
     id: "smooth",
+    mode: "pingpong",
+    smooth: 1,
+    fade: 4,
     label: "Smooth loop",
     note: "16 frames at 8 fps — 2 seconds, loops cleanly",
     frames: 16,
@@ -32,6 +44,9 @@ export const VIDEO_PRESETS = [
   },
   {
     id: "cinematic",
+    mode: "forward",
+    smooth: 1,
+    fade: 4,
     label: "Cinematic wide",
     note: "16:9-ish 768×384, slower motion, more detail",
     frames: 20,
@@ -43,6 +58,9 @@ export const VIDEO_PRESETS = [
   },
   {
     id: "portrait",
+    mode: "crossfade",
+    smooth: 1,
+    fade: 6,
     label: "Portrait motion",
     note: "Tall 384×640 for characters and faces",
     frames: 16,
@@ -54,6 +72,9 @@ export const VIDEO_PRESETS = [
   },
   {
     id: "anime",
+    mode: "pingpong",
+    smooth: 2,
+    fade: 4,
     label: "Anime loop",
     note: "Clean 2D motion with anime-tuned negatives",
     frames: 12,
@@ -65,6 +86,9 @@ export const VIDEO_PRESETS = [
   },
   {
     id: "detailed",
+    mode: "forward",
+    smooth: 0,
+    fade: 4,
     label: "Detailed",
     note: "Longest and heaviest — 24 frames at 640×640",
     frames: 24,
@@ -101,5 +125,22 @@ export function applyVideoPreset(config, preset) {
     height: preset.height,
     steps: preset.steps,
     negativePrompt: preset.negative,
+    localMode: preset.mode || "forward",
+    localSmooth: preset.smooth || 0,
+    localFade: preset.fade || 4,
   };
+}
+
+/**
+ * How many frames the GIF will actually contain. Mirrors buildFramePlan() in
+ * scripts/server/video-frames.cjs so the UI can show the real duration before
+ * rendering anything.
+ */
+export function framePlanLength(frames, mode = "forward", smooth = 0, fadeFrames = 4) {
+  const count = Math.max(2, Math.min(64, Math.round(Number(frames) || 2)));
+  const blends = Math.max(0, Math.min(3, Math.round(Number(smooth) || 0)));
+  const fade = Math.max(1, Math.min(12, Math.round(Number(fadeFrames) || 4)));
+  const orderLength = mode === "pingpong" ? 2 * count - 2 : count;
+  const base = orderLength + (orderLength - 1) * blends;
+  return mode === "crossfade" ? base + fade : base;
 }

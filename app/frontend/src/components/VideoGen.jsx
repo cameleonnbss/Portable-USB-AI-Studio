@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
 import { Clapperboard, Play, Trash2, Settings2, LoaderCircle, KeyRound, Video } from "lucide-react";
-import { VIDEO_PRESETS, LOCAL_SIZES, videoDuration, applyVideoPreset } from "../data/videoPresets";
+import { VIDEO_PRESETS, LOCAL_SIZES, LOOP_MODES, videoDuration, framePlanLength, applyVideoPreset } from "../data/videoPresets";
 import {
   getVideoConfig,
   saveVideoConfig,
@@ -37,6 +37,9 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
     steps: 20,
     seed: 42,
     negativePrompt: "",
+    localMode: "forward",
+    localSmooth: 0,
+    localFade: 4,
   });
   const [prompt, setPrompt] = useState("");
   const [configOpen, setConfigOpen] = useState(false);
@@ -91,7 +94,8 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
 
   const applyPreset = (preset) => setConfig((prev) => applyVideoPreset(prev, preset));
 
-  const localDuration = videoDuration(config.frames, config.fps);
+  const planLength = framePlanLength(config.frames, config.localMode, config.localSmooth, config.localFade);
+  const playedDuration = videoDuration(planLength, config.fps);
   const localSizeLabel = `${config.width}×${config.height}`;
   const estimatedMinutes = Math.max(1, Math.ceil((Number(config.frames) || 8) * 0.8));
 
@@ -127,6 +131,9 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
         steps: config.steps,
         seed: config.seed,
         negativePrompt: config.negativePrompt,
+        localMode: config.localMode,
+        localSmooth: config.localSmooth,
+        localFade: config.localFade,
       });
       if (!res.ok) throw new Error(res.error || "Generation failed");
       showAlert({
@@ -268,7 +275,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
               </span>
               <span style={{ flex: 1 }} />
               <span style={{ fontSize: "0.76rem", fontWeight: 600 }}>
-                {config.frames} frames · {config.fps} fps · {localDuration.toFixed(1)} s · {localSizeLabel} · {config.steps} steps
+                {planLength} played frames · {config.fps} fps · {playedDuration.toFixed(1)} s · {localSizeLabel} · {config.steps} steps
               </span>
             </div>
 
@@ -278,7 +285,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   key={preset.id}
                   type="button"
                   className="m3-btn m3-btn-secondary"
-                  title={`${preset.note} (${preset.frames} frames, ${preset.fps} fps, ${preset.width}×${preset.height}, ${preset.steps} steps)`}
+                  title={`${preset.note} (${preset.frames} frames, ${preset.fps} fps, ${preset.width}×${preset.height}, ${preset.steps} steps, ${preset.mode})`}
                   onClick={() => applyPreset(preset)}
                   style={{ height: "28px", fontSize: "0.74rem", padding: "0 10px" }}
                 >
@@ -289,7 +296,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
-                Frames: {config.frames} ({localDuration.toFixed(1)} s at {config.fps} fps)
+                Rendered frames: {config.frames} (plays {planLength} frames, {playedDuration.toFixed(1)} s at {config.fps} fps)
                 <input
                   type="range" min={2} max={48} step={1} value={config.frames}
                   onChange={(e) => setConfig({ ...config, frames: Number(e.target.value) })}
@@ -307,6 +314,33 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 <input
                   type="range" min={4} max={40} step={2} value={config.steps}
                   onChange={(e) => setConfig({ ...config, steps: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                Loop
+                <select
+                  className="m3-input" value={config.localMode}
+                  onChange={(e) => setConfig({ ...config, localMode: e.target.value })}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                >
+                  {LOOP_MODES.map((mode) => (
+                    <option key={mode.id} value={mode.id} title={mode.note}>{mode.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                Motion smoothing: {config.localSmooth === 0 ? "off" : `${config.localSmooth} blended frame${config.localSmooth > 1 ? "s" : ""} between each`}
+                <input
+                  type="range" min={0} max={3} step={1} value={config.localSmooth}
+                  onChange={(e) => setConfig({ ...config, localSmooth: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", opacity: config.localMode === "crossfade" ? 1 : 0.55 }}>
+                Crossfade frames: {config.localFade}
+                <input
+                  type="range" min={2} max={12} step={1} value={config.localFade}
+                  disabled={config.localMode !== "crossfade"}
+                  onChange={(e) => setConfig({ ...config, localFade: Number(e.target.value) })}
                 />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
@@ -346,6 +380,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
             </div>
 
             <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+              Blended and crossfade frames are computed locally in milliseconds — only the {config.frames} real frames use the model.
               Rough time: about {estimatedMinutes} min on a GPU with the current model ({config.frames} frames, {config.steps} steps each).
               Lower frames and steps first if it feels slow. Motion between frames is guided by the prompt, so describe movement
               (“camera pans left”, “hair moves in the wind”) rather than a still scene.

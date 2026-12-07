@@ -4,6 +4,41 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.14.0] — 2026-12-07
+
+### Added
+
+- **Loop modes for local animation**: `Forward`, `Ping-pong` (plays 1 → N → 1,
+  seamless, no extra renders) and `Crossfade` (blends the last frames back into
+  the first, 2–12 fade frames).
+- **Motion smoothing**: 0–3 blended frames between each rendered frame, computed
+  locally in milliseconds, so 8 rendered frames can play as 36 smooth ones.
+- Presets now carry their loop and smoothing settings, and the local card shows
+  the **played** frame count and duration before you render anything.
+- Pure helpers in `scripts/server/video-frames.cjs` (`buildFramePlan`,
+  `blendFrames`, `renderFrames`) and `scripts/server/video-gif.cjs` (`encodeGif`).
+
+### Fixed
+
+- **Every local GIF larger than ~255 compressed bytes was invalid.** The encoder
+  wrote the whole LZW stream as a single image-data sub-block (GIF allows 255
+  bytes max), omitted the LZW minimum-code-size byte, packed the dictionary codes
+  at 12 bits too early, and grew the code width one entry too soon. The spread
+  also risked a stack overflow on big frames. `Chromium`'s `ImageDecoder` rejected
+  the old output with “Unexpected end of image”; it now decodes a 40-frame
+  512×512 ping-pong animation with 120 ms delays.
+
+### Verified
+
+- **106 unit tests** pass (9 frame-plan tests, 5 GIF tests including an
+  independent LZW round-trip and a 128×128 noise frame that forces dictionary
+  growth and resets).
+- A real 40-frame 512×512 GIF built from the plan was decoded in Chromium:
+  `frameCount: 40`, `512×512`, `duration: 120000 µs` on every sampled frame.
+- Frontend production build passes.
+- Not verified: no local image model was loaded here, so the SD → GIF path was
+  exercised with synthetic frames rather than rendered images.
+
 ## [1.13.0] — 2026-12-07
 
 ### Added

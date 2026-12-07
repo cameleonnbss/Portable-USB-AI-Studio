@@ -20,6 +20,8 @@ const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
 const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
+const { buildFramePlan, renderFrames, LOOP_MODES } = require("./video-frames.cjs");
+const { encodeGif } = require("./video-gif.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -6794,6 +6796,9 @@ function loadVideoConfig() {
     resolution: cfg.resolution || "768P",
     duration: Number(cfg.duration) || 5,
     ratio: cfg.ratio || "16:9",
+    localMode: LOOP_MODES.includes(cfg.localMode) ? cfg.localMode : "forward",
+    localSmooth: Math.max(0, Math.min(3, Number(cfg.localSmooth) || 0)),
+    localFade: Math.max(1, Math.min(12, Number(cfg.localFade) || 4)),
   };
 }
 
@@ -6863,105 +6868,6 @@ function extractVideoUrl(payload) {
 // Generates a sequence of frames with the local stable-diffusion.cpp backend
 // (seed-walking the same prompt) and encodes them into an animated GIF.
 // No internet, no API key — "video" = motion through seed/animated prompts.
-
-function encodeGif(frames, delayCs) {
-  // Minimal GIF89a encoder: 8-bit RGB, global palette, LZW per frame.
-  // frames: array of { width, height, rgba } where rgba is a Buffer.
-  const delay = Math.max(2, Math.min(65535, Math.round(delayCs || 10)));
-
-  function buildPalette(rgba, len) {
-    // Quantize to 256 colors by 3-3-2 bit slicing + popularity for the rest.
-    const count = new Map();
-    for (let i = 0; i < len; i++) {
-      const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
-      const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 6);
-      count.set(key, (count.get(key) || 0) + 1);
-    }
-    const sorted = [...count.entries()].sort((a, b) => b[1] - a[1]);
-    const palette = [];
-    for (const [key] of sorted.slice(0, 256)) {
-      palette.push([(key >> 6) & 7, (key >> 3) & 7, key & 3].map((v, i) => v * [36, 36, 85][i]));
-    }
-    while (palette.length < 256) palette.push([0, 0, 0]);
-    const map = new Map();
-    for (let i = 0; i < palette.length; i++) map.set(((palette[i][0] >> 5) << 6) | ((palette[i][1] >> 5) << 3) | (palette[i][2] >> 6), i);
-    return { palette, map };
-  }
-
-  function lzwEncode(indices, width, height) {
-    const minCodeSize = 8;
-    const out = [];
-    let bitBuffer = 0, bitCount = 0;
-    const clearCode = 1 << minCodeSize;
-    const endCode = clearCode + 1;
-    let nextCode = endCode + 1;
-    let dict = new Map();
-    const emit = (code, size) => {
-      bitBuffer |= code << bitCount;
-      bitCount += size;
-      while (bitCount >= 8) {
-        out.push(bitBuffer & 0xff);
-        bitBuffer >>= 8;
-        bitCount -= 8;
-      }
-    };
-    const resetDict = () => { dict = new Map(); nextCode = endCode + 1; };
-    resetDict();
-    emit(clearCode, minCodeSize + 1);
-    let prev = indices[0];
-    for (let i = 1; i < indices.length; i++) {
-      const cur = indices[i];
-      const key = prev + "," + cur;
-      if (dict.has(key)) {
-        prev = dict.get(key);
-      } else {
-        emit(prev, nextCode < (1 << minCodeSize + 1) ? minCodeSize + 1 : 12);
-        if (nextCode < 4096) {
-          dict.set(key, nextCode++);
-        } else {
-          emit(clearCode, minCodeSize + 1);
-          resetDict();
-        }
-        prev = cur;
-      }
-    }
-    emit(prev, 12);
-    emit(endCode, minCodeSize + 1);
-    if (bitCount > 0) out.push(bitBuffer & 0xff);
-    return out;
-  }
-
-  const first = frames[0];
-  const width = first.width, height = first.height;
-  const { palette, map } = buildPalette(first.rgba, width * height);
-
-  const header = Buffer.from("GIF89a");
-  const lsb = (v) => [v & 0xff, (v >> 8) & 0xff];
-  const lsd = Buffer.from([...lsb(width), ...lsb(height), 0xf7, 0x00, 0x00]); // 256 colors, no sort
-  const gct = Buffer.alloc(256 * 3);
-  palette.forEach(([r, g, b], i) => { gct[i * 3] = r; gct[i * 3 + 1] = g; gct[i * 3 + 2] = b; });
-
-  const chunks = [header, lsd, gct];
-
-  for (const frame of frames) {
-    const fw = frame.width, fh = frame.height;
-    const indices = new Uint8Array(fw * fh);
-    for (let i = 0; i < fw * fh; i++) {
-      const r = frame.rgba[i * 4], g = frame.rgba[i * 4 + 1], b = frame.rgba[i * 4 + 2];
-      const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 6);
-      indices[i] = map.get(key) ?? 0;
-    }
-    // Graphic control extension
-    const gce = Buffer.from([0x21, 0xf9, 0x04, 0x04, ...lsb(delay), 0x00, 0x00]);
-    const imgDesc = Buffer.from([0x2c, 0x00, 0x00, 0x00, 0x00, ...lsb(fw), ...lsb(fh), 0x00]);
-    const compressed = lzwEncode(indices, fw, fh);
-    const blockSize = Math.max(0, Math.min(255, compressed.length));
-    const imageData = Buffer.from([blockSize, ...compressed]);
-    chunks.push(gce, imgDesc, imageData, Buffer.from([0x00]));
-  }
-  chunks.push(Buffer.from([0x3b])); // trailer
-  return Buffer.concat(chunks);
-}
 
 function decodePngToRgba(buf) {
   // Minimal PNG decoder for the frames the SD backend returns (8-bit RGB/RGBA).
@@ -7100,8 +7006,13 @@ async function startVideoTask({ prompt, config, ratio }) {
           steps: Number(config.steps) || 20,
           cfg: Number(config.cfg) || 7.0,
         });
-        state.phase = "Encoding GIF…";
-        const gif = encodeGif(framesData, Math.round(100 / fps));
+        const plan = buildFramePlan(framesData.length, {
+          mode: config.localMode,
+          smooth: config.localSmooth,
+          fadeFrames: config.localFade,
+        });
+        state.phase = `Encoding ${plan.length} frames…`;
+        const gif = encodeGif(renderFrames(framesData, plan), Math.round(100 / fps));
         const ext = ".gif";
         const dest = path.join(VIDEOS_DIR, `${taskId}${ext}`);
         fs.writeFileSync(dest, gif);
@@ -7116,6 +7027,11 @@ async function startVideoTask({ prompt, config, ratio }) {
           local: true,
           frames,
           fps,
+          localMode: config.localMode || "forward",
+          localSmooth: Number(config.localSmooth) || 0,
+          localFade: Number(config.localFade) || 4,
+          outputFrames: plan.length,
+          durationSeconds: Number((plan.length / fps).toFixed(2)),
         };
         writeJsonFileSafe(path.join(VIDEOS_DIR, `${taskId}.json`), meta);
         state.status = "succeeded";
@@ -9429,6 +9345,9 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       resolution: typeof body.resolution === "string" && body.resolution ? body.resolution : current.resolution,
       duration: body.duration ? Number(body.duration) : current.duration,
       ratio: typeof body.ratio === "string" && body.ratio ? body.ratio : current.ratio,
+      localMode: LOOP_MODES.includes(body.localMode) ? body.localMode : current.localMode,
+      localSmooth: body.localSmooth !== undefined ? Math.max(0, Math.min(3, Number(body.localSmooth) || 0)) : current.localSmooth,
+      localFade: body.localFade !== undefined ? Math.max(1, Math.min(12, Number(body.localFade) || 4)) : current.localFade,
     };
     writeJsonFileSafe(VIDEO_CONFIG_PATH, next);
     return json(res, 200, { ok: true, config: next });
@@ -9457,6 +9376,9 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         seed: body.seed !== undefined && body.seed !== null && body.seed !== "" ? Number(body.seed) : config.seed,
         negativePrompt: body.negativePrompt ?? config.negativePrompt,
         cfg: body.cfg ? Number(body.cfg) : config.cfg,
+        localMode: LOOP_MODES.includes(body.localMode) ? body.localMode : config.localMode,
+        localSmooth: body.localSmooth !== undefined ? Math.max(0, Math.min(3, Number(body.localSmooth) || 0)) : config.localSmooth,
+        localFade: body.localFade !== undefined ? Math.max(1, Math.min(12, Number(body.localFade) || 4)) : config.localFade,
       };
       const task = await startVideoTask({ prompt: body.prompt || "", config: effective });
       return json(res, 200, { ok: true, task });
