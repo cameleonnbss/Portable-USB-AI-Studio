@@ -1,0 +1,173 @@
+# 🖥️ Portable bundle & command line
+
+The release ships the studio in two flavours, both usable without installing
+anything permanent:
+
+| Flavour | File | Needs | Best for |
+|---|---|---|---|
+| Single executable | `dist-exe/PortableAIStudio-win-x64.exe` | nothing | Windows desktop, USB stick, double-click |
+| Portable bundle | `dist-release/PortableAIStudio-<version>.tar.gz` | Node.js 18+ | Linux/macOS, servers, scripts, hacking on the code |
+
+The bundle is **one `.tar.gz`** that contains the server, the prebuilt web UI,
+the plugins, the docs, the Python tools and the `studio` launchers. Model
+weights and GPU backends are still downloaded on demand.
+
+## Get and run the bundle
+
+```bash
+tar -xzf PortableAIStudio-1.5.0.tar.gz
+cd portable-ai-studio
+./studio serve            # creates app/ here, opens http://localhost:1420
+```
+
+On Windows (PowerShell or cmd):
+
+```bat
+studio.cmd serve
+```
+
+`./studio` is a tiny shell launcher around
+`node scripts/exe/entry.cjs`; on Windows `studio.cmd` does the same. Both print
+a clear message if Node.js is missing.
+
+## Commands
+
+```
+studio [command] [options]
+
+serve        Start the studio (the default when no command is given)
+status       Is a studio running, on which port?
+models       List downloaded models, grouped by kind
+update       check | apply | status — auto-update
+version      Version, runtime and release link
+where        The data folder this copy uses
+help         Usage
+```
+
+Options:
+
+| Option | Applies to | Meaning |
+|---|---|---|
+| `--port <n>` | serve, status | Force the port (default 1420, next free up to 1469) |
+| `--no-browser` | serve | Do not open a browser (also `STUDIO_NO_BROWSER=1`) |
+| `--json` | status, models, version, where, update | Machine-readable output |
+| `--kind image\|text\|speech\|tts\|openvino` | models | Filter by model kind |
+
+Examples:
+
+```bash
+# Headless server on a NAS, data on the USB stick
+STUDIO_ROOT=/media/usb/studio ./studio serve --port 8080 --no-browser
+
+# Script that waits for the studio
+./studio status --json | jq -r .url
+
+# How much space do the models take?
+./studio models --json | jq '[.models[].bytes] | add'
+
+# Only the GGUF text models
+./studio models --kind text
+```
+
+`studio status` exits with code `1` when nothing is running, and `studio` exits
+with code `2` for an unknown command, so it is safe in scripts.
+
+## Data folder
+
+Everything the studio writes lives under one folder:
+
+```
+portable-ai-studio/            ← the extracted bundle (or the folder holding the .exe)
+└── app/
+    ├── models/                image checkpoints
+    ├── llm-models/            GGUF text models
+    ├── speech-models/         Whisper models
+    ├── tts-models/            Kokoro voices
+    ├── outputs/               generated images
+    ├── videos/  transcriptions/  tts-outputs/
+    ├── chat-history/  config/
+    └── updates/               staged auto-updates
+```
+
+`STUDIO_ROOT` overrides the folder (useful when the program folder is
+read-only). Without it, a read-only location falls back to
+`%APPDATA%\Portable-AI-Studio` on Windows,
+`~/Library/Application Support/Portable-AI-Studio` on macOS and
+`~/.local/share/Portable-AI-Studio` on Linux.
+
+## Auto-update
+
+All three entry points can update the studio:
+
+- **UI** — Settings → **Updates & Version** → *Check for updates* →
+  *Download & install* → restart.
+- **CLI** — `studio update check`, then `studio update apply`.
+- **API** — `GET /api/update/check`, `POST /api/update/apply`,
+  `GET /api/update/status`.
+
+How it works:
+
+1. The studio asks GitHub for the latest release and compares versions
+   (`1.10.0` is newer than `1.9.9`, not the other way round).
+2. `apply` downloads the release artifact matching the runtime:
+   - **portable bundle** → `dist-release/PortableAIStudio-<version>.tar.gz`;
+   - **Windows executable** → `dist-exe/PortableAIStudio-win-x64.exe`.
+   Both are verified before staging: the archive must contain the server, the
+   launcher and the built UI; the executable must be a PE file of at least
+   5 MB.
+3. The update is staged in `app/updates/<version>/` with a `pending.json`
+   marker. Nothing is replaced yet.
+4. On the next start the launcher installs it:
+   - the bundle update replaces **program files only** (`scripts/`, `app/dist/`,
+     `docs/`, `plugins/`, `tools/`, `package.json`, launchers). Models,
+     outputs, chats, settings and downloaded backends are never touched;
+   - the Windows executable update swaps the binary after the studio exits and
+     restarts it.
+
+Automatic binary updates are only published for Windows. On a Linux/macOS
+single executable, `studio update apply` explains that the portable `.tar.gz`
+is the update path (download it and run `studio serve`). The check itself still
+links the release page.
+
+Nothing is downloaded without an explicit check + install (or
+`studio update apply`); there is no background polling that changes files on
+its own. The GitHub check is cached for 5 minutes.
+
+### Troubleshooting updates
+
+| Symptom | Cause / fix |
+|---|---|
+| `Could not check for updates: … HTTP 403` | GitHub rate limit or no network. Retry later; the check is read-only. |
+| `This build cannot install updates automatically` | Linux/macOS single executable — download the `.tar.gz`. |
+| Update staged but version unchanged | Restart the studio: staged updates install at startup. |
+| `script is not a valid .tar.gz` | The download was truncated or intercepted; run `studio update apply` again. |
+
+## Python helpers
+
+Two dependency-free scripts complement the CLI (Python 3.9+):
+
+```bash
+# Inventory: models, media, backends, free space (human or JSON)
+python3 tools/python/studio_report.py
+python3 tools/python/studio_report.py --root /media/usb/studio --json
+
+# Resumable Hugging Face download (survives an interruption)
+python3 tools/python/hf_download.py \
+  https://huggingface.co/mradermacher/Qwen2.5-7B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated.Q4_K_M.gguf \
+  --dest app/llm-models
+```
+
+`hf_download.py` writes to `<file>.part` and resumes with an HTTP `Range`
+request; set `HF_TOKEN` only for gated repositories (the token is never written
+to disk).
+
+## Building the bundle yourself
+
+```bash
+npm run build:release                 # builds the frontend, then the archive
+npm run build:release -- --skip-build  # reuse app/dist
+```
+
+Output: `dist-release/PortableAIStudio-<version>.tar.gz`, validated before it
+is reported as built (required files present, entry count sane, archive
+readable). The script prints the SHA-256 of the archive.

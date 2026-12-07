@@ -50,6 +50,41 @@ Every size below is a real, verified file on Hugging Face. Sizes are the GGUF fi
 | 30B-A3B (MoE) — fast large model | 30B total / 3B active | 262,144 | 18.56 GB | 21.73 GB | 25.09 GB | 32.48 GB | [mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF](https://huggingface.co/mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF) |
 | 32B — maximum quality | 32B | 40,960 | 19.76 GB | 23.21 GB | 26.88 GB | 34.82 GB | [mradermacher/Qwen3-32B-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen3-32B-abliterated-GGUF) |
 
+### Qwen 2.5 Coder — Abliterated
+
+Coding-specialised Qwen 2.5 with the refusal direction removed. Same quantization scheme; the 32B conversion also publishes Q5_K_M.
+
+| Size | Params | Context | Q4_K_M | Q5_K_M | Q6_K | Q8_0 | Hugging Face repo |
+|---|---|---|---|---|---|---|---|
+| 7B — coding on modest hardware | 7B | 32,768 | 4.68 GB | 5.44 GB | 6.25 GB | 8.10 GB | [mradermacher/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF) |
+| 14B — stronger refactors | 14B | 32,768 | 8.99 GB | 10.51 GB | 12.12 GB | 15.70 GB | [mradermacher/Qwen2.5-Coder-14B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen2.5-Coder-14B-Instruct-abliterated-GGUF) |
+| 32B — maximum coding quality | 32B | 32,768 | 19.85 GB | 23.26 GB | 26.89 GB | 34.82 GB | [mradermacher/Qwen2.5-Coder-32B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Qwen2.5-Coder-32B-Instruct-abliterated-GGUF) |
+
+### Llama 3 — Abliterated
+
+| Size | Params | Context | Q4_K_M | Q5_K_M | Q6_K | Q8_0 | Hugging Face repo |
+|---|---|---|---|---|---|---|---|
+| 3.2 3B — ultra light | 3B | 131,072 | 2.24 GB | 2.59 GB | 2.97 GB | 3.84 GB | [mradermacher/Llama-3.2-3B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Llama-3.2-3B-Instruct-abliterated-GGUF) |
+| 3.1 8B — balanced | 8B | 131,072 | 4.92 GB | 5.73 GB | 6.60 GB | 8.54 GB | [mradermacher/Llama-3.1-8B-Instruct-abliterated-GGUF](https://huggingface.co/mradermacher/Llama-3.1-8B-Instruct-abliterated-GGUF) |
+
+### Gemma 3 — Abliterated
+
+Gemma 3 is natively multimodal; these single-file GGUFs are the text models. The repository also publishes a separate `mmproj` file if you want to load vision with llama.cpp manually.
+
+| Size | Params | Context | Q4_K_M | Q5_K_M | Q6_K | Q8_0 | Hugging Face repo |
+|---|---|---|---|---|---|---|---|
+| 4B — smallest | 4B | 131,072 | 2.49 GB | 2.83 GB | 3.19 GB | 4.13 GB | [mradermacher/gemma-3-4b-it-abliterated-GGUF](https://huggingface.co/mradermacher/gemma-3-4b-it-abliterated-GGUF) |
+| 12B — balanced | 12B | 131,072 | 7.30 GB | 8.45 GB | 9.66 GB | 12.51 GB | [mradermacher/gemma-3-12b-it-abliterated-GGUF](https://huggingface.co/mradermacher/gemma-3-12b-it-abliterated-GGUF) |
+| 27B — highest quality | 27B | 131,072 | 16.55 GB | 19.27 GB | 22.17 GB | 28.71 GB | [mradermacher/gemma-3-27b-it-abliterated-GGUF](https://huggingface.co/mradermacher/gemma-3-27b-it-abliterated-GGUF) |
+
+### DeepSeek R1 Distill — Abliterated
+
+Reasoning-distilled Qwen 2.5 7B. It writes its thinking out before the answer, which suits math and multi-step questions.
+
+| Size | Params | Context | Q4_K_M | Q5_K_M | Q6_K | Q8_0 | Hugging Face repo |
+|---|---|---|---|---|---|---|---|
+| 7B distill — reasoning | 7B | 32,768 | 4.68 GB | 5.44 GB | 6.25 GB | 8.10 GB | [mradermacher/DeepSeek-R1-Distill-Qwen-7B-abliterated-GGUF](https://huggingface.co/mradermacher/DeepSeek-R1-Distill-Qwen-7B-abliterated-GGUF) |
+
 ### Which quantization should I pick?
 
 | Quantization | Pick it when… | Trade-off |

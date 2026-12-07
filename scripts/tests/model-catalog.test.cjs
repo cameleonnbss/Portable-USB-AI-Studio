@@ -26,24 +26,41 @@ const EXPECTED_REPOS = {
   "qwen3-14b": "mradermacher/Qwen3-14B-abliterated-GGUF",
   "qwen3-30b-a3b": "mradermacher/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-GGUF",
   "qwen3-32b": "mradermacher/Qwen3-32B-abliterated-GGUF",
+  "qwen2.5-coder-7b": "mradermacher/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF",
+  "qwen2.5-coder-14b": "mradermacher/Qwen2.5-Coder-14B-Instruct-abliterated-GGUF",
+  "qwen2.5-coder-32b": "mradermacher/Qwen2.5-Coder-32B-Instruct-abliterated-GGUF",
+  "llama-3.2-3b": "mradermacher/Llama-3.2-3B-Instruct-abliterated-GGUF",
+  "llama-3.1-8b": "mradermacher/Llama-3.1-8B-Instruct-abliterated-GGUF",
+  "gemma3-4b": "mradermacher/gemma-3-4b-it-abliterated-GGUF",
+  "gemma3-12b": "mradermacher/gemma-3-12b-it-abliterated-GGUF",
+  "gemma3-27b": "mradermacher/gemma-3-27b-it-abliterated-GGUF",
+  "deepseek-r1-qwen-7b": "mradermacher/DeepSeek-R1-Distill-Qwen-7B-abliterated-GGUF",
 };
 
 async function loadCatalog() {
   return import(`${catalogUrl}?test=${Date.now()}`);
 }
 
-test("every Qwen abliterated family ships several sizes and quants", async () => {
+test("every abliterated family ships sizes with selectable quants", async () => {
   const { ABLITERATED_MODEL_FAMILIES } = await loadCatalog();
 
   assert.ok(Array.isArray(ABLITERATED_MODEL_FAMILIES));
-  assert.ok(ABLITERATED_MODEL_FAMILIES.length >= 2, "expected both the Qwen 2.5 and Qwen 3 families");
+  assert.ok(ABLITERATED_MODEL_FAMILIES.length >= 6, "expected the Qwen, Coder, Llama, Gemma and DeepSeek families");
 
   const familyIds = ABLITERATED_MODEL_FAMILIES.map((family) => family.id);
-  assert.deepEqual(familyIds, ["qwen2.5-abliterated", "qwen3-abliterated"]);
+  assert.deepEqual(familyIds, [
+    "qwen2.5-abliterated",
+    "qwen3-abliterated",
+    "qwen2.5-coder-abliterated",
+    "llama-abliterated",
+    "gemma3-abliterated",
+    "deepseek-r1-abliterated",
+  ]);
 
   for (const family of ABLITERATED_MODEL_FAMILIES) {
     assert.ok(family.label && family.description, `${family.id} needs a label and description`);
-    assert.ok(family.sizes.length >= 4, `${family.id} should offer at least four sizes`);
+    const minimumSizes = family.id.startsWith("qwen") ? 3 : 1;
+    assert.ok(family.sizes.length >= minimumSizes, `${family.id} should offer at least ${minimumSizes} size(s)`);
 
     for (const modelSize of family.sizes) {
       assert.match(modelSize.id, new RegExp(`^${family.id.split("-abliterated")[0]}-`), `${modelSize.id} must belong to ${family.id}`);

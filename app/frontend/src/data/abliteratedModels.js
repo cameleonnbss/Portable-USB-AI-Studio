@@ -186,6 +186,172 @@ export const ABLITERATED_MODEL_FAMILIES = [
       }),
     ],
   },
+  {
+    id: "qwen2.5-coder-abliterated",
+    label: "Qwen 2.5 Coder — Abliterated",
+    shortLabel: "Qwen Coder",
+    vendor: "mradermacher",
+    description:
+      "The coding-specialised Qwen 2.5 Coder with the refusal direction removed. Same Q4/Q5/Q6/Q8 quants, tuned for long source files and agent-style work.",
+    sizes: [
+      size({
+        id: "qwen2.5-coder-7b",
+        label: "7B — coding on modest hardware",
+        params: "7B",
+        repo: "mradermacher/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF",
+        context: 32768,
+        notes: "Completes and refactors code quickly; a good default for a laptop with 8 GB of VRAM.",
+        variants: [
+          variant("Q4_K_M", "Qwen2.5-Coder-7B-Instruct-abliterated.Q4_K_M.gguf", 4.68),
+          variant("Q5_K_M", "Qwen2.5-Coder-7B-Instruct-abliterated.Q5_K_M.gguf", 5.44),
+          variant("Q6_K", "Qwen2.5-Coder-7B-Instruct-abliterated.Q6_K.gguf", 6.25),
+          variant("Q8_0", "Qwen2.5-Coder-7B-Instruct-abliterated.Q8_0.gguf", 8.1),
+        ],
+      }),
+      size({
+        id: "qwen2.5-coder-14b",
+        label: "14B — stronger refactors",
+        params: "14B",
+        repo: "mradermacher/Qwen2.5-Coder-14B-Instruct-abliterated-GGUF",
+        context: 32768,
+        notes: "Better at multi-file changes and long functions; wants 12–16 GB of VRAM at Q4.",
+        variants: [
+          variant("Q4_K_M", "Qwen2.5-Coder-14B-Instruct-abliterated.Q4_K_M.gguf", 8.99),
+          variant("Q5_K_M", "Qwen2.5-Coder-14B-Instruct-abliterated.Q5_K_M.gguf", 10.51),
+          variant("Q6_K", "Qwen2.5-Coder-14B-Instruct-abliterated.Q6_K.gguf", 12.12),
+          variant("Q8_0", "Qwen2.5-Coder-14B-Instruct-abliterated.Q8_0.gguf", 15.7),
+        ],
+      }),
+      size({
+        id: "qwen2.5-coder-32b",
+        label: "32B — maximum coding quality",
+        params: "32B",
+        repo: "mradermacher/Qwen2.5-Coder-32B-Instruct-abliterated-GGUF",
+        context: 32768,
+        notes: "Flagship coder for workstations: strongest at large codebases, slow on CPU only.",
+        variants: [
+          variant("Q4_K_M", "Qwen2.5-Coder-32B-Instruct-abliterated.Q4_K_M.gguf", 19.85),
+          variant("Q5_K_M", "Qwen2.5-Coder-32B-Instruct-abliterated.Q5_K_M.gguf", 23.26),
+          variant("Q6_K", "Qwen2.5-Coder-32B-Instruct-abliterated.Q6_K.gguf", 26.89),
+          variant("Q8_0", "Qwen2.5-Coder-32B-Instruct-abliterated.Q8_0.gguf", 34.82),
+        ],
+      }),
+    ],
+  },
+  {
+    id: "llama-abliterated",
+    label: "Llama 3 — Abliterated",
+    shortLabel: "Llama 3",
+    vendor: "mradermacher / huihui-ai",
+    description:
+      "Meta's Llama 3.1 and 3.2 instruct models with the refusal direction removed. Long 128k context, natural prose and a very light 3B option.",
+    sizes: [
+      size({
+        id: "llama-3.2-3b",
+        label: "3.2 3B — ultra light",
+        params: "3B",
+        repo: "mradermacher/Llama-3.2-3B-Instruct-abliterated-GGUF",
+        context: 131072,
+        notes: "Runs on a small laptop or a 4 GB GPU; great for quick drafts and summaries.",
+        variants: [
+          variant("Q4_K_M", "Llama-3.2-3B-Instruct-abliterated.Q4_K_M.gguf", 2.24),
+          variant("Q5_K_M", "Llama-3.2-3B-Instruct-abliterated.Q5_K_M.gguf", 2.59),
+          variant("Q6_K", "Llama-3.2-3B-Instruct-abliterated.Q6_K.gguf", 2.97),
+          variant("Q8_0", "Llama-3.2-3B-Instruct-abliterated.Q8_0.gguf", 3.84),
+        ],
+      }),
+      size({
+        id: "llama-3.1-8b",
+        label: "3.1 8B — balanced",
+        params: "8B",
+        repo: "mradermacher/Llama-3.1-8B-Instruct-abliterated-GGUF",
+        context: 131072,
+        notes: "The classic 8B workhorse with a 128k context; comfortable on an 8 GB GPU at Q4.",
+        variants: [
+          variant("Q4_K_M", "Llama-3.1-8B-Instruct-abliterated.Q4_K_M.gguf", 4.92),
+          variant("Q5_K_M", "Llama-3.1-8B-Instruct-abliterated.Q5_K_M.gguf", 5.73),
+          variant("Q6_K", "Llama-3.1-8B-Instruct-abliterated.Q6_K.gguf", 6.6),
+          variant("Q8_0", "Llama-3.1-8B-Instruct-abliterated.Q8_0.gguf", 8.54),
+        ],
+      }),
+    ],
+  },
+  {
+    id: "gemma3-abliterated",
+    label: "Gemma 3 — Abliterated",
+    shortLabel: "Gemma 3",
+    vendor: "mradermacher / huihui-ai",
+    description:
+      "Gemma 3 instruction models with the refusal direction removed, in 4B, 12B and 27B. Strong multilingual writing and a 128k context window.",
+    sizes: [
+      size({
+        id: "gemma3-4b",
+        label: "4B — smallest",
+        params: "4B",
+        repo: "mradermacher/gemma-3-4b-it-abliterated-GGUF",
+        context: 131072,
+        notes: "Fast and surprisingly capable; the lightest Gemma 3 size.",
+        variants: [
+          variant("Q4_K_M", "gemma-3-4b-it-abliterated.Q4_K_M.gguf", 2.49),
+          variant("Q5_K_M", "gemma-3-4b-it-abliterated.Q5_K_M.gguf", 2.83),
+          variant("Q6_K", "gemma-3-4b-it-abliterated.Q6_K.gguf", 3.19),
+          variant("Q8_0", "gemma-3-4b-it-abliterated.Q8_0.gguf", 4.13),
+        ],
+      }),
+      size({
+        id: "gemma3-12b",
+        label: "12B — balanced",
+        params: "12B",
+        repo: "mradermacher/gemma-3-12b-it-abliterated-GGUF",
+        context: 131072,
+        notes: "The usual Gemma sweet spot: noticeably better prose than 4B at 12–16 GB of VRAM.",
+        variants: [
+          variant("Q4_K_M", "gemma-3-12b-it-abliterated.Q4_K_M.gguf", 7.3),
+          variant("Q5_K_M", "gemma-3-12b-it-abliterated.Q5_K_M.gguf", 8.45),
+          variant("Q6_K", "gemma-3-12b-it-abliterated.Q6_K.gguf", 9.66),
+          variant("Q8_0", "gemma-3-12b-it-abliterated.Q8_0.gguf", 12.51),
+        ],
+      }),
+      size({
+        id: "gemma3-27b",
+        label: "27B — highest quality",
+        params: "27B",
+        repo: "mradermacher/gemma-3-27b-it-abliterated-GGUF",
+        context: 131072,
+        notes: "Large model for 24 GB cards or a lot of RAM; strongest Gemma 3 writing quality.",
+        variants: [
+          variant("Q4_K_M", "gemma-3-27b-it-abliterated.Q4_K_M.gguf", 16.55),
+          variant("Q5_K_M", "gemma-3-27b-it-abliterated.Q5_K_M.gguf", 19.27),
+          variant("Q6_K", "gemma-3-27b-it-abliterated.Q6_K.gguf", 22.17),
+          variant("Q8_0", "gemma-3-27b-it-abliterated.Q8_0.gguf", 28.71),
+        ],
+      }),
+    ],
+  },
+  {
+    id: "deepseek-r1-abliterated",
+    label: "DeepSeek R1 Distill — Abliterated",
+    shortLabel: "DeepSeek R1",
+    vendor: "mradermacher",
+    description:
+      "DeepSeek R1's reasoning distillation on a Qwen 2.5 base, abliterated. It thinks before answering, which suits math and multi-step problems.",
+    sizes: [
+      size({
+        id: "deepseek-r1-qwen-7b",
+        label: "7B distill — reasoning",
+        params: "7B",
+        repo: "mradermacher/DeepSeek-R1-Distill-Qwen-7B-abliterated-GGUF",
+        context: 32768,
+        notes: "Shows its reasoning steps; expect longer answers than a plain 7B chat model.",
+        variants: [
+          variant("Q4_K_M", "DeepSeek-R1-Distill-Qwen-7B-abliterated.Q4_K_M.gguf", 4.68),
+          variant("Q5_K_M", "DeepSeek-R1-Distill-Qwen-7B-abliterated.Q5_K_M.gguf", 5.44),
+          variant("Q6_K", "DeepSeek-R1-Distill-Qwen-7B-abliterated.Q6_K.gguf", 6.25),
+          variant("Q8_0", "DeepSeek-R1-Distill-Qwen-7B-abliterated.Q8_0.gguf", 8.1),
+        ],
+      }),
+    ],
+  },
 ];
 
 // Quantizations in the order they should be offered, smallest first.

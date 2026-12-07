@@ -34,6 +34,8 @@
 * [Hardware Compatibility & Acceleration](#hardware-compatibility-acceleration)
 * [Troubleshooting & FAQ](#troubleshooting-faq)
 * [Single Executable](#single-executable)
+* [Portable Bundle & CLI](#portable-bundle-cli)
+* [Auto-update](#auto-update)
 * [Building From Source](#building-from-source)
 * [Licensing](#licensing)
 
@@ -151,6 +153,8 @@ The Model Manager ships a curated **Qwen abliterated** library: Qwen 2.5 and Qwe
 Most sizes are also published as Q5_K_M, Q6_K and Q8_0 (the 32B Qwen 2.5 conversion has no Q5) — quantization is selectable per model in the Model Manager. Exact per-quantization sizes are listed in [Model Downloads](docs/MODELS.md).
 
 **Batch downloads:** tick _Add to batch download_ on the sizes you want, or press **Select all sizes** to queue the whole library, then **Download selected**. Qwen files download through the same parallel queue as the rest of the library (up to 3 files at once, live progress per file). _Set every size to_ applies one quantization across every size that publishes it.
+
+The same library also carries **Qwen 2.5 Coder** (7B / 14B / 32B), **Llama 3.2 3B** and **Llama 3.1 8B**, **Gemma 3** (4B / 12B / 27B) and a reasoning model, **DeepSeek R1 Distill 7B**, all abliterated and verified on Hugging Face — every repository, filename and byte size was checked against the API.
 
 ---
 
@@ -339,6 +343,7 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 * [**Troubleshooting & Common Errors**](docs/TROUBLESHOOTING.md) — every known error and its fix.
 * [**Model Downloads**](docs/MODELS.md) — the curated model list with direct Hugging Face links.
 * [**Single Executable**](docs/EXE.md) — building, moving and troubleshooting the one-file studio.
+* [**Portable Bundle & CLI**](docs/CLI.md) — the `.tar.gz` bundle, `studio` commands and auto-update.
 
 ---
 
@@ -352,6 +357,40 @@ Don't want to install anything? The studio also ships as **one executable** that
 Double-click it (or run it from a USB stick): the studio creates its `app/` folder — models, outputs, chats, settings — right next to the exe, then opens `http://localhost:1420`. Moving the folder keeps everything. A second launch just focuses the running studio, a taken port moves to the next free one, `--no-browser` starts headless, and a read-only location falls back to the user's app-data folder. GPU backends and model weights are still downloaded on demand from the UI.
 
 The build is reproducible: `npm run build:exe` (see [docs/EXE.md](docs/EXE.md) for targets, data layout and limitations).
+
+---
+
+## <a id="portable-bundle-cli"></a>🧰 Portable Bundle & CLI
+
+The Releases page also publishes **one portable `.tar.gz`** — server, prebuilt UI, plugins, docs, Python tools and the `studio` launchers in a single archive. Extract it and drive the studio from a terminal:
+
+```bash
+tar -xzf PortableAIStudio-1.5.0.tar.gz
+cd portable-ai-studio
+./studio serve                 # or: ./studio serve --port 8080 --no-browser
+./studio status                # is it running? on which port?
+./studio models --kind text    # what is downloaded
+./studio update check          # is a newer release out?
+```
+
+Windows uses `studio.cmd` instead of `./studio`. Both need Node.js 18+; the single executable does not. `--json` on `status`, `models`, `version`, `where` and `update` makes the output scriptable. `STUDIO_ROOT` keeps the data somewhere else (a USB stick, a NAS mount).
+
+Two Python helpers ship with it: `tools/python/studio_report.py` prints an inventory (models, media, backends, free space) and `tools/python/hf_download.py` downloads Hugging Face files with resume support.
+
+Full reference: [docs/CLI.md](docs/CLI.md).
+
+---
+
+## <a id="auto-update"></a>🔄 Auto-update
+
+The studio can update itself from GitHub — **Settings → Updates & Version**, `studio update check` / `studio update apply`, or `GET /api/update/check` + `POST /api/update/apply`.
+
+- Versions are compared numerically, so `1.10.0` is newer than `1.9.9`.
+- The download is verified before it is used: the `.tar.gz` must contain the server, launcher and built UI; the Windows exe must be a PE file of at least 5 MB.
+- Updates are **staged** in `app/updates/<version>/` and installed on the next start. Only program files are replaced — models, outputs, chats, settings and downloaded backends stay untouched.
+- The Windows executable swaps itself after the studio exits and restarts automatically.
+
+No background polling: nothing is downloaded until you ask for it. The GitHub check is cached for 5 minutes.
 
 ---
 

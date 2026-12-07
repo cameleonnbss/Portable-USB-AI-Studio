@@ -9,6 +9,7 @@ Two builds are produced by the same script:
 |---|---|---|---|
 | `dist-exe/PortableAIStudio-win-x64.exe` | Windows 10/11 x64 | ~39 MB | yes |
 | `dist-exe/PortableAIStudio-linux-x64` | Linux x64 (glibc 2.31+) | ~47 MB | built locally |
+| `dist-release/PortableAIStudio-1.5.0.tar.gz` | any OS with Node.js 18+ | ~0.5 MB | yes |
 
 The Windows build is committed so it can be downloaded straight from GitHub
 (raw file in `dist-exe/`, or the link on the Releases page). The Linux build is
@@ -74,6 +75,34 @@ Model weights are downloaded by the Model Manager (including the Qwen
 abliterated library and its batch queue). The executable itself is therefore
 small and can ship on the same USB stick as the models.
 
+## Command line and auto-update
+
+The same executable and the portable `.tar.gz` bundle run without a browser:
+
+```bash
+PortableAIStudio-linux-x64 serve --port 8080 --no-browser
+PortableAIStudio-linux-x64 status
+PortableAIStudio-linux-x64 models --kind text
+PortableAIStudio-linux-x64 update check
+```
+
+`studio help` lists everything; `docs/CLI.md` is the full reference.
+
+Auto-update keeps an install current without reinstalling:
+
+- **Settings → Updates & Version** checks GitHub, shows the release notes and
+  downloads the matching artifact.
+- Updates are staged in `app/updates/<version>/` and applied on the next start.
+  Only program files are replaced; models, outputs, chats, settings and
+  downloaded backends stay where they are.
+- The Windows executable downloads a fresh PE binary, verifies it (PE header,
+  at least 5 MB), then a detached helper swaps the file once the studio exits
+  and restarts it.
+- Linux/macOS executables cannot replace themselves while running: the check
+  still works and points at the portable `.tar.gz` for the update.
+- Nothing is downloaded in the background; the GitHub check is cached for five
+  minutes and an install always needs an explicit action.
+
 ## Building it yourself
 
 ```bash
@@ -115,3 +144,7 @@ toolchain; the version is pinned (`pkg@5.8.1`) so builds stay reproducible.
   `STUDIO_ROOT` (or the automatic fallback) points somewhere writable.
 - Only the web UI and the Node server are embedded; GPU backends and model
   weights are downloaded on demand, as described above.
+- Automatic binary self-update is Windows-only. On Linux/macOS, update by
+  downloading the portable `.tar.gz` and running `./studio serve`.
+- The portable bundle needs Node.js 18+ on the machine; the executable does
+  not.

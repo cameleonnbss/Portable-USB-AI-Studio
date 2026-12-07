@@ -18,6 +18,8 @@ const path     = require("path");
 const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
+const updater = require("./updater.cjs");
+const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
@@ -7685,6 +7687,59 @@ async function handleRequest(req, res) {
     return json(res, 200, await getHealth());
   }
 
+  // GET /api/version — build information for the updater panel and the CLI
+  if (req.url === "/api/version" && req.method === "GET") {
+    return json(res, 200, {
+      ok: true,
+      version: STUDIO_VERSION,
+      build: SERVER_BUILD,
+      packaged: IS_PACKAGED,
+      platform: process.platform,
+      arch: process.arch,
+      root: ROOT,
+      updatesDir: updater.updateRoot(ROOT),
+    });
+  }
+
+  // GET /api/update/status — a staged update waiting for a restart
+  if (req.url === "/api/update/status" && req.method === "GET") {
+    return json(res, 200, {
+      ok: true,
+      version: STUDIO_VERSION,
+      packaged: IS_PACKAGED,
+      pending: updater.readPendingUpdate(ROOT),
+    });
+  }
+
+  // GET /api/update/check[?force=1] — ask GitHub for the latest release
+  if (req.url.startsWith("/api/update/check") && req.method === "GET") {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    try {
+      const result = await updater.checkForUpdate({ force: parsed.searchParams.get("force") === "1" });
+      return json(res, 200, result);
+    } catch (err) {
+      return json(res, 502, { ok: false, current: STUDIO_VERSION, error: err.message || "Could not reach GitHub." });
+    }
+  }
+
+  // POST /api/update/apply — download and stage the latest release
+  if (req.url === "/api/update/apply" && req.method === "POST") {
+    try {
+      const release = await updater.checkForUpdate({ force: true });
+      if (!release.updateAvailable) {
+        return json(res, 200, { ok: false, upToDate: true, current: release.current, error: `This studio is already up to date (${release.current}).` });
+      }
+      if (release.asset?.kind === "unsupported") {
+        return json(res, 200, { ok: false, unsupported: true, error: release.asset.reason, releaseUrl: release.releaseUrl });
+      }
+      const staged = await updater.stageUpdate({ root: ROOT, release });
+      return json(res, 200, staged);
+    } catch (err) {
+      console.error("  [api] Update failed:", err.message);
+      return json(res, 500, { ok: false, error: err.message || "The update could not be installed." });
+    }
+  }
+
   // GET /api/diagnostics
   if (req.url === "/api/diagnostics" && req.method === "GET") {
     return json(res, 200, {
@@ -8611,6 +8666,8 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const sdLoading = backendLoadState || {};
     return json(res, 200, {
       ok: true,
+      version: STUDIO_VERSION,
+      packaged: IS_PACKAGED,
       ports: { frontend: PORT_FRONTEND, image: PORT_BACKEND, llm: PORT_LLM },
       uptimeMs: Date.now() - SERVER_STARTED_AT,
       startedAt: SERVER_STARTED_AT,

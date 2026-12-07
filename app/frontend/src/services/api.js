@@ -162,6 +162,32 @@ export async function importBackup(file, { dryRun = false } = {}) {
   return await readJsonResponse(res, "The local server returned invalid restore data.");
 }
 
+// ── Version & auto-update ─────────────────────────────────────────────────────
+
+// Build information of the running studio (version, platform, data folder).
+export async function getVersionInfo() {
+  const res = await fetch("/api/version");
+  return await readJsonResponse(res, "The local server returned invalid version data.");
+}
+
+// A staged update waiting for the next restart, if any.
+export async function getUpdateStatus() {
+  const res = await fetch("/api/update/status");
+  return await readJsonResponse(res, "The local server returned invalid update status.");
+}
+
+// Asks GitHub for the latest release and whether it can be installed here.
+export async function checkForUpdates({ force = false } = {}) {
+  const res = await fetch(`/api/update/check${force ? "?force=1" : ""}`);
+  return await readJsonResponse(res, "The update check could not reach GitHub.");
+}
+
+// Downloads and stages the latest release; it installs on the next start.
+export async function applyUpdate() {
+  const res = await fetch("/api/update/apply", { method: "POST" });
+  return await readJsonResponse(res, "The update could not be installed.");
+}
+
 // Get CPU and GPU specifications
 export async function getHardwareSpecs() {
   if (cachedSpecs) return cachedSpecs;

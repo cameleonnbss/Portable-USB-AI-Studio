@@ -1,0 +1,21 @@
+#!/bin/sh
+# Portable AI Studio — command line launcher for the portable .tar.gz bundle.
+#
+#   ./studio serve --port 1420
+#   ./studio status
+#   ./studio models --kind text
+#   ./studio update check
+#
+# Requires Node.js 18 or newer. Set STUDIO_ROOT to keep data elsewhere.
+
+set -eu
+
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js 18+ is required to run Portable AI Studio from this bundle." >&2
+  echo "Install it from https://nodejs.org, or download the single executable instead." >&2
+  exit 127
+fi
+
+exec node "$DIR/scripts/exe/entry.cjs" "$@"

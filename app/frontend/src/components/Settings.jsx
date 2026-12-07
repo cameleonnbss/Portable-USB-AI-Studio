@@ -27,6 +27,10 @@ import {
   getBackupInfo,
   exportBackup,
   importBackup,
+  getVersionInfo,
+  getUpdateStatus,
+  checkForUpdates,
+  applyUpdate,
 } from "../services/api";
 import { THEMES } from "../themes";
 
@@ -317,6 +321,7 @@ function Settings({
       speech: localStorage.getItem("settings_section_speech") === "true",
       tts: localStorage.getItem("settings_section_tts") === "true",
       backup: localStorage.getItem("settings_section_backup") === "true",
+      update: localStorage.getItem("settings_section_update") === "true",
     };
   });
 
@@ -334,6 +339,60 @@ function Settings({
   const [restoreFile, setRestoreFile] = useState(null);
   const [restorePreview, setRestorePreview] = useState(null);
   const [restoreResult, setRestoreResult] = useState(null);
+
+  // ─── Updates & version ───
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [updateCheck, setUpdateCheck] = useState(null);
+  const [updatePending, setUpdatePending] = useState(null);
+  const [updateBusy, setUpdateBusy] = useState("");
+  const [updateError, setUpdateError] = useState("");
+
+  useEffect(() => {
+    if (!expandedSections.update) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [info, status] = await Promise.all([getVersionInfo(), getUpdateStatus()]);
+        if (cancelled) return;
+        setUpdateInfo(info);
+        setUpdatePending(status?.pending || null);
+        setUpdateError("");
+      } catch (err) {
+        if (!cancelled) setUpdateError(err.message || "Could not read the studio version.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [expandedSections.update]);
+
+  const handleCheckForUpdates = async () => {
+    setUpdateBusy("check");
+    setUpdateError("");
+    try {
+      setUpdateCheck(await checkForUpdates({ force: true }));
+    } catch (err) {
+      setUpdateError(err.message || "The update check failed.");
+    } finally {
+      setUpdateBusy("");
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    setUpdateBusy("install");
+    setUpdateError("");
+    try {
+      const result = await applyUpdate();
+      if (result?.ok) {
+        setUpdatePending(result);
+        setUpdateCheck(null);
+      } else {
+        setUpdateError(result?.error || "The update could not be installed.");
+      }
+    } catch (err) {
+      setUpdateError(err.message || "The update could not be installed.");
+    } finally {
+      setUpdateBusy("");
+    }
+  };
 
   const loadBackupInfo = useCallback(async () => {
     try {
@@ -1739,6 +1798,185 @@ function Settings({
     );
   };
 
+  // ─── Updates & Version ───
+  const renderUpdatesSettings = () => (
+    <>
+      <SectionHeader
+        icon={RefreshCw}
+        title="Updates & Version"
+        count={3}
+        color="#f59e0b"
+        isExpanded={expandedSections.update}
+        onToggle={() => toggleSection("update")}
+      />
+
+      {expandedSections.update && (
+        <div className="settings-expanded-content">
+          <div className="settings-two-column">
+            <div className="settings-column">
+              <div className="settings-subsection">
+                <div className="settings-subsection-title">
+                  <Info size={16} />
+                  Installed build
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", margin: "10px 0" }}>
+                  <span className="settings-value-badge">Version {updateInfo?.version || "…"}</span>
+                  <span className="settings-value-badge">
+                    {updateInfo?.packaged ? "single executable" : "portable bundle"}
+                  </span>
+                  {updateInfo?.platform && (
+                    <span className="settings-value-badge">
+                      {updateInfo.platform}-{updateInfo.arch}
+                    </span>
+                  )}
+                  <span className="settings-value-badge">server {updateInfo?.build || "…"}</span>
+                </div>
+                <span className="settings-option-desc" style={{ display: "block", wordBreak: "break-all" }}>
+                  Data folder: {updateInfo?.root || "…"}
+                </span>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "14px" }}>
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-filled"
+                    disabled={Boolean(updateBusy)}
+                    onClick={handleCheckForUpdates}
+                  >
+                    <RefreshCw size={15} />
+                    {updateBusy === "check" ? "Checking…" : "Check for updates"}
+                  </button>
+                  <a
+                    className="m3-btn m3-btn-outlined"
+                    href={updateCheck?.releaseUrl || "https://github.com/cameleonnbss/Portable-USB-AI-Studio/releases"}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ textDecoration: "none" }}
+                  >
+                    Release notes
+                  </a>
+                </div>
+
+                <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
+                  The same commands are available from a terminal: <code>studio update check</code> and <code>studio update apply</code>.
+                </span>
+
+                {updateError && (
+                  <div
+                    style={{
+                      marginTop: "12px",
+                      padding: "12px 14px",
+                      borderRadius: "12px",
+                      border: "1px solid var(--md-sys-color-error, #ef4444)",
+                      color: "var(--md-sys-color-error, #ef4444)",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    {updateError}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="settings-column">
+              <div className="settings-subsection">
+                <div className="settings-subsection-title">
+                  <DownloadCloud size={16} />
+                  Latest release
+                </div>
+
+                {!updateCheck && !updatePending && (
+                  <span className="settings-option-desc" style={{ display: "block" }}>
+                    Run a check to compare this build with the newest GitHub release. Updates are downloaded next to your
+                    models and installed on the next start, so chats, weights and settings are kept.
+                  </span>
+                )}
+
+                {updateCheck && (
+                  <div
+                    style={{
+                      padding: "14px",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "12px",
+                      background: "var(--md-sys-color-surface-container-low)",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600 }}>
+                      {updateCheck.updateAvailable ? <Sparkles size={16} /> : <Check size={16} />}
+                      {updateCheck.updateAvailable
+                        ? `Version ${updateCheck.latest} is available`
+                        : `You are on the latest version (${updateCheck.current})`}
+                    </div>
+                    {updateCheck.publishedAt && (
+                      <span className="settings-option-desc" style={{ display: "block", marginTop: "4px" }}>
+                        Published {new Date(updateCheck.publishedAt).toLocaleDateString()}
+                      </span>
+                    )}
+                    {updateCheck.notes && (
+                      <pre
+                        style={{
+                          marginTop: "10px",
+                          maxHeight: "160px",
+                          overflow: "auto",
+                          whiteSpace: "pre-wrap",
+                          fontSize: "0.75rem",
+                          opacity: 0.85,
+                          fontFamily: "inherit",
+                        }}
+                      >
+                        {updateCheck.notes}
+                      </pre>
+                    )}
+                    {updateCheck.updateAvailable && (
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-filled"
+                        style={{ marginTop: "12px" }}
+                        disabled={Boolean(updateBusy)}
+                        onClick={handleInstallUpdate}
+                      >
+                        <DownloadCloud size={15} />
+                        {updateBusy === "install" ? "Downloading…" : "Download & install"}
+                      </button>
+                    )}
+                    {updateCheck.asset?.kind === "unsupported" && (
+                      <span className="settings-option-desc" style={{ display: "block", marginTop: "8px" }}>
+                        {updateCheck.asset.reason}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {updatePending && (
+                  <div
+                    style={{
+                      marginTop: "12px",
+                      padding: "14px",
+                      borderRadius: "12px",
+                      border: "1px solid var(--border-color)",
+                      background: "rgba(16, 185, 129, 0.12)",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600 }}>
+                      <Check size={16} /> Update {updatePending.version} is ready
+                    </div>
+                    <span className="settings-option-desc" style={{ display: "block", marginTop: "4px" }}>
+                      Restart the studio to finish installing it. Models, outputs, chats and settings stay in place.
+                    </span>
+                    {updatePending.directory && (
+                      <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", wordBreak: "break-all" }}>
+                        Staged in {updatePending.directory}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   const renderAppearanceSettings = () => (
     <>
       <SectionHeader 
@@ -1885,6 +2123,9 @@ function Settings({
 
       {/* Backup & Restore Section */}
       {renderBackupSettings()}
+
+      {/* Updates & Version Section */}
+      {renderUpdatesSettings()}
     </div>
   );
 }

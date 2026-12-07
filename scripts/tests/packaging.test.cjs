@@ -35,8 +35,12 @@ test("the launcher hands a writable data root and a free port to the server", ()
   assert.match(entry, /process\.env\.PORT = String\(port\)/, "the launcher must export the chosen port");
   assert.match(entry, /require\("\.\.\/server\/serve\.cjs"\)/, "the launcher must start the real server");
   assert.match(entry, /isStudioRunning\(preferred\)/, "a second launch must reuse the running studio");
-  assert.match(entry, /canWrite\(exeDir\)/, "a read-only exe folder must fall back to app data");
   assert.match(entry, /--no-browser/, "headless start must stay available");
+
+  const runtime = read("scripts/exe/runtime.cjs");
+  assert.match(runtime, /function canWrite\(directory\)/, "a read-only check must exist");
+  assert.match(runtime, /function appDataRoot\(platform/, "a read-only folder must have an app-data fallback");
+  assert.match(runtime, /packaged \? path\.dirname\(execPath\) : path\.join\(__dirname, "\.\.", "\.\."\)/, "source runs must use the project folder");
 });
 
 test("the pkg manifest embeds the launcher and the built frontend", () => {

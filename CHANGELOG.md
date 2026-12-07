@@ -4,6 +4,71 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] — 2026-12-07
+
+### Added
+
+- **Auto-update.** Settings → *Updates & Version* checks GitHub for a newer
+  release, shows its notes and a *Download & install* button; `studio update
+  check|apply|status` does the same from a terminal, and the new
+  `/api/version`, `/api/update/check`, `/api/update/apply` and
+  `/api/update/status` endpoints expose it to scripts.
+  - Versions are compared numerically (`1.10.0` > `1.9.9`), never as strings.
+  - Downloads are verified before staging: the bundle must contain the server,
+    the launcher and the built UI, and the executable must be a PE/ELF file of
+    at least 5 MB.
+  - The update is staged in `app/updates/<version>/` with a `pending.json`
+    marker and installed by the launcher on the next start. Only program files
+    are replaced (`scripts/`, `app/dist/`, `docs/`, `plugins/`, `tools/`,
+    launchers); models, outputs, chats, settings and backends are never touched.
+  - The Windows executable swaps itself after the studio exits and restarts
+    automatically (detached `cmd` helper that waits for the file lock).
+  - Linux/macOS single executables cannot self-replace; they are told to use
+    the portable bundle, and the check still links the release page.
+- **Portable bundle: one `.tar.gz` per release.** `npm run build:release`
+  collects the server, the prebuilt UI, the plugins, the docs, the Python tools
+  and the `studio` launchers into `dist-release/PortableAIStudio-<version>.tar.gz`
+  (about 0.5 MB, 110 files), validates it (required files, entry count, archive
+  readable) and prints its SHA-256.
+- **Command-line mode.** The same executable and the bundle understand
+  `serve`, `status`, `models`, `update`, `version`, `where` and `help`, with
+  `--json`, `--port`, `--no-browser` and `--kind`. `status` exits `1` when
+  nothing is running and unknown commands exit `2`, so both are script-safe.
+- **New verified model families** in the abliterated library (9 sizes, 36 GGUF
+  files, every repository, filename and byte size checked against the Hugging
+  Face API): **Qwen 2.5 Coder** 7B/14B/32B, **Llama 3.2 3B** and **Llama 3.1
+  8B**, **Gemma 3** 4B/12B/27B and **DeepSeek R1 Distill 7B** (reasoning).
+  They join the existing size picker, quantization selector and batch queue.
+- **Python tools** (`tools/python/`): `studio_report.py` prints a full
+  inventory (versions, models, media, backends, free space, `--json`) and
+  `hf_download.py` downloads Hugging Face files with HTTP `Range` resume and an
+  optional `HF_TOKEN` for gated repositories.
+- `scripts/shared/tar.cjs` — a dependency-free ustar/gzip writer and reader,
+  used both to build the release bundle and to read it during an update. It
+  refuses absolute paths, `..` traversal, drive letters and oversized archives.
+- `docs/CLI.md` documents the bundle, every command, the data layout, the
+  update flow and the Python helpers.
+
+### Fixed
+
+- **Running the launcher from source used the Node.js install folder as its
+  data folder.** The launcher now derives the project folder from its own path
+  when it is not packaged, so `node scripts/exe/entry.cjs` keeps models and
+  outputs inside the project instead of writing beside the `node` binary.
+- The launcher's read-only detection now returns the real fallback folder
+  (`appDataRoot`), and `--port` / `--no-browser` parsing is shared by the server
+  mode and every CLI command instead of being duplicated.
+
+### Verified
+
+- 27 existing tests plus 18 new ones (auto-updater, tar safety, staging,
+  bundle apply, CLI and manifest consistency) pass.
+- The Linux executable was run from an empty folder again after the rewrite:
+  UI and API answer, a second launch reuses the instance, staged updates apply
+  at startup and the CLI commands work from the packaged binary.
+- The `.tar.gz` bundle was extracted into a clean folder and launched with
+  `./studio serve`: the UI, the API and the CLI all answer.
+
 ## [1.4.0] — 2026-12-07
 
 ### Added
