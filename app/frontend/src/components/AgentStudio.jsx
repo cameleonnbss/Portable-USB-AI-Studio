@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Brain, BookOpen, Plug, Smartphone, Timer, ArrowLeftRight, Plus, Trash2,
-  Play, LoaderCircle, KeyRound, Search, Star, Send,
+  Play, LoaderCircle, KeyRound, Search, Star, Send, Network, Monitor, Mouse,
 } from "lucide-react";
 import {
   getAgentStudioOverview,
@@ -31,6 +31,12 @@ import {
   saveSetupApiKeys,
   getAutonomyDecision,
   startStudioTransfer,
+  getCluster,
+  saveClusterNode,
+  deleteClusterNode,
+  probeCluster,
+  chatOnCluster,
+  runDesktopAction,
 } from "../services/api";
 import "./StudioControl.css";
 
@@ -39,6 +45,7 @@ const TABS = [
   { id: "skills", label: "Skills", icon: BookOpen },
   { id: "connectors", label: "Connectors", icon: Plug },
   { id: "remote", label: "Phone", icon: Smartphone },
+  { id: "cluster", label: "Cluster", icon: Network },
   { id: "autonomy", label: "Autonomy", icon: Timer },
   { id: "transfer", label: "Transfer", icon: ArrowLeftRight },
 ];
@@ -96,6 +103,10 @@ export default function AgentStudio({ showAlert = async () => {} }) {
   const [target, setTarget] = useState("");
   const [mode, setMode] = useState("copy");
   const [scopes, setScopes] = useState(["data", "skills"]);
+  const [cluster, setCluster] = useState({ nodes: [], health: {}, summary: {} });
+  const [nodeForm, setNodeForm] = useState({ name: "", baseUrl: "", model: "", apiKey: "" });
+  const [clusterPrompt, setClusterPrompt] = useState("");
+  const [clusterReply, setClusterReply] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -123,6 +134,13 @@ export default function AgentStudio({ showAlert = async () => {} }) {
       } catch (_) {}
     })();
   }, [tab, memoryQuery]);
+
+  useEffect(() => {
+    if (tab !== "cluster") return;
+    (async () => {
+      try { setCluster(await getCluster()); } catch (_) {}
+    })();
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== "skills") return;
@@ -451,6 +469,105 @@ export default function AgentStudio({ showAlert = async () => {} }) {
             </div>
             {telegram.lastError && <p className="sc-error" style={{ marginTop: 8 }}>{telegram.lastError}</p>}
           </div>
+        </>
+      )}
+
+      {tab === "cluster" && (
+        <>
+          <Section
+            title="GPU cluster"
+            subtitle={(cluster.summary?.nodes || 0) + " node(s), " + (cluster.summary?.online || 0) + " online. Any llama.cpp, Ollama, LM Studio or vLLM server on your network becomes extra VRAM."}
+            actions={(
+              <button type="button" className="sc-btn" disabled={busy === "probe"} onClick={() => act("probe", async () => setCluster(await probeCluster()), "Nodes probed.")}>
+                {busy === "probe" ? <LoaderCircle size={14} className="progress-spinner" /> : <Network size={14} />} Probe all
+              </button>
+            )}
+          >
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>
+              <input className="sc-field" placeholder="Name (Studio PC)" value={nodeForm.name} onChange={(event) => setNodeForm({ ...nodeForm, name: event.target.value })} />
+              <input className="sc-field" placeholder="http://192.168.1.30:8080" value={nodeForm.baseUrl} onChange={(event) => setNodeForm({ ...nodeForm, baseUrl: event.target.value })} />
+              <input className="sc-field" placeholder="Model id (optional)" value={nodeForm.model} onChange={(event) => setNodeForm({ ...nodeForm, model: event.target.value })} />
+              <input className="sc-field" type="password" placeholder="API key (optional)" value={nodeForm.apiKey} onChange={(event) => setNodeForm({ ...nodeForm, apiKey: event.target.value })} />
+            </div>
+            <button
+              type="button"
+              className="sc-btn primary"
+              style={{ marginTop: 10 }}
+              disabled={busy === "node" || !nodeForm.baseUrl.trim()}
+              onClick={() => act("node", async () => {
+                const saved = await saveClusterNode(nodeForm);
+                setCluster(await getCluster());
+                setNodeForm({ name: "", baseUrl: "", model: "", apiKey: "" });
+                return saved;
+              }, "Node saved and probed.")}
+            >
+              {busy === "node" ? <LoaderCircle size={14} className="progress-spinner" /> : <Plus size={14} />} Add node
+            </button>
+          </Section>
+
+          {(cluster.nodes || []).map((node) => {
+            const health = cluster.health?.[node.id] || {};
+            const nodeLabel = node.baseUrl + (node.model ? " - " + node.model : "");
+            const chipClass = "sc-chip" + (health.online ? " ok" : "");
+            const statusLabel = health.online ? "Online" : "Offline";
+            const deleteKey = "deln-" + node.id;
+            return (
+              <div key={node.id} className="sc-card" style={{ marginTop: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <div>
+                    <b>{node.name}</b>
+                    <p className="sc-sub" style={{ margin: "4px 0" }}>{nodeLabel}</p>
+                    <div className="sc-chips" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <span className={chipClass}>{statusLabel}</span>
+                      {health.latencyMs != null && <span className="sc-chip">{health.latencyMs + " ms"}</span>}
+                      {(health.models || []).slice(0, 3).map((model) => <span key={model} className="sc-chip">{model}</span>)}
+                      {health.error && <span className="sc-chip">{health.error}</span>}
+                    </div>
+                  </div>
+                  <button type="button" className="sc-btn" onClick={() => act(deleteKey, async () => {
+                    await deleteClusterNode(node.id);
+                    setCluster(await getCluster());
+                  })}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          <Section title="Remote completion" subtitle="Sends a prompt to the least busy node and shows the answer — a quick way to check that a machine serves your model.">
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input className="sc-field" style={{ flex: "1 1 320px" }} placeholder="Ask the cluster…" value={clusterPrompt} onChange={(event) => setClusterPrompt(event.target.value)} />
+              <button type="button" className="sc-btn primary" disabled={busy === "chat" || !clusterPrompt.trim()} onClick={() => act("chat", async () => {
+                const result = await chatOnCluster(clusterPrompt);
+                const info = result.result || {};
+                setClusterReply(String(info.text || "") + "\n- " + String(info.node || "") + " - " + String(info.latencyMs || 0) + " ms");
+              })}>
+                {busy === "chat" ? <LoaderCircle size={14} className="progress-spinner" /> : <Send size={14} />} Send
+              </button>
+            </div>
+            {clusterReply && <pre style={{ whiteSpace: "pre-wrap", fontSize: "0.8rem", marginTop: 10 }}>{clusterReply}</pre>}
+          </Section>
+
+          <Section
+            title="Desktop control"
+            subtitle={overview?.desktop?.available
+              ? "This machine can drive the mouse and keyboard (" + ((overview.desktop.tools || []).join(", ") || "system tools") + "). The agent's computer tool uses the shell.run permission."
+              : "No desktop tool detected on this machine - install xdotool and scrot (Linux), or use Windows/macOS."}
+          >
+            <div className="sc-chips" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <span className={`sc-chip ${overview?.desktop?.available ? "ok" : ""}`}><Monitor size={11} /> {overview?.desktop?.platform || "unknown"}</span>
+              <span className="sc-chip"><Mouse size={11} /> mouse: {overview?.desktop?.mouse ? "yes" : "no"}</span>
+              <span className="sc-chip">keyboard: {overview?.desktop?.keyboard ? "yes" : "no"}</span>
+              <span className="sc-chip">screenshot: {overview?.desktop?.screenshot ? "yes" : "no"}</span>
+            </div>
+            <button type="button" className="sc-btn" style={{ marginTop: 10 }} disabled={busy === "shot"} onClick={() => act("shot", async () => {
+              const result = await runDesktopAction("screenshot");
+              await showAlert({ title: "Screenshot saved", message: result.result?.path || "Saved." });
+            })}>
+              {busy === "shot" ? <LoaderCircle size={14} className="progress-spinner" /> : <Monitor size={14} />} Take a screenshot
+            </button>
+          </Section>
         </>
       )}
 

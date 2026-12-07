@@ -4,6 +4,30 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.22.1] — 2026-12-07
+
+### Added
+
+- **GPU cluster** (`scripts/server/gpu-cluster.cjs`): any llama.cpp, Ollama,
+  LM Studio or vLLM server on the network becomes a node. The studio probes
+  `/v1/models` (falling back to `/health`), ranks nodes by requested model and
+  current load, and sends OpenAI-compatible completions to the least busy one.
+  Agent tools `cluster_status` and `cluster_chat`.
+- **Desktop control** (`scripts/server/desktop-control.cjs`): screenshots,
+  mouse move/click/scroll and keyboard input on Windows (PowerShell + .NET),
+  macOS (osascript/screencapture) and Linux (xdotool/scrot). Argument vectors
+  only, validated coordinates, explicit refusal when no tool is installed. Agent
+  tool `computer`, gated by `shell.run`.
+- **Studio Agent → Cluster tab**: add/probe/delete nodes, remote completion test,
+  and the real desktop capability report with a screenshot button.
+
+### Fixed
+
+- The connector agent tool asked for the non-existent `net.fetch` permission;
+  it now uses `network.fetch`, so `connector_send` can actually run.
+- Entering the setup wizard without saved permissions now grants every capability
+  instead of leaving the switches empty.
+
 ## [1.22.0] — 2026-12-07
 
 ### Added

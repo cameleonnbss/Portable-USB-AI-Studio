@@ -109,6 +109,21 @@ async function call(pathname, options = {}) {
   const plan = await call("/api/migrate/plan?target=/tmp/studio-e2e-target&scopes=data");
   check("migration plan endpoint answers", plan.status === 400 || plan.ok === true);
 
+  const cluster = await call("/api/studio/cluster");
+  check("cluster endpoint answers", cluster.ok && Array.isArray(cluster.data?.nodes));
+  const badNode = await call("/api/studio/cluster", { method: "POST", body: { node: { baseUrl: "ftp://nope" } } });
+  check("cluster refuses a non-http node", badNode.status === 400);
+  const node = await call("/api/studio/cluster", { method: "POST", body: { node: { name: "e2e node", baseUrl: "http://127.0.0.1:9", model: "test" } } });
+  check("cluster saves a node", node.ok && node.data?.node?.id);
+  check("unreachable node does not report online", node.data?.health?.online === false);
+  const nodeId = node.data?.node?.id;
+  const nodeDeleted = nodeId ? await call(`/api/studio/cluster/${encodeURIComponent(nodeId)}`, { method: "DELETE" }) : { ok: false };
+  check("cluster node can be deleted", nodeDeleted.ok === true);
+  const desktop = await call("/api/studio/desktop");
+  check("desktop detection answers", desktop.ok && typeof desktop.data?.available === "boolean");
+  const badDesktop = await call("/api/studio/desktop/action", { method: "POST", body: { action: "move", x: -5, y: 10 } });
+  check("desktop refuses invalid coordinates or permission", badDesktop.status === 400 || badDesktop.status === 403);
+
   const missing = await call("/api/studio/nope");
   check("unknown studio route returns 404", missing.status === 404);
 

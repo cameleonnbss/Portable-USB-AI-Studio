@@ -4,6 +4,11 @@ name: Android APK
 # on your computer, so no server code is bundled.
 on:
   workflow_dispatch:
+    inputs:
+      attach:
+        description: Attach the APK to the latest release
+        type: boolean
+        default: true
   push:
     tags:
       - "v*"
@@ -47,3 +52,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: android/out/PortableAIStudio-android.apk
+
+      - name: Attach APK to the latest release
+        if: github.event_name == 'workflow_dispatch' && inputs.attach
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName)
+          gh release upload "$TAG" out/PortableAIStudio-android.apk --clobber

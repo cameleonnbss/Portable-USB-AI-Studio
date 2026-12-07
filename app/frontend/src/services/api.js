@@ -2089,6 +2089,36 @@ export async function startStudioTransfer(target, scopes = ["data", "skills"], m
   return studioJson("/api/migrate/start", { method: "POST", body: JSON.stringify({ target, scopes, mode }) });
 }
 
+// ── GPU cluster & desktop control ───────────────────────────────────────────
+
+export async function getCluster() {
+  return studioJson("/api/studio/cluster");
+}
+
+export async function saveClusterNode(node) {
+  return studioJson("/api/studio/cluster", { method: "POST", body: JSON.stringify({ node }) });
+}
+
+export async function deleteClusterNode(id) {
+  return studioJson(`/api/studio/cluster/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function probeCluster() {
+  return studioJson("/api/studio/cluster/probe", { method: "POST" });
+}
+
+export async function chatOnCluster(prompt, nodeId = "") {
+  return studioJson("/api/studio/cluster/chat", { method: "POST", body: JSON.stringify({ prompt, nodeId }) });
+}
+
+export async function getDesktopStatus() {
+  return studioJson("/api/studio/desktop");
+}
+
+export async function runDesktopAction(action, input = {}) {
+  return studioJson("/api/studio/desktop/action", { method: "POST", body: JSON.stringify({ action, ...input }) });
+}
+
 // ── Real local video models, sound design, CLI agents, system actions ────────
 
 export async function getVideoCatalog() {

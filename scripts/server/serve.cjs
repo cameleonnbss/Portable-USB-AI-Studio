@@ -41,6 +41,8 @@ const connectorLib = require("./connectors.cjs");
 const { createTelegramBot } = require("./telegram-bot.cjs");
 const autonomyLib = require("./autonomy.cjs");
 const modelSuggestions = require("./model-suggestions.cjs");
+const gpuCluster = require("./gpu-cluster.cjs");
+const desktopControl = require("./desktop-control.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -449,6 +451,8 @@ const AGENT_MEMORY_PATH = path.join(ROOT, "app", "agent", "memory", "notes.json"
 const CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
 const STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
 const API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
+const CLUSTER_PATH = path.join(LLM_CONFIG_DIR, "gpu-cluster.json");
+const SCREENSHOT_DIR = path.join(ROOT, "app", "outputs", "screenshots");
 const SKILLS_DIRS = [path.join(ROOT, "skills"), path.join(ROOT, "app", "skills")];
 const RECOMMENDED_LANGUAGE = (process.env.STUDIO_LANG || (String(process.env.LANG || "").toLowerCase().startsWith("fr") ? "fr" : "en"));
 
@@ -543,6 +547,50 @@ function newConnectorId() {
 
 function getStudioSkills() {
   return skillLib.discoverSkills(SKILLS_DIRS).skills;
+}
+
+function readClusterNodes() {
+  const data = readJsonFile(CLUSTER_PATH, { nodes: [] });
+  return (Array.isArray(data.nodes) ? data.nodes : []).map((node) => gpuCluster.maskNode(node));
+}
+
+function readClusterNodesWithSecrets() {
+  const data = readJsonFile(CLUSTER_PATH, { nodes: [] });
+  return Array.isArray(data.nodes) ? data.nodes : [];
+}
+
+function writeClusterNodes(nodes) {
+  return writeJsonFile(CLUSTER_PATH, { version: 1, nodes });
+}
+
+const clusterHealth = new Map();
+const clusterLoad = {};
+
+async function refreshCluster() {
+  const nodes = readClusterNodesWithSecrets();
+  const results = await Promise.all(nodes.map((node) => gpuCluster.probeNode(node)));
+  for (const result of results) clusterHealth.set(result.id, result);
+  return {
+    nodes: nodes.map((node) => gpuCluster.maskNode(node)),
+    health: Object.fromEntries(results.map((result) => [result.id, result])),
+  };
+}
+
+function runDesktopAction(action, input = {}) {
+  const tools = desktopControl.detectTools();
+  if (!tools.available) throw new Error("No desktop-control tool is available on this machine (Linux needs xdotool and scrot/gnome-screenshot).");
+  const prepared = { ...input };
+  if (action === "screenshot" && !prepared.outputPath) {
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    prepared.outputPath = path.join(SCREENSHOT_DIR, `screen-${new Date().toISOString().replace(/[:.]/g, "-")}.png`);
+  }
+  const command = desktopControl.buildCommand(action, prepared, { platform: tools.platform, screenshotTool: tools.screenshotTool });
+  return new Promise((resolve, reject) => {
+    execFile(command.cmd, command.args, { timeout: 20000, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(stderr || err.message));
+      resolve({ ok: true, action, command: command.cmd, output: String(stdout || "").slice(0, 1000), path: prepared.outputPath || "", note: command.note || "" });
+    });
+  });
 }
 
 applyApiKeysToEnv();
@@ -972,6 +1020,39 @@ const STUDIO_AGENT_TOOLS = {
       return `Download started: ${filename} (${kind}). It runs in the background; the Model Manager shows progress.`;
     },
   },
+  cluster_status: {
+    capability: "network.fetch",
+    help: "cluster_status {} — GPU cluster nodes on the network with online state, models and latency.",
+    run: async () => {
+      const { nodes, health } = await refreshCluster();
+      return JSON.stringify({ nodes, health, summary: gpuCluster.clusterSummary(nodes, health) }, null, 2);
+    },
+  },
+  cluster_chat: {
+    capability: "network.fetch",
+    reviewed: true,
+    preview: (input) => `Remote GPU completion via ${input.nodeId || "best node"}`,
+    help: "cluster_chat {prompt, nodeId?, maxTokens?} — send a completion to the least busy remote GPU node (OpenAI-compatible).",
+    run: async (input = {}) => {
+      const nodes = readClusterNodesWithSecrets();
+      const chosen = input.nodeId ? nodes.find((node) => node.id === input.nodeId) : gpuCluster.rankNodes(nodes, { task: input.model, load: clusterLoad })[0];
+      if (!chosen) throw new Error("No GPU node configured. Add one in Studio Agent → Cluster.");
+      clusterLoad[chosen.id] = (clusterLoad[chosen.id] || 0) + 1;
+      try {
+        const result = await gpuCluster.chatOnNode(chosen, [{ role: "user", content: String(input.prompt || input.text || "") }], { maxTokens: input.maxTokens, model: input.model });
+        return `${result.text}\n\n— ${result.node} · ${result.model} · ${result.latencyMs} ms`;
+      } finally {
+        clusterLoad[chosen.id] = Math.max(0, (clusterLoad[chosen.id] || 1) - 1);
+      }
+    },
+  },
+  computer: {
+    capability: "shell.run",
+    reviewed: true,
+    preview: (input) => `${input.action || "screenshot"} on the desktop${input.x != null ? ` at ${input.x},${input.y}` : ""}`,
+    help: "computer {action, x?, y?, text?, keys?, button?, amount?} — drive the real desktop: screenshot, move, click, type, key, scroll.",
+    run: async (input = {}) => JSON.stringify(await runDesktopAction(input.action || "screenshot", input)),
+  },
   memory_save: {
     capability: "",
     help: "memory_save {text, tags?, importance?} — keep a durable note (decisions, preferences, project state) for future sessions.",
@@ -1014,7 +1095,7 @@ const STUDIO_AGENT_TOOLS = {
     run: async () => readConnectors().map((entry) => connectorLib.connectorSummary(entry)),
   },
   connector_send: {
-    capability: "net.fetch",
+    capability: "network.fetch",
     reviewed: true,
     preview: (input) => `Connector ${input.id}: ${input.action || "send"}`,
     help: "connector_send {id, action, payload} — call one configured connector (send a Telegram/Discord message, open a GitHub issue, POST a webhook).",
@@ -11610,7 +11691,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         connectorTypes: connectorLib.CONNECTOR_TYPES,
         telegram,
         apiKeys: publicApiKeys(),
-        autonomy: { ...autonomyLib.nextStep, defaults: { maxSteps: autonomyLib.DEFAULT_MAX_STEPS, maxMinutes: autonomyLib.DEFAULT_MAX_MINUTES } },
+        cluster: {
+          nodes: readClusterNodes(),
+          health: Object.fromEntries([...clusterHealth.entries()]),
+          summary: gpuCluster.clusterSummary(readClusterNodes(), Object.fromEntries([...clusterHealth.entries()])),
+        },
+        desktop: desktopControl.detectTools(),
+        autonomy: { defaults: { maxSteps: autonomyLib.DEFAULT_MAX_STEPS, maxMinutes: autonomyLib.DEFAULT_MAX_MINUTES } },
       });
     }
 
@@ -11766,6 +11853,81 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       if (body.telegram && body.telegram.allowedChatIds) patch.telegram = { allowedChatIds: body.telegram.allowedChatIds.map(String) };
       writeStudioPrefs(patch);
       return json(res, 200, { ok: true, prefs: publicPrefs(), saved: true });
+    }
+
+    if (pathname === "/api/studio/cluster" && req.method === "GET") {
+      const nodes = readClusterNodes();
+      const health = Object.fromEntries(nodes.map((node) => [node.id, clusterHealth.get(node.id) || { id: node.id, online: false, models: [] }]));
+      return json(res, 200, { ok: true, nodes, health, summary: gpuCluster.clusterSummary(nodes, health) });
+    }
+
+    if (pathname === "/api/studio/cluster" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const incoming = body.node || body;
+      let node;
+      try {
+        node = gpuCluster.normalizeNode(incoming);
+      } catch (err) {
+        return json(res, 400, { ok: false, error: err.message || String(err) });
+      }
+      const list = readClusterNodesWithSecrets();
+      const existing = list.find((entry) => entry.id === node.id);
+      if (existing) {
+        if (!node.apiKey || node.apiKey.startsWith("••••")) node.apiKey = existing.apiKey || "";
+        node.addedAt = existing.addedAt || node.addedAt;
+      }
+      const next = existing ? list.map((entry) => (entry.id === node.id ? node : entry)) : [...list, node];
+      writeClusterNodes(next);
+      const probe = await gpuCluster.probeNode(node).catch((err) => ({ id: node.id, online: false, models: [], error: err.message }));
+      clusterHealth.set(node.id, probe);
+      return json(res, 200, { ok: true, node: gpuCluster.maskNode(node), health: probe, nodes: readClusterNodes() });
+    }
+
+    if (pathname.startsWith("/api/studio/cluster/") && req.method === "DELETE") {
+      const id = decodeURIComponent(pathname.slice("/api/studio/cluster/".length));
+      writeClusterNodes(readClusterNodesWithSecrets().filter((node) => node.id !== id));
+      clusterHealth.delete(id);
+      return json(res, 200, { ok: true, nodes: readClusterNodes() });
+    }
+
+    if (pathname === "/api/studio/cluster/probe" && req.method === "POST") {
+      const { nodes, health } = await refreshCluster();
+      return json(res, 200, { ok: true, nodes, health, summary: gpuCluster.clusterSummary(nodes, health) });
+    }
+
+    if (pathname === "/api/studio/cluster/chat" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const nodes = readClusterNodesWithSecrets();
+      const chosen = body.nodeId ? nodes.find((node) => node.id === body.nodeId) : gpuCluster.rankNodes(nodes, { task: body.model, load: clusterLoad })[0];
+      if (!chosen) return json(res, 404, { ok: false, error: "No GPU node configured." });
+      clusterLoad[chosen.id] = (clusterLoad[chosen.id] || 0) + 1;
+      try {
+        const result = await gpuCluster.chatOnNode(chosen, [{ role: "user", content: String(body.prompt || body.text || "") }], { maxTokens: body.maxTokens, model: body.model });
+        return json(res, 200, { ok: true, result });
+      } catch (err) {
+        return json(res, 502, { ok: false, error: err.message || String(err) });
+      } finally {
+        clusterLoad[chosen.id] = Math.max(0, (clusterLoad[chosen.id] || 1) - 1);
+      }
+    }
+
+    if (pathname === "/api/studio/desktop" && req.method === "GET") {
+      return json(res, 200, { ok: true, ...desktopControl.detectTools(), screenshotDir: SCREENSHOT_DIR });
+    }
+
+    if (pathname === "/api/studio/desktop/action" && req.method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      if (!orchestratorLib.can(getOrchestrator().permissions(), "shell.run")) {
+        return json(res, 403, { ok: false, error: "The shell.run permission is required to control the desktop.", code: "PERMISSION_DENIED" });
+      }
+      try {
+        return json(res, 200, { ok: true, result: await runDesktopAction(String(body.action || "screenshot"), body) });
+      } catch (err) {
+        return json(res, 400, { ok: false, error: err.message || String(err) });
+      }
     }
 
     return json(res, 404, { ok: false, error: "Unknown studio endpoint." });
