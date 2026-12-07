@@ -33,6 +33,7 @@
   * [macOS Setup](#macos-setup)
 * [Hardware Compatibility & Acceleration](#hardware-compatibility-acceleration)
 * [Troubleshooting & FAQ](#troubleshooting-faq)
+* [Single Executable](#single-executable)
 * [Building From Source](#building-from-source)
 * [Licensing](#licensing)
 
@@ -337,6 +338,20 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 * [**Full Tutorial**](docs/TUTORIAL.md) — complete walkthrough from first launch to advanced use.
 * [**Troubleshooting & Common Errors**](docs/TROUBLESHOOTING.md) — every known error and its fix.
 * [**Model Downloads**](docs/MODELS.md) — the curated model list with direct Hugging Face links.
+* [**Single Executable**](docs/EXE.md) — building, moving and troubleshooting the one-file studio.
+
+---
+
+## <a id="single-executable"></a>📦 Single Executable
+
+Don't want to install anything? The studio also ships as **one executable** that contains the Node server and the built web UI. No Node.js, no npm, no `app/dist` to copy.
+
+- **Windows x64** — `dist-exe/PortableAIStudio-win-x64.exe` (~39 MB, also linked from the Releases page).
+- **Linux x64** — `dist-exe/PortableAIStudio-linux-x64` (~47 MB).
+
+Double-click it (or run it from a USB stick): the studio creates its `app/` folder — models, outputs, chats, settings — right next to the exe, then opens `http://localhost:1420`. Moving the folder keeps everything. A second launch just focuses the running studio, a taken port moves to the next free one, `--no-browser` starts headless, and a read-only location falls back to the user's app-data folder. GPU backends and model weights are still downloaded on demand from the UI.
+
+The build is reproducible: `npm run build:exe` (see [docs/EXE.md](docs/EXE.md) for targets, data layout and limitations).
 
 ---
 

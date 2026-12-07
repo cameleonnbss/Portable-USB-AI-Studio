@@ -32,3 +32,7 @@ app/cache/
 # ---- Misc ----
 .DS_Store
 Thumbs.db
+
+# ---- Prebuilt executables (Windows build is committed on purpose) ----
+dist-exe/*
+!dist-exe/PortableAIStudio-win-x64.exe

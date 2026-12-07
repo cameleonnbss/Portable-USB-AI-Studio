@@ -63,8 +63,18 @@ let PORT_SPEECH = PREFERRED_SPEECH_PORT;
 let PORT_TTS = PREFERRED_TTS_PORT;
 const MAX_JSON_BODY_BYTES = 64 * 1024 * 1024;
 const SERVER_BUILD = "text-image-v1";
-const ROOT    = path.join(__dirname, "..", "..");
-const DIST    = path.join(ROOT, "app", "dist");
+// Packaged as a single executable, the server code and the built frontend live
+// inside the binary, while everything the user downloads (models, outputs,
+// chats, settings) must stay next to the .exe so the studio remains portable.
+const IS_PACKAGED = Boolean(process.pkg);
+const ROOT = process.env.STUDIO_ROOT
+  ? path.resolve(process.env.STUDIO_ROOT)
+  : IS_PACKAGED
+    ? path.dirname(process.execPath)
+    : path.join(__dirname, "..", "..");
+const DIST = IS_PACKAGED
+  ? path.join(__dirname, "..", "..", "app", "dist")
+  : path.join(ROOT, "app", "dist");
 const TOOLS   = path.join(ROOT, "app", "tools");
 const osPlatform = process.platform;
 const BACKEND_PATHS = {

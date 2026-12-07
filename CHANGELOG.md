@@ -4,6 +4,43 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-07
+
+### Added
+
+- **The studio ships as one executable.** `npm run build:exe` bundles the Node
+  server and the built web UI into a single file with `pkg`:
+  `PortableAIStudio-win-x64.exe` (~39 MB) and `PortableAIStudio-linux-x64`
+  (~47 MB) in `dist-exe/`.
+  - Launching it creates `app/` (models, outputs, chats, config) **next to the
+    executable**, so the whole studio travels on a USB stick; nothing is
+    written to the registry or AppData.
+  - The launcher picks the first free port from 1420, detects an already
+    running studio and just opens it instead of starting a second server,
+    opens the default browser once the server answers, supports
+    `--port <n>`, `--no-browser` / `STUDIO_NO_BROWSER=1`, and falls back to the
+    user's app-data folder when the exe sits in a read-only location
+    (`STUDIO_ROOT` overrides the data folder explicitly).
+  - `scripts/build-exe.cjs` validates every artifact (magic bytes `MZ`/`ELF`,
+    minimum size) and supports `win-x64`, `win-arm64`, `linux-x64`,
+    `linux-arm64` and macOS targets, plus `--skip-build`.
+  - The server now separates its writable root from the embedded frontend, so
+    packaged data stays portable while the UI is served from inside the
+    binary.
+- `docs/EXE.md` documents first launch, the data layout, build targets and the
+  limitations (unsigned binaries, backends and weights downloaded on demand).
+
+### Verified
+
+- The packaged Linux executable was run from an empty folder: it created its
+  data folders beside itself, served the embedded UI (`/` and hashed JS asset,
+  `200`), answered the API (`/api/models`, `/api/backup/info`, `/api/plugins`,
+  `/api/tts/status`, `/api/llm/models`, `/api/server/status`), detected a second
+  launch, and moved its data to the app-data folder when started from a
+  read-only directory.
+- The Windows artifact is cross-built and checked as a 64-bit PE executable;
+  it is not executed in this environment.
+
 ## [1.3.0] — 2026-12-07
 
 ### Added
