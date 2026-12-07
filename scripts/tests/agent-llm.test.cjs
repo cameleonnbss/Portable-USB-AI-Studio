@@ -85,3 +85,35 @@ test("resolveBackend prefers env, then settings, then the studio model", () => {
     source: "local", origin: "studio", url: "http://127.0.0.1:8080/v1", model: "local.gguf", apiKey: "",
   });
 });
+
+test("a studio model wins over a saved loopback server, a remote server still wins", () => {
+  const studio = llm.resolveBackend({
+    config: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5-coder:7b" },
+    localModel: "gemma-3-12b-abliterated.gguf",
+    localReady: true,
+    localPort: 8080,
+  });
+  assert.equal(studio.source, "local");
+  assert.equal(studio.origin, "studio");
+  assert.equal(studio.model, "gemma-3-12b-abliterated.gguf");
+  assert.equal(studio.url, "http://127.0.0.1:8080/v1");
+  assert.deepEqual(studio.skippedConfig, { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5-coder:7b" });
+
+  const remote = llm.resolveBackend({
+    config: { baseUrl: "http://192.168.1.20:11434/v1", model: "remote-model" },
+    localModel: "local.gguf",
+    localPort: 8080,
+  });
+  assert.equal(remote.origin, "settings");
+  assert.equal(remote.model, "remote-model");
+  assert.equal(remote.skippedConfig, undefined);
+
+  // Nothing loaded in the studio: the saved loopback server is all we have.
+  const noStudio = llm.resolveBackend({
+    config: { baseUrl: "http://localhost:11434/v1", model: "qwen2.5-coder:7b" },
+    localModel: "",
+    localPort: 8080,
+  });
+  assert.equal(noStudio.origin, "settings");
+  assert.equal(noStudio.model, "qwen2.5-coder:7b");
+});

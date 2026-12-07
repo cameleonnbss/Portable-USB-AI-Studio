@@ -405,9 +405,30 @@ function agentBackend() {
     envModel: process.env.STUDIO_AGENT_LLM_MODEL || "",
     envKey: process.env.STUDIO_AGENT_LLM_KEY || "",
     config: agentLlmConfig,
-    localModel: llmSettings.model || "",
+    localModel: llmReady ? (llmSettings.model || "") : "",
+    localReady: llmReady,
     localPort: PORT_LLM,
   });
+}
+
+/**
+ * What the agent really talks to, for the UI: the model name without its path,
+ * where it comes from, and the saved server that a studio model overrides.
+ */
+function agentBackendSummary() {
+  const backend = agentBackend();
+  const fromStudio = backend.source === "local";
+  const usable = fromStudio ? llmReady : true;
+  return {
+    source: backend.source,
+    origin: backend.origin,
+    url: fromStudio ? "" : backend.url,
+    model: usable ? (fromStudio ? modelName(backend.model) : backend.model) : "",
+    modelPath: fromStudio ? backend.model : "",
+    studioModel: llmSettings.model ? modelName(llmSettings.model) : "",
+    studioReady: llmReady,
+    skippedConfig: backend.skippedConfig || null,
+  };
 }
 
 function agentReady() {
@@ -1402,7 +1423,7 @@ function getCoachManager() {
       chat: coachLlmChat,
       search: agentWebSearch,
       llmStatus: () => {
-        const backend = agentBackend();
+        const backend = agentBackendSummary();
         return {
           ready: agentReady(),
           model: agentReady() ? backend.model : "",
@@ -12445,12 +12466,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
 
   // GET/POST /api/agent/settings — where the agent's model comes from
   if (req.url === "/api/agent/settings" && req.method === "GET") {
-    const backend = agentBackend();
     return json(res, 200, {
       ok: true,
       config: agentLlm.maskConfig(agentLlmConfig),
       env: { baseUrlSet: Boolean(process.env.STUDIO_AGENT_LLM_URL), model: process.env.STUDIO_AGENT_LLM_MODEL || "" },
-      effective: { source: backend.source, origin: backend.origin, model: backend.model, url: backend.source === "external" ? backend.url : "" },
+      effective: agentBackendSummary(),
     });
   }
   if (req.url === "/api/agent/settings" && req.method === "POST") {
@@ -12458,11 +12478,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!body) return;
     try {
       agentLlmConfig = agentLlm.saveConfig(AGENT_LLM_CONFIG_PATH, body, agentLlmConfig);
-      const backend = agentBackend();
       return json(res, 200, {
         ok: true,
         config: agentLlm.maskConfig(agentLlmConfig),
-        effective: { source: backend.source, origin: backend.origin, model: backend.model, url: backend.source === "external" ? backend.url : "" },
+        effective: agentBackendSummary(),
       });
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message });
@@ -12472,13 +12491,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/agent/tools — what the agent can do, for the UI and docs
   if (req.url === "/api/agent/tools" && req.method === "GET") {
     const agent = getAgentManager();
-    const backend = agentBackend();
+    const backend = agentBackendSummary();
     return json(res, 200, {
       ok: true,
       workspace: agent.workspaceRoot,
       llm: {
+        ...backend,
         ready: agentReady(),
-        source: backend.source,
         model: agentReady() ? backend.model : "",
       },
       tools: Object.keys(STUDIO_AGENT_TOOLS),

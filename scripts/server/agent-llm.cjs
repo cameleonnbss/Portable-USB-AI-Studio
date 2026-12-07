@@ -71,31 +71,67 @@ function saveConfig(file, patch = {}, current = {}) {
   return next;
 }
 
-function resolveBackend({ envUrl = "", envModel = "", envKey = "", config = {}, localModel = "", localPort }) {
-  const envBase = normalizeBaseUrl(envUrl);
-  if (envBase) {
-    return { source: "external", origin: "env", url: envBase, model: envModel || "external-model", apiKey: envKey || "" };
+function isLoopbackUrl(value) {
+  try {
+    const host = new URL(String(value)).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0";
+  } catch (_) {
+    return false;
   }
-  if (config && config.baseUrl) {
-    return {
-      source: "external",
-      origin: "settings",
-      url: normalizeBaseUrl(config.baseUrl),
-      model: config.model || "external-model",
-      apiKey: config.apiKey || "",
-    };
-  }
+}
+
+function studioBackend({ localModel, localPort, skippedConfig }) {
   return {
     source: "local",
     origin: "studio",
     url: `http://127.0.0.1:${localPort}/v1`,
     model: localModel || "local-model",
     apiKey: "",
+    ...(skippedConfig ? { skippedConfig } : {}),
   };
+}
+
+/**
+ * Where the agent talks to a model.
+ *
+ * env > remote server saved in the app > the model loaded in the studio >
+ * loopback server saved in the app.
+ *
+ * A saved server on 127.0.0.1/localhost is an Ollama or LM Studio instance on
+ * the same machine; when the studio has its own model loaded that one is what
+ * the user sees on screen, so it wins and the saved loopback server is reported
+ * as skipped. A server on another host is an explicit choice and always wins.
+ */
+function resolveBackend({ envUrl = "", envModel = "", envKey = "", config = {}, localModel = "", localReady = true, localPort }) {
+  const envBase = normalizeBaseUrl(envUrl);
+  if (envBase) {
+    return { source: "external", origin: "env", url: envBase, model: envModel || "external-model", apiKey: envKey || "" };
+  }
+  const studioModel = String(localModel || "").trim();
+  const studioLoaded = Boolean(studioModel) && localReady !== false;
+  if (config && config.baseUrl) {
+    const external = {
+      source: "external",
+      origin: "settings",
+      url: normalizeBaseUrl(config.baseUrl),
+      model: config.model || "external-model",
+      apiKey: config.apiKey || "",
+    };
+    if (studioLoaded && isLoopbackUrl(external.url)) {
+      return studioBackend({
+        localModel: studioModel,
+        localPort,
+        skippedConfig: { baseUrl: external.url, model: external.model },
+      });
+    }
+    return external;
+  }
+  return studioBackend({ localModel: studioModel, localPort });
 }
 
 module.exports = {
   normalizeBaseUrl,
+  isLoopbackUrl,
   readConfig,
   maskConfig,
   saveConfig,

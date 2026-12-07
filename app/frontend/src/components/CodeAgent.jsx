@@ -274,6 +274,25 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   const grantedCount = capabilities.filter((entry) => entry.granted).length;
   const bottomRef = useRef(null);
 
+  // The model shown at the top must be the one the agent really uses, even
+  // when a model is loaded in the studio while this screen stays open.
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const data = await getAgentInfo();
+        if (!cancelled && data?.ok !== false) setInfo(data);
+      } catch (_) {}
+      if (serverOpen) return;
+      try {
+        const settings = await getAgentSettings();
+        if (!cancelled && settings?.ok !== false) setServerStatus(settings);
+      } catch (_) {}
+    };
+    const timer = setInterval(refresh, 8000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [serverOpen]);
+
   useEffect(() => {
     let cancelled = false;
     getAgentInfo().then((data) => { if (!cancelled && data?.ok !== false) setInfo(data); });
@@ -437,105 +456,131 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   };
 
   const messages = session?.messages || [];
+  const hasTranscript = messages.length > 0;
+  const effective = serverStatus?.effective || {};
+  const usedModel = effective.model || info?.llm?.model || "";
+  const modelOrigin = effective.origin || info?.llm?.origin || "studio";
+  const serverHost = effective.url ? String(effective.url).replace(/^https?:\/\//, "") : "";
+  const modelOriginLabel = modelOrigin === "env"
+    ? "Agent server (from environment)"
+    : modelOrigin === "settings"
+      ? `Agent server${serverHost ? ` · ${serverHost}` : ""}`
+      : "Model loaded in the studio";
+  const skippedServer = effective.skippedConfig || null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", padding: "24px", gap: "16px", overflow: "hidden", boxSizing: "border-box" }}>
-      <div className="m3-card" style={{ flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <Bot size={22} style={{ color: "var(--md-sys-color-primary)" }} />
-          <div style={{ flex: 1, minWidth: "200px" }}>
-            <h3 className="m3-card-title" style={{ margin: 0 }}>Studio Code Agent</h3>
-            <div style={{ fontSize: "0.78rem", color: "var(--md-sys-color-outline)", marginTop: "2px" }}>
-              Reads, edits and runs code in a folder you choose, using the local model. No cloud key needed.
+      <div className="m3-card" style={{ flexShrink: 0, padding: "14px 16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <Bot size={20} style={{ color: "var(--md-sys-color-primary)", flexShrink: 0 }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: "0.95rem", fontWeight: 600, lineHeight: 1.25 }}>Studio Code Agent</div>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: "2px", flexWrap: "wrap" }}>
+              <span
+                style={{
+                  width: "7px", height: "7px", borderRadius: "999px", flexShrink: 0,
+                  background: llmReady && usedModel ? "#2e7d32" : "var(--md-sys-color-error)",
+                }}
+              />
+              {usedModel ? (
+                <>
+                  <span>{modelOriginLabel}</span>
+                  <span style={{ opacity: 0.5 }}>·</span>
+                  <strong
+                    style={{ color: "var(--md-sys-color-on-surface)", fontWeight: 600, wordBreak: "break-all" }}
+                    title={effective.modelPath || usedModel}
+                  >
+                    {usedModel}
+                  </strong>
+                </>
+              ) : (
+                <span>No text model loaded</span>
+              )}
             </div>
           </div>
-          <span
-            style={{
-              fontSize: "0.72rem", fontWeight: 600, padding: "4px 10px", borderRadius: "999px",
-              background: llmReady ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-error-container)",
-              color: llmReady ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-error-container)",
-            }}
-          >
-            {llmReady
-              ? `Model: ${info?.llm?.model || "loaded"}${info?.llm?.source === "external" ? " (external)" : ""}`
-              : "No text model loaded"}
-          </span>
-          <button type="button" className="m3-btn m3-btn-secondary" onClick={openExplorer} disabled={busy}>
-            <FolderTree size={15} />
-            <span>Files</span>
-          </button>
-          <button type="button" className="m3-btn m3-btn-secondary" onClick={handleNew} disabled={busy}>
-            <RotateCcw size={15} />
-            <span>New session</span>
-          </button>
-          <button
-            type="button"
-            className="m3-btn m3-btn-secondary"
-            onClick={() => setServerOpen((open) => !open)}
-            title="Choose the model server the agent thinks with"
-          >
-            <Server size={15} />
-            <span>Model server</span>
-          </button>
+          <span style={{ flex: 1, minWidth: "12px" }} />
+          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+            <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "30px" }} onClick={openExplorer} disabled={busy}>
+              <FolderTree size={14} />
+              <span>Files</span>
+            </button>
+            <button
+              type="button"
+              className="m3-btn m3-btn-secondary"
+              style={{ height: "30px" }}
+              onClick={() => setPermsOpen((open) => !open)}
+              title="What this agent may do: models, media, files, shell, network"
+            >
+              <ShieldCheck size={14} />
+              <span>Permissions {grantedCount}/{capabilities.length}</span>
+            </button>
+            <button
+              type="button"
+              className="m3-btn m3-btn-secondary"
+              style={{ height: "30px", borderColor: serverOpen ? "var(--md-sys-color-primary)" : undefined }}
+              onClick={() => setServerOpen((open) => !open)}
+              title="Choose the model server the agent thinks with"
+            >
+              <Server size={14} />
+              <span>Model source</span>
+            </button>
+            <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "30px" }} onClick={handleNew} disabled={busy}>
+              <RotateCcw size={14} />
+              <span>New session</span>
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: "flex", gap: "12px", marginTop: "16px", flexWrap: "wrap", alignItems: "center" }}>
-          <div className="m3-text-field" style={{ flex: 1, minWidth: "260px", margin: 0 }}>
-            <label className="m3-text-field-label">Workspace folder</label>
-            <input
-              className="m3-input"
-              value={workspace}
-              onChange={(event) => setWorkspace(event.target.value)}
-              placeholder={info?.workspace || "Studio folder (default)"}
-              disabled={running || Boolean(session?.messages?.length)}
-            />
+        {!hasTranscript && (
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "10px", flexWrap: "wrap" }}>
+            <label
+              style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.76rem", color: "var(--md-sys-color-outline)", flex: "1 1 240px", minWidth: "200px" }}
+              title="Folder the agent reads, edits and runs commands in"
+            >
+              <FolderOpen size={14} />
+              <input
+                className="m3-input"
+                value={workspace}
+                onChange={(event) => setWorkspace(event.target.value)}
+                placeholder={info?.workspace || "Studio folder (default)"}
+                disabled={running || Boolean(session)}
+                style={{ height: "30px", fontSize: "0.76rem", padding: "0 8px" }}
+              />
+            </label>
+            <label
+              style={{
+                display: "flex", alignItems: "center", gap: "6px", fontSize: "0.76rem",
+                cursor: session ? "not-allowed" : "pointer", opacity: session ? 0.6 : 1,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={autoApprove}
+                disabled={Boolean(session)}
+                onChange={(event) => setAutoApprove(event.target.checked)}
+              />
+              {autoApprove ? <ShieldAlert size={14} /> : <ShieldCheck size={14} />}
+              Allow shell commands
+            </label>
+            <label
+              style={{
+                display: "flex", alignItems: "center", gap: "6px", fontSize: "0.76rem",
+                cursor: session ? "not-allowed" : "pointer", opacity: session ? 0.6 : 1,
+              }}
+              title="Pause on every write, edit and command so you can approve or reject it"
+            >
+              <input
+                type="checkbox"
+                checked={reviewChanges}
+                disabled={Boolean(session)}
+                onChange={(event) => setReviewChanges(event.target.checked)}
+              />
+              Review changes
+            </label>
           </div>
-          <label
-            style={{
-              display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem",
-              cursor: session ? "not-allowed" : "pointer", opacity: session ? 0.6 : 1,
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={autoApprove}
-              disabled={Boolean(session)}
-              onChange={(event) => setAutoApprove(event.target.checked)}
-            />
-            {autoApprove ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
-            Allow shell commands
-          </label>
-          <label
-            style={{
-              display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem",
-              cursor: session ? "not-allowed" : "pointer", opacity: session ? 0.6 : 1,
-            }}
-            title="Pause on every write, edit and command so you can approve or reject it"
-          >
-            <input
-              type="checkbox"
-              checked={reviewChanges}
-              disabled={Boolean(session)}
-              onChange={(event) => setReviewChanges(event.target.checked)}
-            />
-            Review changes before applying
-          </label>
-        </div>
-        <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: "8px" }}>
-          Commands stay inside the workspace, time out after 45 s, and destructive ones are always blocked.
-          File tools are available without this toggle; the setting applies to new sessions.
-        </div>
+        )}
 
         <div style={{ marginTop: "10px" }}>
-          <button
-            type="button"
-            className="m3-btn m3-btn-secondary"
-            onClick={() => setPermsOpen((open) => !open)}
-            title="What this agent may do: models, media, files, shell, network"
-          >
-            <ShieldCheck size={15} />
-            <span>Permissions ({grantedCount}/{capabilities.length})</span>
-          </button>
           {permsOpen && (
             <div
               style={{
@@ -575,20 +620,36 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
         </div>
         {serverOpen && (
           <div style={{ marginTop: "12px", padding: "12px", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface-variant)", display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", fontWeight: 600 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", fontWeight: 600, flexWrap: "wrap" }}>
               <PlugZap size={15} />
               <span>Agent model server</span>
               <span style={{ flex: 1 }} />
               <span style={{ fontSize: "0.71rem", fontWeight: 400, color: "var(--md-sys-color-outline)" }}>
-                {serverStatus?.effective?.source === "external"
-                  ? `Using ${serverStatus.effective.model} (${serverStatus.effective.origin})`
-                  : "Using the studio's local model"}
+                {usedModel ? `In use: ${usedModel}` : "Nothing loaded"}
               </span>
             </div>
             <div style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)" }}>
-              Point the agent at Ollama, LM Studio or any OpenAI-compatible server. A URL ending in <code>/v1</code> is what you want.
+              By default the agent thinks with the model loaded in the studio. Set a server here only to use a model that runs
+              elsewhere (Ollama, LM Studio, vLLM…); a URL ending in <code>/v1</code> is what you want.
               {serverStatus?.env?.baseUrlSet ? " STUDIO_AGENT_LLM_URL is set in the environment and overrides these fields." : ""}
             </div>
+            {skippedServer && (
+              <div style={{ padding: "8px 10px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface)", fontSize: "0.74rem", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ flex: 1, minWidth: "180px" }}>
+                  The saved server <code>{skippedServer.baseUrl}</code> ({skippedServer.model || "no model"}) is ignored
+                  while a studio model is loaded.
+                </span>
+                <button
+                  type="button"
+                  className="m3-btn m3-btn-secondary"
+                  style={{ height: "26px", fontSize: "0.72rem" }}
+                  onClick={() => handleSaveServer({ baseUrl: "", model: "", clearApiKey: true })}
+                  disabled={serverSaving}
+                >
+                  Forget it
+                </button>
+              </div>
+            )}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
               <div className="m3-text-field" style={{ flex: 1, minWidth: "240px", margin: 0 }}>
                 <label className="m3-text-field-label">Base URL</label>
