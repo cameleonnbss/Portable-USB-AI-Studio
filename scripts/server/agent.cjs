@@ -87,6 +87,42 @@ const DENIED_COMMANDS = [
   { pattern: /\bchmod\s+-R\s+0?777\s+\/(?:\s|$)/, reason: "opening the whole filesystem" },
 ];
 
+
+// The local models the studio runs often have a 8k–16k context window, while a
+// few file reads plus tool results can reach 20k tokens in three steps. The
+// history sent to the model is therefore trimmed by size, newest first, so a
+// long conversation keeps working instead of dying with HTTP 400.
+const HISTORY_CHAR_BUDGET = 24000;
+
+function historyChars(history) {
+  return history.reduce((total, message) => total + String(message.content || "").length + 24, 0);
+}
+
+function fitHistory(history, budget = HISTORY_CHAR_BUDGET) {
+  if (historyChars(history) <= budget) return history;
+  const system = history.filter((message) => message.role === "system");
+  const rest = history.filter((message) => message.role !== "system");
+  const kept = [];
+  let used = system.reduce((total, message) => total + String(message.content || "").length + 24, 0);
+  for (let index = rest.length - 1; index >= 0; index -= 1) {
+    const message = rest[index];
+    const cost = String(message.content || "").length + 24;
+    if (used + cost > budget && kept.length >= 2) break;
+    kept.unshift(message);
+    used += cost;
+  }
+  const dropped = rest.length - kept.length;
+  if (dropped > 0) {
+    kept.unshift({ role: "user", content: `[${dropped} earlier messages were dropped to stay inside the model context window. Work from the summary in the system prompt and re-read a file if you need it.]` });
+  }
+  return [...system, ...kept];
+}
+
+function isContextOverflow(err) {
+  const message = String((err && err.message) || err || "");
+  return /context|token|maximum|exceed/i.test(message);
+}
+
 function truncate(text, max = MAX_OUTPUT_CHARS) {
   const value = String(text == null ? "" : text);
   if (value.length <= max) return value;
@@ -919,7 +955,14 @@ function createAgentManager({
     try {
       for (let step = 0; step < MAX_STEPS; step += 1) {
         if (session.abort) { session.status = "stopped"; break; }
-        const reply = await chat(history);
+        let reply;
+        try {
+          reply = await chat(fitHistory(history));
+        } catch (firstError) {
+          if (!isContextOverflow(firstError)) throw firstError;
+          // Retry once with half the budget: the model refused the prompt size.
+          reply = await chat(fitHistory(history, Math.floor(HISTORY_CHAR_BUDGET / 2)));
+        }
         const assistantText = String(typeof reply === "string" ? reply : (reply && reply.text) || "").trim();
         const replyReasoning = typeof reply === "object" && reply ? String(reply.reasoning || "").trim() : "";
         if (!assistantText) throw new Error("The model returned an empty reply. Try a smaller model or a shorter request.");
