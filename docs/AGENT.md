@@ -102,6 +102,15 @@ reloaded when the studio starts. They come back idle — nothing re-runs — and
 `--session <id>` / the UI can continue them. Deleting a session removes it from
 the file too.
 
+## File explorer
+
+The **Files** button in the Code Agent header opens a read-only browser for the
+session's workspace: folders first, hidden build folders (`node_modules`,
+`.git`, `dist`, …), parent navigation, file sizes, and a text preview (200 KB
+cap, binary files refused). **Ask the agent** turns the open file into a prefilled
+question. The explorer uses the same sandbox as the tools — `..` and absolute
+paths outside the workspace are rejected with a 400.
+
 ## HTTP API
 
 The UI uses these routes; they are also usable from scripts:
@@ -115,6 +124,8 @@ POST   /api/agent/sessions/:id/message     → { message } → 202, runs in back
 POST   /api/agent/sessions/:id/stop        → stop after the current tool
 POST   /api/agent/sessions/:id/reset       → clear transcript, keep session
 DELETE /api/agent/sessions/:id             → forget the session
+GET    /api/agent/sessions/:id/files?path= → folder listing for the explorer
+GET    /api/agent/sessions/:id/file?path=  → text preview (200 KB, no binaries)
 ```
 
 A message returns `202` immediately; poll the session while `status` is

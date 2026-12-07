@@ -4,6 +4,29 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.11.0] — 2026-12-07
+
+### Added
+
+- **Local video presets and clearer controls.** Six presets (Draft, Smooth loop,
+  Cinematic wide, Portrait motion, Anime loop, Detailed) set frames, FPS, size,
+  steps and negatives. The local settings moved out of the provider panel into a
+  permanent “Local animation” card with sliders, a live duration readout
+  (`frames / fps`), a size picker, seed and estimated render time.
+- **File explorer in the Code Agent**: read-only workspace browser with
+  folder-first listing, parent navigation, sizes, hidden build folders, and a
+  text preview (200 KB cap, binaries refused). “Ask the agent” prefills a
+  question about the open file. Backed by `GET /api/agent/sessions/:id/files`
+  and `/file`, both sandboxed to the session workspace.
+
+### Verified
+
+- 87 tests pass (2 new: folder listing order/hidden folders/parent, preview cap
+  and binary refusal).
+- Live against a 1.11.0 server: root listing (18 entries), `package.json`
+  preview, and `path=../..` rejected with 400 “escapes the workspace”.
+- Frontend production build passes.
+
 ## [1.10.0] — 2026-12-07
 
 ### Added

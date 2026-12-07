@@ -8,6 +8,7 @@ import React, { memo, useEffect, useRef, useState } from "react";
 import {
   Bot, Send, Square, RotateCcw, FolderOpen, ShieldCheck, ShieldAlert,
   Terminal, FileText, Search, Globe, CheckCircle2, XCircle, LoaderCircle, Sparkles,
+  FolderTree, ChevronRight, X, RefreshCw, ArrowUp,
 } from "lucide-react";
 import {
   getAgentInfo,
@@ -17,7 +18,17 @@ import {
   stopAgentSession,
   resetAgentSession,
   approveAgentSession,
+  getAgentDir,
+  getAgentFile,
 } from "../services/api";
+
+function formatSize(bytes) {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value < 0) return "";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 const TOOL_ICONS = {
   list_files: FolderOpen,
@@ -122,6 +133,13 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [explorerOpen, setExplorerOpen] = useState(false);
+  const [browse, setBrowse] = useState(null);
+  const [browsePath, setBrowsePath] = useState(".");
+  const [browseError, setBrowseError] = useState("");
+  const [browseLoading, setBrowseLoading] = useState(false);
+  const [previewFile, setPreviewFile] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -220,6 +238,46 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
     setError("");
   };
 
+  const loadDirectory = async (target = ".") => {
+    setBrowseLoading(true);
+    setBrowseError("");
+    try {
+      const current = await ensureSession();
+      const data = await getAgentDir(current.id, target);
+      setBrowse(data);
+      setBrowsePath(data.path);
+    } catch (err) {
+      setBrowseError(err.message);
+    } finally {
+      setBrowseLoading(false);
+    }
+  };
+
+  const openExplorer = async () => {
+    setExplorerOpen(true);
+    if (!browse) await loadDirectory(".");
+  };
+
+  const openFile = async (entry) => {
+    setPreviewLoading(true);
+    setPreviewFile({ path: entry.path, name: entry.name, content: "Loading…", size: entry.size });
+    try {
+      const current = await ensureSession();
+      const data = await getAgentFile(current.id, entry.path);
+      setPreviewFile({ ...data, name: entry.name });
+    } catch (err) {
+      setPreviewFile({ path: entry.path, name: entry.name, content: err.message, error: true });
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const askAboutFile = (path) => {
+    setDraft(`Look at ${path} and explain what it does, then point out anything that looks wrong.`);
+    setPreviewFile(null);
+    setExplorerOpen(false);
+  };
+
   const messages = session?.messages || [];
 
   return (
@@ -242,6 +300,10 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           >
             {llmReady ? `Model: ${info?.llm?.model || "loaded"}` : "No text model loaded"}
           </span>
+          <button type="button" className="m3-btn m3-btn-secondary" onClick={openExplorer} disabled={busy}>
+            <FolderTree size={15} />
+            <span>Files</span>
+          </button>
           <button type="button" className="m3-btn m3-btn-secondary" onClick={handleNew} disabled={busy}>
             <RotateCcw size={15} />
             <span>New session</span>
@@ -481,6 +543,122 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           )}
         </div>
       </div>
+      {explorerOpen && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", justifyContent: "flex-end" }}>
+          <div style={{ flex: 1, background: "rgba(0,0,0,0.35)" }} onClick={() => setExplorerOpen(false)} />
+          <aside
+            style={{
+              width: "min(420px, 92vw)", background: "var(--md-sys-color-surface)",
+              borderLeft: "1px solid var(--md-sys-color-outline-variant)", display: "flex",
+              flexDirection: "column", padding: "16px", gap: "10px", minHeight: 0,
+            }}
+            aria-label="Workspace files"
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <FolderTree size={18} />
+              <strong style={{ flex: 1, fontSize: "0.9rem" }}>Workspace files</strong>
+              <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "28px" }} onClick={() => loadDirectory(browsePath)} disabled={browseLoading}>
+                <RefreshCw size={13} />
+              </button>
+              <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "28px" }} onClick={() => setExplorerOpen(false)}>
+                <X size={13} />
+              </button>
+            </div>
+
+            <div style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)", wordBreak: "break-all" }}>
+              {session?.workspace || info?.workspace}
+              {browse?.path && browse.path !== "." ? `/${browse.path}` : ""}
+            </div>
+
+            {browse?.parent !== null && browse?.parent !== undefined && (
+              <button
+                type="button"
+                className="m3-btn m3-btn-secondary"
+                style={{ height: "28px", justifyContent: "flex-start", fontSize: "0.76rem" }}
+                onClick={() => loadDirectory(browse.parent)}
+              >
+                <ArrowUp size={13} />
+                <span>Up one folder</span>
+              </button>
+            )}
+
+            {browseError && (
+              <div style={{ fontSize: "0.78rem", color: "var(--md-sys-color-error)" }}>{browseError}</div>
+            )}
+
+            <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "2px", minHeight: 0 }}>
+              {browseLoading && !browse && <LoaderCircle size={16} className="progress-spinner" />}
+              {browse?.entries?.length === 0 && (
+                <div style={{ fontSize: "0.78rem", color: "var(--md-sys-color-outline)" }}>This folder is empty.</div>
+              )}
+              {browse?.entries?.map((entry) => (
+                <button
+                  key={entry.path}
+                  type="button"
+                  onClick={() => (entry.type === "dir" ? loadDirectory(entry.path) : openFile(entry))}
+                  style={{
+                    display: "flex", alignItems: "center", gap: "8px", width: "100%", textAlign: "left",
+                    background: "none", border: "none", color: "inherit", cursor: "pointer",
+                    padding: "6px 8px", borderRadius: "var(--md-shape-corner-small)", font: "inherit",
+                    fontSize: "0.8rem",
+                  }}
+                  onMouseEnter={(event) => { event.currentTarget.style.background = "var(--md-sys-color-surface-variant)"; }}
+                  onMouseLeave={(event) => { event.currentTarget.style.background = "none"; }}
+                >
+                  {entry.type === "dir" ? <FolderOpen size={14} /> : <FileText size={14} />}
+                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span>
+                  {entry.type === "dir" ? <ChevronRight size={13} /> : <span style={{ fontSize: "0.68rem", opacity: 0.6 }}>{formatSize(entry.size)}</span>}
+                </button>
+              ))}
+              {browse?.truncated && (
+                <div style={{ fontSize: "0.72rem", opacity: 0.6, padding: "4px 8px" }}>Showing the first 500 entries.</div>
+              )}
+            </div>
+
+            <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>
+              Read-only view. Ask the agent to change a file, or open it to see its contents.
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {previewFile && (
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}
+          onClick={() => setPreviewFile(null)}
+        >
+          <div
+            className="m3-card"
+            style={{ width: "min(920px, 100%)", maxHeight: "86vh", display: "flex", flexDirection: "column", margin: 0 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <FileText size={16} />
+              <strong style={{ fontSize: "0.86rem", wordBreak: "break-all" }}>{previewFile.name || previewFile.path}</strong>
+              {previewFile.size != null && <span style={{ fontSize: "0.72rem", opacity: 0.65 }}>{formatSize(previewFile.size)}</span>}
+              {previewFile.truncated && <span style={{ fontSize: "0.7rem", color: "var(--md-sys-color-error)" }}>truncated preview</span>}
+              <span style={{ flex: 1 }} />
+              <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "28px" }} onClick={() => askAboutFile(previewFile.path)}>
+                <Bot size={13} />
+                <span>Ask the agent</span>
+              </button>
+              <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "28px" }} onClick={() => setPreviewFile(null)}>
+                <X size={13} />
+              </button>
+            </div>
+            <pre
+              style={{
+                margin: "10px 0 0", overflow: "auto", maxHeight: "70vh", fontSize: "0.73rem",
+                lineHeight: 1.5, whiteSpace: "pre-wrap", background: "var(--md-sys-color-surface-variant)",
+                padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)",
+              }}
+            >
+              {previewLoading ? "Loading…" : previewFile.content}
+            </pre>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

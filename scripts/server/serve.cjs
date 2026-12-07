@@ -19,7 +19,7 @@ const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
 const updater = require("./updater.cjs");
-const { createAgentManager } = require("./agent.cjs");
+const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
 const { VERSION: STUDIO_VERSION } = require("../version.cjs");
 const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
@@ -9484,6 +9484,24 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 200, { ok: true, session });
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/agent/sessions/:id/files?path=src — folder listing for the explorer
+  // GET /api/agent/sessions/:id/file?path=src/app.js — text preview
+  const agentFilesMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)\/(files|file)(?:\?|$)/);
+  if (agentFilesMatch && req.method === "GET") {
+    const session = getAgentManager().get(agentFilesMatch[1]);
+    if (!session) return json(res, 404, { ok: false, error: "Unknown agent session." });
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const rel = parsed.searchParams.get("path") || ".";
+    try {
+      if (agentFilesMatch[2] === "files") {
+        return json(res, 200, { ok: true, ...browseWorkspace(session.workspace, rel) });
+      }
+      return json(res, 200, { ok: true, ...readPreview(session.workspace, rel) });
+    } catch (err) {
+      return json(res, /ENOENT/.test(err.code || "") || /no such file/i.test(err.message) ? 404 : 400, { ok: false, error: err.message });
     }
   }
 

@@ -398,3 +398,33 @@ test("previewTool shows diffs without touching the file", () => {
   assert.match(agent.previewTool(root, "run_command", { command: "npm test" }), /^\$ npm test$/);
   assert.match(agent.previewTool(root, "write_file", { path: "../x", content: "no" }), /cannot be applied/);
 });
+
+test("browseWorkspace lists folders first and hides build noise", () => {
+  const root = tempWorkspace();
+  fs.mkdirSync(path.join(root, "src"));
+  fs.mkdirSync(path.join(root, "node_modules"));
+  fs.writeFileSync(path.join(root, "README.md"), "# hi");
+  const listing = agent.browseWorkspace(root, ".");
+  assert.equal(listing.path, ".");
+  assert.equal(listing.parent, null);
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ["src", "README.md"]);
+  assert.equal(listing.entries[1].size, 4);
+
+  const nested = agent.browseWorkspace(root, "src");
+  assert.equal(nested.path, "src");
+  assert.equal(nested.parent, ".");
+  assert.throws(() => agent.browseWorkspace(root, ".."), /escapes the workspace/);
+});
+
+test("readPreview caps large files and refuses binaries", () => {
+  const root = tempWorkspace();
+  fs.writeFileSync(path.join(root, "big.txt"), "a".repeat(5000));
+  const preview = agent.readPreview(root, "big.txt", { maxBytes: 2000 });
+  assert.equal(preview.truncated, true);
+  assert.equal(preview.size, 5000);
+  assert.ok(preview.content.length <= 2000);
+
+  fs.writeFileSync(path.join(root, "bin.dat"), Buffer.from([1, 0, 2, 0]));
+  assert.throws(() => agent.readPreview(root, "bin.dat"), /Binary file/);
+  assert.throws(() => agent.readPreview(root, "nope.txt"), /ENOENT/);
+});

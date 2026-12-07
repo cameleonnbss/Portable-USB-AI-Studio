@@ -6,6 +6,7 @@
 
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
 import { Clapperboard, Play, Trash2, Settings2, LoaderCircle, KeyRound, Video } from "lucide-react";
+import { VIDEO_PRESETS, LOCAL_SIZES, videoDuration, applyVideoPreset } from "../data/videoPresets";
 import {
   getVideoConfig,
   saveVideoConfig,
@@ -87,6 +88,12 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       setSaving(false);
     }
   };
+
+  const applyPreset = (preset) => setConfig((prev) => applyVideoPreset(prev, preset));
+
+  const localDuration = videoDuration(config.frames, config.fps);
+  const localSizeLabel = `${config.width}×${config.height}`;
+  const estimatedMinutes = Math.max(1, Math.ceil((Number(config.frames) || 8) * 0.8));
 
   const handleGenerate = async () => {
     if (!prompt.trim()) {
@@ -228,37 +235,11 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   </label>
                 </>
               )}
+
               {config.provider === "local" && (
-                <>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                    Frames (2–48)
-                    <input className="m3-input" type="number" min={2} max={48} value={config.frames} onChange={(e) => setConfig({ ...config, frames: Number(e.target.value) || 8 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                    FPS (1–12)
-                    <input className="m3-input" type="number" min={1} max={12} value={config.fps} onChange={(e) => setConfig({ ...config, fps: Number(e.target.value) || 4 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                    Width
-                    <input className="m3-input" type="number" min={256} max={1024} step={64} value={config.width} onChange={(e) => setConfig({ ...config, width: Number(e.target.value) || 512 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                    Height
-                    <input className="m3-input" type="number" min={256} max={1024} step={64} value={config.height} onChange={(e) => setConfig({ ...config, height: Number(e.target.value) || 512 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                    Steps
-                    <input className="m3-input" type="number" min={5} max={60} value={config.steps} onChange={(e) => setConfig({ ...config, steps: Number(e.target.value) || 20 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                    Start seed
-                    <input className="m3-input" type="number" value={config.seed} onChange={(e) => setConfig({ ...config, seed: Number(e.target.value) || 42 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem", gridColumn: "1 / -1" }}>
-                    Negative prompt
-                    <input className="m3-input" value={config.negativePrompt} placeholder="blurry, jitter, distortion" onChange={(e) => setConfig({ ...config, negativePrompt: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
-                  </label>
-                </>
+                <div style={{ gridColumn: "1 / -1", fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
+                  Frames, FPS, size and steps live in the <strong>Local animation</strong> card below, so they stay visible.
+                </div>
               )}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
@@ -268,6 +249,106 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
               <span style={{ fontSize: "0.72rem", alignSelf: "center", color: "var(--md-sys-color-outline)" }}>
                 Keys are stored locally in app/config/video-config.json on your drive.
               </span>
+            </div>
+          </div>
+        )}
+
+        {config.provider === "local" && (
+          <div
+            style={{
+              display: "flex", flexDirection: "column", gap: 12, padding: 14, marginBottom: 12,
+              background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)",
+              border: "1px solid var(--md-sys-color-outline-variant)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <strong style={{ fontSize: "0.85rem" }}>Local animation</strong>
+              <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
+                Animated frames from your installed image model — GIF output, no key.
+              </span>
+              <span style={{ flex: 1 }} />
+              <span style={{ fontSize: "0.76rem", fontWeight: 600 }}>
+                {config.frames} frames · {config.fps} fps · {localDuration.toFixed(1)} s · {localSizeLabel} · {config.steps} steps
+              </span>
+            </div>
+
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {VIDEO_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="m3-btn m3-btn-secondary"
+                  title={`${preset.note} (${preset.frames} frames, ${preset.fps} fps, ${preset.width}×${preset.height}, ${preset.steps} steps)`}
+                  onClick={() => applyPreset(preset)}
+                  style={{ height: "28px", fontSize: "0.74rem", padding: "0 10px" }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                Frames: {config.frames} ({localDuration.toFixed(1)} s at {config.fps} fps)
+                <input
+                  type="range" min={2} max={48} step={1} value={config.frames}
+                  onChange={(e) => setConfig({ ...config, frames: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                FPS: {config.fps}
+                <input
+                  type="range" min={1} max={12} step={1} value={config.fps}
+                  onChange={(e) => setConfig({ ...config, fps: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                Steps per frame: {config.steps}
+                <input
+                  type="range" min={4} max={40} step={2} value={config.steps}
+                  onChange={(e) => setConfig({ ...config, steps: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                Size
+                <select
+                  className="m3-input" value={localSizeLabel}
+                  onChange={(e) => {
+                    const size = LOCAL_SIZES.find((entry) => `${entry.width}×${entry.height}` === e.target.value);
+                    if (size) setConfig({ ...config, width: size.width, height: size.height });
+                  }}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                >
+                  {LOCAL_SIZES.map((size) => (
+                    <option key={size.label} value={`${size.width}×${size.height}`}>{size.label}</option>
+                  ))}
+                  {!LOCAL_SIZES.some((size) => size.width === config.width && size.height === config.height) && (
+                    <option value={localSizeLabel}>{localSizeLabel} (custom)</option>
+                  )}
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
+                Start seed (same seed = reproducible motion)
+                <input
+                  className="m3-input" type="number" value={config.seed}
+                  onChange={(e) => setConfig({ ...config, seed: Number(e.target.value) || 0 })}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", gridColumn: "1 / -1" }}>
+                Negative prompt
+                <input
+                  className="m3-input" value={config.negativePrompt} placeholder="blurry, jitter, flicker, distortion"
+                  onChange={(e) => setConfig({ ...config, negativePrompt: e.target.value })}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                />
+              </label>
+            </div>
+
+            <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+              Rough time: about {estimatedMinutes} min on a GPU with the current model ({config.frames} frames, {config.steps} steps each).
+              Lower frames and steps first if it feels slow. Motion between frames is guided by the prompt, so describe movement
+              (“camera pans left”, “hair moves in the wind”) rather than a still scene.
             </div>
           </div>
         )}

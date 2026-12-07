@@ -201,6 +201,53 @@ function formatListing(listing, requested) {
   return `${head}\n${lines.join("\n") || "(empty)"}${tail}`;
 }
 
+/**
+ * One folder for the explorer: entries relative to the workspace, plus the
+ * parent path so the UI can go up. Build/dependency folders are hidden.
+ */
+function browseWorkspace(root, requested = ".") {
+  const base = resolveInside(root, requested);
+  const stat = fs.statSync(base);
+  if (!stat.isDirectory()) throw new Error(`${requested} is not a folder.`);
+  const absRoot = path.resolve(root);
+  const relOf = (target) => path.relative(absRoot, target).split(path.sep).join("/") || ".";
+  const all = fs.readdirSync(base, { withFileTypes: true })
+    .filter((item) => !SKIP_DIRS.has(item.name))
+    .map((item) => {
+      const full = path.join(base, item.name);
+      let size = null;
+      if (item.isFile()) { try { size = fs.statSync(full).size; } catch (_) {} }
+      return { name: item.name, path: relOf(full), type: item.isDirectory() ? "dir" : "file", size };
+    })
+    .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : (a.type === "dir" ? -1 : 1)));
+  return {
+    path: relOf(base),
+    parent: base === absRoot ? null : relOf(path.dirname(base)),
+    root: absRoot,
+    entries: all.slice(0, 500),
+    truncated: all.length > 500,
+  };
+}
+
+function readPreview(root, requested, options = {}) {
+  const target = resolveInside(root, requested);
+  const stat = fs.statSync(target);
+  if (!stat.isFile()) throw new Error(`${requested} is not a file.`);
+  const limit = Math.max(1024, Math.min(MAX_FILE_BYTES, Number(options.maxBytes) || 200 * 1024));
+  if (stat.size > limit) {
+    const fd = fs.openSync(target, "r");
+    const buffer = Buffer.alloc(limit);
+    const read = fs.readSync(fd, buffer, 0, limit, 0);
+    fs.closeSync(fd);
+    const text = buffer.subarray(0, read).toString("utf8");
+    if (text.includes("\0")) throw new Error("Binary file — no text preview.");
+    return { path: requested, content: text, truncated: true, size: stat.size };
+  }
+  const text = fs.readFileSync(target, "utf8");
+  if (text.includes("\0")) throw new Error("Binary file — no text preview.");
+  return { path: requested, content: text, truncated: false, size: stat.size };
+}
+
 function readFile(root, requested, options = {}) {
   const target = resolveInside(root, requested);
   const stat = fs.statSync(target);
@@ -926,6 +973,8 @@ module.exports = {
   TOOL_HELP,
   resolveInside,
   checkCommand,
+  browseWorkspace,
+  readPreview,
   listFiles,
   readFile,
   writeFile,

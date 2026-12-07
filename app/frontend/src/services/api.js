@@ -1722,3 +1722,11 @@ export async function approveAgentSession(id, approved, allowSession = false) {
     body: JSON.stringify({ approved, allowSession }),
   });
 }
+
+export async function getAgentDir(id, path = ".") {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`);
+}
+
+export async function getAgentFile(id, path) {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(path)}`);
+}
