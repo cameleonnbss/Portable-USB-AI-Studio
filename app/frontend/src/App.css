@@ -4027,3 +4027,65 @@ html[data-theme^="dark"] .settings-subsection:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* Liquid Glass — translucent panels that take their colour from what is behind
+   them, with a heavy blur and a light top edge instead of a solid fill. */
+html[data-theme="dark-liquid-glass"] {
+  --md-sys-color-primary: #8ab4ff;
+  --md-sys-color-on-primary: #04102b;
+  --md-sys-color-primary-container: rgba(138, 180, 255, 0.14);
+  --md-sys-color-on-primary-container: #dbe6ff;
+  --md-sys-color-secondary: #b9a7ff;
+  --md-sys-color-on-secondary: #140a33;
+  --md-sys-color-secondary-container: rgba(185, 167, 255, 0.12);
+  --md-sys-color-on-secondary-container: #e7e0ff;
+  --md-sys-color-tertiary: #7de3d0;
+  --md-sys-color-on-tertiary: #032320;
+  --md-sys-color-background: #060814;
+  --md-sys-color-on-background: #e9eefc;
+  --md-sys-color-surface: rgba(24, 30, 54, 0.45);
+  --md-sys-color-on-surface: #e9eefc;
+  --md-sys-color-surface-variant: rgba(255, 255, 255, 0.07);
+  --md-sys-color-on-surface-variant: #c2cbe6;
+  --md-sys-color-outline: rgba(255, 255, 255, 0.28);
+  --md-sys-color-outline-variant: rgba(255, 255, 255, 0.12);
+  --border-color: rgba(255, 255, 255, 0.16);
+  --border-color-muted: rgba(255, 255, 255, 0.08);
+  --md-sys-color-error: #ff8f9a;
+  --md-sys-color-on-error: #33060b;
+  --md-sys-color-success: #7de3b0;
+  --md-sys-color-on-success: #04241a;
+  --md-sys-color-card-border: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 18px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --glass-blur: blur(28px) saturate(160%);
+}
+
+html[data-theme="light-liquid-glass"] {
+  --md-sys-color-primary: #3f5dd9;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: rgba(63, 93, 217, 0.10);
+  --md-sys-color-on-primary-container: #1d2a63;
+  --md-sys-color-secondary: #7c6cf0;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: rgba(124, 108, 240, 0.10);
+  --md-sys-color-on-secondary-container: #2a2160;
+  --md-sys-color-tertiary: #0f9d8f;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-background: #eef2fb;
+  --md-sys-color-on-background: #1a2033;
+  --md-sys-color-surface: rgba(255, 255, 255, 0.55);
+  --md-sys-color-on-surface: #1a2033;
+  --md-sys-color-surface-variant: rgba(255, 255, 255, 0.65);
+  --md-sys-color-on-surface-variant: #434b63;
+  --md-sys-color-outline: rgba(26, 32, 51, 0.30);
+  --md-sys-color-outline-variant: rgba(26, 32, 51, 0.12);
+  --border-color: rgba(255, 255, 255, 0.75);
+  --border-color-muted: rgba(26, 32, 51, 0.07);
+  --md-sys-color-error: #c33a4b;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-success: #167a5c;
+  --md-sys-color-on-success: #ffffff;
+  --md-sys-color-card-border: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 18px 50px rgba(37, 52, 96, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --glass-blur: blur(26px) saturate(180%);
+}

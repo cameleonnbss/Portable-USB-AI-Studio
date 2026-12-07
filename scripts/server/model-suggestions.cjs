@@ -19,6 +19,7 @@
 const CATEGORIES = [
   { id: "text", label: "Chat & reasoning", kind: "text" },
   { id: "code", label: "Code", kind: "text" },
+  { id: "agentic", label: "Agentic (tools, computer use)", kind: "text" },
   { id: "uncensored", label: "Uncensored", kind: "text" },
   { id: "moe", label: "MoE & big models", kind: "text" },
   { id: "vision", label: "Vision", kind: "text" },
@@ -43,6 +44,11 @@ const MODELS = [
   { id: "gemma3-12b", name: "Gemma 3 12B IT (Q4)", category: "text", kind: "text", repo: "bartowski/gemma-3-12b-it-GGUF", filename: "gemma-3-12b-it-Q4_K_M.gguf", sizeGb: 7.3, minRamGb: 16, why: "Strong multilingual writing and long context for 16 GB machines.", languages: ["multi"] },
   { id: "mistral-small-31-24b", name: "Mistral Small 3.1 24B", category: "text", kind: "text", repo: "bartowski/Mistral-Small-3.1-24B-Instruct-2503-GGUF", filename: "Mistral-Small-3.1-24B-Instruct-2503-Q4_K_M.gguf", sizeGb: 14, minRamGb: 28, why: "Excellent French, function calling and vision-free chat; 32 GB class.", languages: ["multi"] },
   { id: "deepseek-r1-8b", name: "DeepSeek R1 Distill 8B", category: "text", kind: "text", repo: "unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF", filename: "DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf", sizeGb: 5.0, minRamGb: 12, why: "Shows its reasoning before answering; good for hard questions.", languages: ["multi"] },
+
+  { id: "qwen3-coder-30b-a3b", name: "Qwen3 Coder 30B A3B", category: "agentic", kind: "text", repo: "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", filename: "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf", sizeGb: 18, minRamGb: 24, why: "Built for tool calling and long agent sessions; MoE so it answers fast on 24 GB.", languages: ["multi"] },
+  { id: "devstral-small-2507", name: "Devstral Small 2507", category: "agentic", kind: "text", repo: "unsloth/Devstral-Small-2507-GGUF", filename: "Devstral-Small-2507-Q4_K_M.gguf", sizeGb: 14, minRamGb: 24, why: "Mistral's agentic model: plans, edits files and drives tools without hand-holding.", languages: ["multi"] },
+  { id: "glm-45-air", name: "GLM-4.5 Air (MoE, Q4)", category: "agentic", kind: "text", repo: "unsloth/GLM-4.5-Air-GGUF", filename: "GLM-4.5-Air-Q4_K_M.gguf", sizeGb: 65, minRamGb: 96, why: "Strong agentic reasoning and tool use, for workstations with 96 GB of RAM.", languages: ["multi"] },
+  { id: "qwen3-30b-a3b-agentic", name: "Qwen3 30B A3B (tools)", category: "agentic", kind: "text", repo: "unsloth/Qwen3-30B-A3B-GGUF", filename: "Qwen3-30B-A3B-Q4_K_M.gguf", sizeGb: 18, minRamGb: 24, why: "General Qwen 3 MoE with reliable function calling for the studio agent.", languages: ["multi"] },
 
   { id: "qwen25-coder-7b", name: "Qwen 2.5 Coder 7B", category: "code", kind: "text", repo: "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF", filename: "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf", sizeGb: 4.7, minRamGb: 10, why: "The default for the Studio Code Agent: fast edits on 8 GB GPUs.", languages: ["multi"] },
   { id: "qwen25-coder-14b", name: "Qwen 2.5 Coder 14B", category: "code", kind: "text", repo: "bartowski/Qwen2.5-Coder-14B-Instruct-GGUF", filename: "Qwen2.5-Coder-14B-Instruct-Q4_K_M.gguf", sizeGb: 9.0, minRamGb: 20, why: "Better multi-file refactors while still fitting a 12 GB card.", languages: ["multi"] },

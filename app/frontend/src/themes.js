@@ -6,5 +6,7 @@ export const THEMES = [
   { id: "dark-dracula", name: "Dracula Classic", type: "dark", primary: "#bd93f9", secondary: "#ff79c6", bg: "#282a36" },
   { id: "dark-cyberpunk", name: "Cyberpunk Neon", type: "dark", primary: "#ff007f", secondary: "#00f0ff", bg: "#0d0714" },
   { id: "dark-forest", name: "Emerald Forest", type: "dark", primary: "#10b981", secondary: "#34d399", bg: "#060f0e" },
-  { id: "dark-oled", name: "OLED Pitch Black", type: "dark", primary: "#3b82f6", secondary: "#60a5fa", bg: "#000000" }
+  { id: "dark-oled", name: "OLED Pitch Black", type: "dark", primary: "#3b82f6", secondary: "#60a5fa", bg: "#000000" },
+  { id: "dark-liquid-glass", name: "Liquid Glass", type: "dark", primary: "#8ab4ff", secondary: "#b9a7ff", bg: "#060814" },
+  { id: "light-liquid-glass", name: "Liquid Glass Light", type: "light", primary: "#3f5dd9", secondary: "#7c6cf0", bg: "#eef2fb" }
 ];
