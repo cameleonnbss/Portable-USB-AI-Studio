@@ -41,6 +41,24 @@ test("backup endpoints are registered", () => {
   assert.match(server, /require\("\.\/backup\.cjs"\)/);
 });
 
+test("parallel download write streams never crash the server on error", () => {
+  const server = read("scripts/server/serve.cjs");
+  const start = server.indexOf("function startParallelItemDownload(");
+  assert.ok(start > -1, "parallel downloader must exist");
+  const end = server.indexOf("async function runParallelBatch(", start);
+  assert.ok(end > start, "parallel downloader must end before runParallelBatch");
+  const downloader = server.slice(start, end);
+
+  const created = downloader.match(/createWriteStream\(tempPath\)/g) || [];
+  const guarded = downloader.match(/guardFileStream\(fileStream\)/g) || [];
+  assert.ok(created.length >= 2, "expected a stream for the initial request and for redirects");
+  assert.equal(
+    guarded.length,
+    created.length,
+    "every parallel download write stream needs an error handler so a cancel or disk error cannot kill the server",
+  );
+});
+
 test("the app is wrapped in the error boundary", () => {
   const main = read("app/frontend/src/main.jsx");
   assert.match(main, /ErrorBoundary/);

@@ -50,7 +50,7 @@ import {
   cancelParallelBatchDownload,
   resolveHuggingFaceLink
 } from "../services/api";
-import { ABLITERATED_MODEL_FAMILIES, defaultVariantForSize, downloadForVariant } from "../data/abliteratedModels";
+import { ABLITERATED_MODEL_FAMILIES, ABLITERATED_QUANT_ORDER, defaultVariantForSize, downloadForVariant } from "../data/abliteratedModels";
 
 const MODEL_FILTERS = [
   { id: "vision", label: "Vision" },
@@ -682,6 +682,8 @@ function ModelManager({
   const [localModels, setLocalModels] = useState([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
   const [downloadingModelId, setDownloadingModelId] = useState(null);
+  // Qwen sizes ticked for the batch queue, e.g. "qwen:qwen3-8b:Q4_K_M".
+  const [selectedQwenKeys, setSelectedQwenKeys] = useState([]);
 
   // Chosen quantization per Qwen size, remembered across reloads.
   const [qwenQuants, setQwenQuants] = useState(() => {
@@ -700,6 +702,30 @@ function ModelManager({
   const setQwenQuant = (sizeId, quant) => {
     setQwenQuants((previous) => ({ ...previous, [sizeId]: quant }));
     try { localStorage.setItem(`qwen_quant_${sizeId}`, quant); } catch (_) {}
+    // A size already ticked for the batch follows the new quantization.
+    setSelectedQwenKeys((current) => current.map((key) => (
+      key.startsWith(`qwen:${sizeId}:`) ? `qwen:${sizeId}:${quant}` : key
+    )));
+  };
+
+  // One click sets the same quantization for every size that publishes it.
+  const setQwenQuantAll = (quant) => {
+    const next = { ...qwenQuants };
+    for (const family of ABLITERATED_MODEL_FAMILIES) {
+      for (const modelSize of family.sizes) {
+        if (!modelSize.variants.some((variant) => variant.quant === quant)) continue;
+        next[modelSize.id] = quant;
+        try { localStorage.setItem(`qwen_quant_${modelSize.id}`, quant); } catch (_) {}
+      }
+    }
+    setQwenQuants(next);
+    // Keep queued sizes pointing at the quantization they now show.
+    setSelectedQwenKeys((current) => current.map((key) => {
+      const match = /^qwen:(.+):([^:]+)$/.exec(key);
+      if (!match) return key;
+      const sizeId = match[1];
+      return next[sizeId] ? `qwen:${sizeId}:${next[sizeId]}` : key;
+    }));
   };
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadSpeed, setDownloadSpeed] = useState("");
@@ -1317,6 +1343,52 @@ function ModelManager({
     await downloadByUrl(target.url, target.filename);
   };
 
+  const qwenKeyOf = (modelSize, modelVariant) => `qwen:${modelSize.id}:${modelVariant.quant}`;
+
+  const toggleQwenSelection = (modelSize, modelVariant) => {
+    const key = qwenKeyOf(modelSize, modelVariant);
+    setSelectedQwenKeys((current) => (
+      current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]
+    ));
+  };
+
+  // Ticked Qwen sizes become normal queue items, so they download through the
+  // same parallel batch as the library (text models land in the llama.cpp folder).
+  const buildQwenQueueItems = () => {
+    const items = [];
+    for (const family of ABLITERATED_MODEL_FAMILIES) {
+      for (const modelSize of family.sizes) {
+        const chosen = qwenVariantFor(modelSize);
+        if (!chosen) continue;
+        const key = qwenKeyOf(modelSize, chosen);
+        if (!selectedQwenKeys.includes(key)) continue;
+        if (allModelNames.includes(chosen.filename)) continue;
+        const target = downloadForVariant(modelSize, chosen);
+        if (!target) continue;
+        items.push({
+          key,
+          name: `${family.shortLabel || family.label} ${modelSize.params} · ${chosen.quant}`,
+          filename: target.filename,
+          url: target.url,
+          id: null,
+        });
+      }
+    }
+    return items;
+  };
+
+  const selectAllQwenSizes = () => {
+    const keys = [];
+    for (const family of ABLITERATED_MODEL_FAMILIES) {
+      for (const modelSize of family.sizes) {
+        const chosen = qwenVariantFor(modelSize);
+        if (!chosen || allModelNames.includes(chosen.filename)) continue;
+        keys.push(qwenKeyOf(modelSize, chosen));
+      }
+    }
+    setSelectedQwenKeys(keys);
+  };
+
   const handleCancelDownload = async () => {
     try {
       await cancelModelDownload();
@@ -1416,7 +1488,8 @@ function ModelManager({
   };
 
   const buildQueueFromSelection = () => {
-    const items = [];
+    // Qwen abliterated sizes are queued exactly like library text models.
+    const items = [...buildQwenQueueItems()];
     for (const section of visibleModelLibrary) {
       for (const model of section.items) {
         const key = libraryKeyOf(model);
@@ -1525,21 +1598,30 @@ function ModelManager({
   };
 
   const startBatchQueue = async () => {
-    if (queueRunning || selectedKeys.length === 0) return;
-    const items = buildQueueFromSelection().map((item) => ({
-      ...item,
-      status: "pending",
-      progress: 0,
-      speed: "",
-      error: "",
-    }));
+    if (queueRunning) return;
+    const seenFilenames = new Set();
+    const items = buildQueueFromSelection()
+      .filter((item) => {
+        if (seenFilenames.has(item.filename)) return false;
+        seenFilenames.add(item.filename);
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        status: "pending",
+        progress: 0,
+        speed: "",
+        error: "",
+      }));
     if (items.length === 0) {
       showAlert({ title: "Nothing to Download", message: "Every selected model is already downloaded. Clear the selection or pick new models." });
       setSelectedKeys([]);
+      setSelectedQwenKeys([]);
       return;
     }
     setQueueItems(items);
     setSelectedKeys([]);
+    setSelectedQwenKeys([]);
 
     if (canRunParallelBatch) {
       await runParallelQueue(items);
@@ -2428,17 +2510,17 @@ function ModelManager({
       </div>
 
       {/* Batch selection bar */}
-      {batchEnabled && selectedKeys.length > 0 && !queueRunning && (
+      {batchEnabled && selectedKeys.length + selectedQwenKeys.length > 0 && !queueRunning && (
         <div className="m3-card batch-selection-bar" style={{ margin: "0 0 16px", padding: "12px 16px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: "4px solid var(--md-sys-color-primary)" }}>
           <ListChecks size={18} style={{ color: "var(--md-sys-color-primary)" }} />
           <span style={{ fontSize: "0.85rem", fontWeight: 600, flex: 1 }}>
-            {selectedKeys.length} model{selectedKeys.length > 1 ? "s" : ""} selected
+            {selectedKeys.length + selectedQwenKeys.length} model{selectedKeys.length + selectedQwenKeys.length > 1 ? "s" : ""} selected
           </span>
           <button className="m3-btn m3-btn-filled" style={{ display: "flex", gap: 6, alignItems: "center", height: 36 }} onClick={startBatchQueue}>
             <Play size={14} />
             <span>Download selected</span>
           </button>
-          <button className="m3-btn m3-btn-outlined" style={{ height: 36 }} onClick={() => setSelectedKeys([])}>
+          <button className="m3-btn m3-btn-outlined" style={{ height: 36 }} onClick={() => { setSelectedKeys([]); setSelectedQwenKeys([]); }}>
             Clear selection
           </button>
         </div>
@@ -2574,6 +2656,45 @@ function ModelManager({
               Q4_K_M is the balanced default, Q5/Q6 are sharper, Q8_0 is the reference quality (roughly the file size in RAM/VRAM plus 2–5 GB of context).
             </p>
 
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "12px 0 2px" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.75rem", fontWeight: 600 }}>
+                Set every size to
+                <select
+                  className="m3-input"
+                  value=""
+                  onChange={(event) => { if (event.target.value) setQwenQuantAll(event.target.value); }}
+                  disabled={downloadingModelId !== null || queueRunning}
+                  aria-label="Set the quantization for every Qwen size"
+                  style={{ height: 32, fontSize: "0.75rem" }}
+                >
+                  <option value="">choose…</option>
+                  {ABLITERATED_QUANT_ORDER.map((quant) => (
+                    <option key={quant} value={quant}>{quant}</option>
+                  ))}
+                </select>
+              </label>
+              {batchEnabled && (
+                <>
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-tonal"
+                    style={{ height: 32, display: "flex", alignItems: "center", gap: 6 }}
+                    onClick={selectAllQwenSizes}
+                    disabled={queueRunning || downloadingModelId !== null}
+                  >
+                    <ListChecks size={14} />
+                    <span>Select all sizes</span>
+                  </button>
+                  {selectedQwenKeys.length > 0 && (
+                    <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+                      {selectedQwenKeys.length} selected for the batch ·{" "}
+                      <button type="button" className="model-filter-clear" onClick={() => setSelectedQwenKeys([])}>Clear</button>
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
             {ABLITERATED_MODEL_FAMILIES.map((family) => (
               <div key={family.id} style={{ marginTop: 18 }}>
                 <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>{family.label}</div>
@@ -2623,7 +2744,7 @@ function ModelManager({
                           >
                             {modelSize.variants.map((variant) => (
                               <option key={variant.quant} value={variant.quant}>
-                                {variant.quant} — {variant.sizeLabel}
+                                {variant.quant} — {variant.sizeLabel}{modelNames.includes(variant.filename) ? " · on disk" : ""}
                               </option>
                             ))}
                           </select>
@@ -2638,6 +2759,19 @@ function ModelManager({
                         >
                           {selectedVariant.filename}
                         </div>
+
+                        {batchEnabled && !installed && !queueRunning && (
+                          <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: "0.75rem", color: "var(--md-sys-color-on-surface-variant)", userSelect: "none" }}>
+                            <input
+                              type="checkbox"
+                              checked={selectedQwenKeys.includes(qwenKeyOf(modelSize, selectedVariant))}
+                              onChange={() => toggleQwenSelection(modelSize, selectedVariant)}
+                              disabled={downloadingModelId !== null}
+                              style={{ width: 16, height: 16, accentColor: "var(--md-sys-color-primary)" }}
+                            />
+                            Add to batch download
+                          </label>
+                        )}
 
                         {downloading && (
                           <div className="model-progress-section" style={{ marginTop: 2 }}>
@@ -2661,7 +2795,7 @@ function ModelManager({
                           className={installed ? "m3-btn m3-btn-tonal" : "m3-btn m3-btn-filled"}
                           style={{ height: 34, marginTop: "auto" }}
                           onClick={() => handleQwenDownload(modelSize, selectedVariant)}
-                          disabled={installed || downloadingModelId !== null}
+                          disabled={installed || downloadingModelId !== null || queueRunning}
                         >
                           {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
                           <span>{installed ? "Downloaded" : downloading ? "Downloading" : `Download ${selectedVariant.quant}`}</span>

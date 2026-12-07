@@ -27,6 +27,8 @@ All models are free, open-source weights from Hugging Face. Download them in the
 
 **How to download:** Model Manager → **Text Models** → the Qwen abliterated library → pick a size → pick a quantization in the dropdown → **Download**. The file is saved to `app/llm-models/` and appears in your local model list when it finishes.
 
+**Downloading several at once:** tick _Add to batch download_ on each size you want (or press **Select all sizes**), then **Download selected**. Qwen sizes join the normal batch queue, so they download in parallel (up to 3 files at once) with per-file progress and one stop button. _Set every size to_ applies a single quantization (Q4_K_M, Q5_K_M, Q6_K, Q8_0) to every size that publishes it; a size without that quantization keeps its current one. Quantizations already on disk are marked `· on disk` in the dropdown.
+
 Every size below is a real, verified file on Hugging Face. Sizes are the GGUF file size, not the RAM required.
 
 ### Qwen 2.5 Instruct — Abliterated

@@ -5732,6 +5732,12 @@ function startParallelItemDownload({ filename, url, kind }) {
     };
 
     let fileStream = fs.createWriteStream(tempPath);
+    // A write error (disk full, file removed mid-write) must fail this one
+    // download, never crash the whole studio server with an unhandled event.
+    const guardFileStream = (stream) => stream.on("error", (err) => {
+      failDownload(`Could not write ${filename}: ${err?.message || err}`, err);
+    });
+    guardFileStream(fileStream);
 
     const begin = (currentUrl) => {
       const currentClient = currentUrl.startsWith("https") ? https : http;
@@ -5756,6 +5762,7 @@ function startParallelItemDownload({ filename, url, kind }) {
           try { fileStream.close(); } catch (_) {}
           try { fs.unlinkSync(tempPath); } catch (_) {}
           fileStream = fs.createWriteStream(tempPath);
+          guardFileStream(fileStream);
           parallelActive.delete(filename);
           begin(nextUrl);
           return;

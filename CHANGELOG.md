@@ -4,6 +4,31 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-07
+
+### Added
+
+- **Qwen abliterated sizes join the batch download queue.** Every size card in
+  Model Manager → Text Models has an _Add to batch download_ checkbox, and
+  **Select all sizes** queues the whole library in one press. Selected sizes use
+  the same parallel downloader as the rest of the library (up to 3 files at
+  once, live per-file progress, one stop button for the whole queue) and land in
+  `app/llm-models/` like any other text model.
+- **One quantization for every size.** A _Set every size to_ selector applies
+  Q4_K_M, Q5_K_M, Q6_K or Q8_0 across all sizes that publish it, so a batch can
+  be downloaded at a consistent quality. A size already queued follows the new
+  quantization instead of silently dropping out of the selection.
+- The quantization dropdown marks files that are already downloaded with
+  `· on disk`, and the batch selection bar counts library models and Qwen sizes
+  together.
+
+### Fixed
+
+- The batch queue no longer queues the same file twice when a model is selected
+  in the library and in the Qwen library, so a shared filename cannot be
+  reported as finished without being downloaded.
+- A single Qwen download can no longer start while a batch is running.
+
 ## [1.2.0] — 2026-12-07
 
 ### Added

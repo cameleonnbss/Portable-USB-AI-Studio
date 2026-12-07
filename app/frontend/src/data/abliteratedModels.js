@@ -44,6 +44,7 @@ export const ABLITERATED_MODEL_FAMILIES = [
   {
     id: "qwen2.5-abliterated",
     label: "Qwen 2.5 Instruct — Abliterated",
+    shortLabel: "Qwen 2.5",
     vendor: "huihui-ai / mradermacher / zetasepic",
     description:
       "Qwen 2.5 with the refusal direction removed, quantized to GGUF for llama.cpp. Strong multilingual writing and coding, no sermonising.",
@@ -108,6 +109,7 @@ export const ABLITERATED_MODEL_FAMILIES = [
   {
     id: "qwen3-abliterated",
     label: "Qwen 3 — Abliterated",
+    shortLabel: "Qwen 3",
     vendor: "mlabonne / Josiefied / mradermacher",
     description:
       "The newer Qwen 3 generation with the refusal direction removed. Better reasoning and instruction following than 2.5, including a 30B-A3B mixture-of-experts that stays fast.",
@@ -185,6 +187,9 @@ export const ABLITERATED_MODEL_FAMILIES = [
     ],
   },
 ];
+
+// Quantizations in the order they should be offered, smallest first.
+export const ABLITERATED_QUANT_ORDER = [...QUANT_ORDER];
 
 // Preferred default quantization when a size is first shown.
 export const DEFAULT_QUANT = "Q4_K_M";

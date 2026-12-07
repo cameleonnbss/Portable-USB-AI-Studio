@@ -149,6 +149,8 @@ The Model Manager ships a curated **Qwen abliterated** library: Qwen 2.5 and Qwe
 
 Most sizes are also published as Q5_K_M, Q6_K and Q8_0 (the 32B Qwen 2.5 conversion has no Q5) — quantization is selectable per model in the Model Manager. Exact per-quantization sizes are listed in [Model Downloads](docs/MODELS.md).
 
+**Batch downloads:** tick _Add to batch download_ on the sizes you want, or press **Select all sizes** to queue the whole library, then **Download selected**. Qwen files download through the same parallel queue as the rest of the library (up to 3 files at once, live progress per file). _Set every size to_ applies one quantization across every size that publishes it.
+
 ---
 
 ## <a id="folder-architecture"></a>📁 Folder Architecture

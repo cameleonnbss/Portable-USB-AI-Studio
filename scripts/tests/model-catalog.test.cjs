@@ -145,6 +145,16 @@ test("the default quantization is Q4_K_M with a safe fallback", async () => {
   assert.equal(defaultVariantForSize(null), null);
 });
 
+test("the catalog exposes a quantization order and short family labels", async () => {
+  const { ABLITERATED_MODEL_FAMILIES, ABLITERATED_QUANT_ORDER } = await loadCatalog();
+
+  assert.deepEqual(ABLITERATED_QUANT_ORDER, QUANT_ORDER);
+  for (const family of ABLITERATED_MODEL_FAMILIES) {
+    assert.ok(family.shortLabel, `${family.id} needs a short label for queue entries`);
+    assert.ok(family.shortLabel.length < family.label.length, `${family.id}: short label should be shorter than the full label`);
+  }
+});
+
 test("sizes are human readable", async () => {
   const { formatGb } = await loadCatalog();
 
