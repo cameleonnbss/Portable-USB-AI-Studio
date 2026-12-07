@@ -421,17 +421,29 @@ async function agentLlmChat(messages) {
   }
   const headers = { "Content-Type": "application/json" };
   if (backend.apiKey) headers.Authorization = `Bearer ${backend.apiKey}`;
-  const data = await requestJson(`${backend.url}/chat/completions`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model: backend.model,
-      messages,
-      temperature: 0.2,
-      max_tokens: 900,
-      stream: false,
-    }),
-  }, 300000);
+  let data;
+  try {
+    data = await requestJson(`${backend.url}/chat/completions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: backend.model,
+        messages,
+        temperature: 0.2,
+        max_tokens: 900,
+        stream: false,
+      }),
+    }, 300000);
+  } catch (err) {
+    const text = String((err && err.message) || err || "");
+    if (backend.source === "external" && /model|404|not found/i.test(text)) {
+      throw new Error(`The agent server at ${backend.url} does not answer for the model "${backend.model}". Load that model there, pick another name in the agent settings, or clear the server fields so the agent uses the model loaded in the studio. Original error: ${text.slice(0, 300)}`);
+    }
+    if (/context|token/i.test(text)) {
+      throw new Error(`The model ran out of context window: ${text.slice(0, 300)}. Load a model with a larger context, or send a shorter request.`);
+    }
+    throw err;
+  }
   const content = data?.choices?.[0]?.message?.content;
   return typeof content === "string" ? content : "";
 }
