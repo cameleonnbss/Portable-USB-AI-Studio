@@ -53,6 +53,7 @@ Options:
   --session <id>         Continue an existing agent session
   --timeout <seconds>    Agent time limit (default 600)
   --list                 List agent sessions and exit
+  --yes                  Approve reviewed changes automatically (agent)
 
 Examples:
   studio serve --port 1500 --no-browser

@@ -183,3 +183,57 @@ test("friendlyError explains an old studio instead of leaking the 404", () => {
   );
   assert.match(cli.friendlyError(new Error("boom"), 3000), /^boom$/);
 });
+
+test("a reviewed session stops the CLI when approval is needed", async () => {
+  const out = sink();
+  const err = sink();
+  const awaiting = sessionFixture({
+    status: "awaiting",
+    pending: { tool: "write_file", preview: "+ hello", input: { path: "a.txt" } },
+    messages: [{ role: "user", text: "write" }],
+  });
+  const client = {
+    async get(pathname) {
+      if (pathname === "/api/agent/tools") return { ok: true, llm: { ready: true, model: "m" } };
+      return { ok: true, session: awaiting };
+    },
+    async post() { return { ok: true, session: awaiting }; },
+  };
+  const code = await cli.runAgentTask({ client, task: "write", stdout: out, stderr: err, sleep: async () => {} });
+  assert.equal(code, 1);
+  assert.match(out.text, /Approval needed: write_file/);
+  assert.match(out.text, /\+ hello/);
+  assert.match(err.text, /rerun with --yes/);
+});
+
+test("--yes approves a reviewed session and finishes", async () => {
+  const awaiting = sessionFixture({
+    status: "awaiting",
+    pending: { tool: "write_file", preview: "+ hello", input: {} },
+    messages: [{ role: "user", text: "write" }],
+  });
+  const done = sessionFixture({
+    status: "done",
+    messages: [
+      { role: "user", text: "write" },
+      { role: "assistant", text: "FINAL: wrote it" },
+    ],
+    steps: [{ index: 0, tool: "write_file", input: {}, result: "Wrote 5 bytes.", ok: true, ms: 3, ts: 4 }],
+  });
+  let approved = false;
+  const client = {
+    async get(pathname) {
+      if (pathname === "/api/agent/tools") return { ok: true, llm: { ready: true, model: "m" } };
+      return { ok: true, session: approved ? done : awaiting };
+    },
+    async post(pathname) {
+      if (pathname.endsWith("/approve")) { approved = true; return { ok: true, session: done }; }
+      return { ok: true, session: awaiting };
+    },
+  };
+  const out = sink();
+  const code = await cli.runAgentTask({ client, task: "write", stdout: out, stderr: sink(), sleep: async () => {}, yes: true });
+  assert.equal(code, 0);
+  assert.equal(approved, true);
+  assert.match(out.text, /FINAL: wrote it/);
+});

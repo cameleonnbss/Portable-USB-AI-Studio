@@ -40,6 +40,18 @@ Useful first prompts:
 - `Find the tests for the updater, run them, and summarise any failures.`
 - `Add a --dry-run flag to scripts/build-release.cjs and update docs/CLI.md.`
 
+## Approvals (review mode)
+
+New sessions default to **Review changes before applying**. Writes, edits and
+shell commands then pause the run: the panel shows the pending tool, its diff
+(or the command line), and three choices — **Approve**, **Always allow this
+session**, **Reject**. A rejection is returned to the model as a tool result, so
+it can try another approach instead of the run dying. A pending approval expires
+after 5 minutes and counts as a rejection.
+
+From the terminal, a reviewed session prints the diff and stops; `--yes`
+approves pending changes automatically (use it in scripts only).
+
 ## Safety
 
 The agent is deliberately conservative:
@@ -47,8 +59,9 @@ The agent is deliberately conservative:
 - **Every path is resolved inside the workspace.** `..`, absolute paths and
   symlinks that point outside are rejected before any read or write.
 - **Shell commands are off by default.** Tick *Allow shell commands* to let the
-  agent run them. This applies to new sessions; existing sessions keep the
-  setting they started with.
+  agent run them without review. With review mode on (the default), commands
+  pause for approval instead of running. Both settings apply to new sessions;
+  existing sessions keep what they started with.
 - **Destructive commands are always blocked**, even with the toggle on:
   `rm -rf /` and `~`, `mkfs`, `dd if=`, `shutdown`/`reboot`, `diskpart`,
   `format C:`, `reg delete`, fork bombs, `sudo`, `curl … | sh` and raw writes to
@@ -116,8 +129,8 @@ input, result, ok, duration).
   loop, or stop early. The parser accepts fenced `tool`/`json` blocks and bare
   JSON, and malformed calls become a tool result the model can recover from,
   but quality scales with the model.
-- **No per-call approval prompt yet.** Commands are either allowed for the whole
-  session or refused; there is no per-command confirmation dialog.
+- **Approval is per call, not per line.** The diff is a compact single hunk;
+  for large rewrites the preview is truncated and only the first lines are shown.
 - **No streaming tokens.** The transcript updates after each tool call, not per
   token.
 - **Binary files, files over 512 KB and huge folders are skipped** by reads and

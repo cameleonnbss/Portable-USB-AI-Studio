@@ -327,3 +327,74 @@ test("a corrupt session store does not break the manager", () => {
   assert.deepEqual(manager.list(), []);
   assert.equal(manager.create({}).workspace, root);
 });
+
+test("reviewed sessions pause, then apply or reject the change", async () => {
+  const root = tempWorkspace();
+  const chat = fakeChat([
+    '```tool\n{"tool":"write_file","path":"gated.txt","content":"approved"}\n```',
+    "FINAL: wrote the file",
+  ]);
+  const manager = agent.createAgentManager({ root, chat });
+  const session = manager.create({ requireApproval: true });
+  const run = manager.send(session.id, "write the file");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const paused = manager.get(session.id);
+  assert.equal(paused.status, "awaiting");
+  assert.equal(paused.requireApproval, true);
+  assert.equal(paused.pending.tool, "write_file");
+  assert.match(paused.pending.preview, /\+ approved/);
+  assert.equal(fs.existsSync(path.join(root, "gated.txt")), false);
+
+  manager.approve(session.id, false);
+  const rejected = await run;
+  assert.equal(rejected.steps[0].ok, false);
+  assert.match(rejected.steps[0].result, /rejected/);
+  assert.equal(fs.existsSync(path.join(root, "gated.txt")), false);
+});
+
+test("approving a reviewed write applies it and continues the run", async () => {
+  const root = tempWorkspace();
+  const chat = fakeChat([
+    '```tool\n{"tool":"write_file","path":"yes.txt","content":"hello"}\n```',
+    "FINAL: done",
+  ]);
+  const manager = agent.createAgentManager({ root, chat });
+  const session = manager.create({ requireApproval: true });
+  const run = manager.send(session.id, "write it");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  manager.approve(session.id, true);
+  const result = await run;
+  assert.equal(result.status, "done");
+  assert.equal(fs.readFileSync(path.join(root, "yes.txt"), "utf8"), "hello");
+  assert.equal(result.steps.length, 1);
+});
+
+test("stopping while awaiting approval leaves the file untouched", async () => {
+  const root = tempWorkspace();
+  const chat = fakeChat([
+    '```tool\n{"tool":"edit_file","path":"missing.txt","find":"a","replace":"b"}\n```',
+    "FINAL: never",
+  ]);
+  const manager = agent.createAgentManager({ root, chat });
+  const session = manager.create({ requireApproval: true });
+  const run = manager.send(session.id, "edit it");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(manager.get(session.id).status, "awaiting");
+  manager.stop(session.id);
+  const result = await run;
+  assert.equal(result.status, "stopped");
+  assert.equal(result.steps.length, 0);
+});
+
+test("previewTool shows diffs without touching the file", () => {
+  const root = tempWorkspace();
+  agent.writeFile(root, "p.txt", "old line\nstay\n");
+  const preview = agent.previewTool(root, "edit_file", { path: "p.txt", find: "old line", replace: "new line" });
+  assert.match(preview, /^- old line$/m);
+  assert.match(preview, /^\+ new line$/m);
+  assert.match(preview, /^  stay$/m);
+  assert.equal(fs.readFileSync(path.join(root, "p.txt"), "utf8"), "old line\nstay\n");
+  assert.match(agent.previewTool(root, "run_command", { command: "npm test" }), /^\$ npm test$/);
+  assert.match(agent.previewTool(root, "write_file", { path: "../x", content: "no" }), /cannot be applied/);
+});

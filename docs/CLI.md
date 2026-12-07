@@ -58,6 +58,7 @@ Options:
 | `--session <id>` | agent | Continue an existing session |
 | `--timeout <seconds>` | agent | Time limit, default 600 |
 | `--list` | agent | List agent sessions and exit |
+| `--yes` | agent | Approve reviewed changes automatically (printed diff, no prompt) |
 
 Examples:
 

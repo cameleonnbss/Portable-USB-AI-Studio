@@ -91,7 +91,7 @@ function friendlyError(err, port) {
   return message;
 }
 
-async function runAgentTask({ client, task, workspace = "", allowCommands = false, sessionId = "", timeoutSec = DEFAULT_TIMEOUT_SEC, stdout = process.stdout, stderr = process.stderr, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), json = false, port = 0 }) {
+async function runAgentTask({ client, task, workspace = "", allowCommands = false, sessionId = "", timeoutSec = DEFAULT_TIMEOUT_SEC, stdout = process.stdout, stderr = process.stderr, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), json = false, port = 0, yes = false }) {
   let info;
   try {
     info = await client.get("/api/agent/tools");
@@ -136,11 +136,30 @@ async function runAgentTask({ client, task, workspace = "", allowCommands = fals
   let printed = 0;
   let timedOut = false;
 
-  while (session.status === "running" || session.status === "stopping") {
+  while (session.status === "running" || session.status === "stopping" || session.status === "awaiting") {
     for (const step of session.steps.slice(printed)) {
       if (!json) stdout.write(`${formatStep(step)}\n`);
       printed += 1;
     }
+
+    // A reviewed session pauses on a write or command. `--yes` accepts it;
+    // otherwise show the diff and let the person decide in the UI.
+    if (session.status === "awaiting" && session.pending) {
+      if (!yes) {
+        stdout.write(`\nApproval needed: ${session.pending.tool}\n${session.pending.preview || ""}\n`);
+        stderr.write(`This session reviews changes. Approve it in the Code Agent panel, or rerun with --yes (session ${session.id}).\n`);
+        return 1;
+      }
+      try {
+        const approved = await client.post(`/api/agent/sessions/${encodeURIComponent(session.id)}/approve`, { approved: true });
+        session = approved.session;
+        continue;
+      } catch (err) {
+        stderr.write(`Could not approve the pending change: ${friendlyError(err, port)}\n`);
+        return 1;
+      }
+    }
+
     if (now() >= deadline) { timedOut = true; break; }
     await sleep(POLL_MS);
     try {
@@ -213,6 +232,7 @@ async function runAgentCommand({ flags = {}, positionals = [], client, stdout = 
     sessionId: flags.session ? String(flags.session) : "",
     timeoutSec: Number(flags.timeout) || DEFAULT_TIMEOUT_SEC,
     json: flags.json === true || flags.json === "true",
+    yes: flags.yes === true || flags.yes === "true",
     stdout,
     stderr,
     sleep,

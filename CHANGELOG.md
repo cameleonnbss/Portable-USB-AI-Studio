@@ -4,6 +4,26 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] — 2026-12-07
+
+### Added
+
+- **Review mode for the Code Agent** (default for new sessions): writes, edits
+  and shell commands pause the run and show a diff or the command line. Approve,
+  allow for the rest of the session, or reject — a rejection goes back to the
+  model as a tool result so it can adapt. Pending approvals expire after five
+  minutes as a rejection, and stopping a session while it waits leaves files
+  untouched.
+- `POST /api/agent/sessions/:id/approve` with `{ approved, allowSession }`, and
+  `pending` / `requireApproval` in the session payload.
+- `studio agent --yes` approves pending changes automatically; without it a
+  reviewed session prints the diff and exits 1 with the session id.
+
+### Verified
+
+- 81 tests pass (7 new: pause + reject + approve, stop while awaiting, diff
+  previews that do not touch the file, CLI approval-needed and `--yes` flows).
+
 ## [1.8.1] — 2026-12-07
 
 ### Fixed

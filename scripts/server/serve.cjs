@@ -9479,6 +9479,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       const session = getAgentManager().create({
         workspace: body.workspace ? String(body.workspace) : "",
         autoApprove: body.autoApprove === true,
+        requireApproval: body.requireApproval === true,
       });
       return json(res, 200, { ok: true, session });
     } catch (err) {
@@ -9500,7 +9501,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
-  const agentMessageMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)\/(message|stop|reset)$/);
+  const agentMessageMatch = req.url.match(/^\/api\/agent\/sessions\/([A-Za-z0-9-]+)\/(message|stop|reset|approve)$/);
   if (agentMessageMatch) {
     const id = agentMessageMatch[1];
     const action = agentMessageMatch[2];
@@ -9516,12 +9517,19 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (action === "reset") {
       return json(res, 200, { ok: true, session: manager.reset(id) });
     }
+    if (action === "approve") {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      if (!session.pending) return json(res, 409, { ok: false, error: "This session has no change waiting for approval." });
+      const updated = manager.approve(id, body.approved === true, { allowSession: body.allowSession === true });
+      return json(res, 200, { ok: true, session: updated });
+    }
 
     const body = await readJsonBody(req, res);
     if (!body) return;
     const message = String(body.message || "").trim();
     if (!message) return json(res, 400, { ok: false, error: "Message is empty." });
-    if (session.status === "running" || session.status === "stopping") {
+    if (session.status === "running" || session.status === "stopping" || session.status === "awaiting") {
       return json(res, 409, { ok: false, error: "The agent is still working on the previous message." });
     }
     if (!llmReady) {

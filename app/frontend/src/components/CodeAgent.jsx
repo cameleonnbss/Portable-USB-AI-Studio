@@ -16,6 +16,7 @@ import {
   getAgentSession,
   stopAgentSession,
   resetAgentSession,
+  approveAgentSession,
 } from "../services/api";
 
 const TOOL_ICONS = {
@@ -49,6 +50,7 @@ const statusLabel = {
   idle: "Ready",
   running: "Working…",
   stopping: "Stopping…",
+  awaiting: "Waiting for approval",
   done: "Done",
   stopped: "Stopped",
   error: "Error",
@@ -115,6 +117,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
   const [info, setInfo] = useState(null);
   const [workspace, setWorkspace] = useState("");
   const [autoApprove, setAutoApprove] = useState(false);
+  const [reviewChanges, setReviewChanges] = useState(true);
   const [session, setSession] = useState(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -146,12 +149,13 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
     if (bottomRef.current?.scrollIntoView) bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [session?.messages?.length, session?.status]);
 
-  const running = session?.status === "running" || session?.status === "stopping";
+  const waiting = session?.status === "awaiting";
+  const running = session?.status === "running" || session?.status === "stopping" || waiting;
   const llmReady = info?.llm?.ready !== false;
 
   const ensureSession = async () => {
     if (session) return session;
-    const created = await createAgentSession({ workspace, autoApprove });
+    const created = await createAgentSession({ workspace, autoApprove, requireApproval: reviewChanges });
     setSession(created.session);
     return created.session;
   };
@@ -192,6 +196,20 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
       setError("");
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleApprove = async (approved, allowSession = false) => {
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await approveAgentSession(session.id, approved, allowSession);
+      if (result?.session) setSession(result.session);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -255,6 +273,21 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
             />
             {autoApprove ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
             Allow shell commands
+          </label>
+          <label
+            style={{
+              display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem",
+              cursor: session ? "not-allowed" : "pointer", opacity: session ? 0.6 : 1,
+            }}
+            title="Pause on every write, edit and command so you can approve or reject it"
+          >
+            <input
+              type="checkbox"
+              checked={reviewChanges}
+              disabled={Boolean(session)}
+              onChange={(event) => setReviewChanges(event.target.checked)}
+            />
+            Review changes before applying
           </label>
         </div>
         <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: "8px" }}>
@@ -339,7 +372,47 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           );
         })}
 
-        {running && (
+        {waiting && session?.pending && (
+          <div
+            style={{
+              border: "1px solid var(--md-sys-color-primary)",
+              borderRadius: "var(--md-shape-corner-medium)",
+              padding: "12px",
+              background: "var(--md-sys-color-surface-variant)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" }}>
+              <strong style={{ fontSize: "0.85rem" }}>Approve {session.pending.tool}?</strong>
+              <span style={{ flex: 1 }} />
+              <button type="button" className="m3-btn m3-btn-primary" onClick={() => handleApprove(true)} disabled={busy} style={{ height: "30px" }}>
+                <CheckCircle2 size={14} />
+                <span>Approve</span>
+              </button>
+              <button type="button" className="m3-btn m3-btn-secondary" onClick={() => handleApprove(true, true)} disabled={busy} style={{ height: "30px" }}>
+                <span>Always allow this session</span>
+              </button>
+              <button type="button" className="m3-btn m3-btn-error" onClick={() => handleApprove(false)} disabled={busy} style={{ height: "30px" }}>
+                <XCircle size={14} />
+                <span>Reject</span>
+              </button>
+            </div>
+            <pre
+              style={{
+                margin: 0, maxHeight: "240px", overflow: "auto", fontSize: "0.72rem",
+                lineHeight: 1.45, whiteSpace: "pre-wrap", background: "var(--md-sys-color-surface)",
+                padding: "8px 10px", borderRadius: "var(--md-shape-corner-small)",
+              }}
+            >
+              {String(session.pending.preview || "").split("\n").map((line, index) => {
+                if (line.startsWith("+") && !line.startsWith("+++")) return <div key={index} style={{ color: "#1a7f37" }}>{line}</div>;
+                if (line.startsWith("-") && !line.startsWith("---")) return <div key={index} style={{ color: "var(--md-sys-color-error)" }}>{line}</div>;
+                return <div key={index}>{line || " "}</div>;
+              })}
+            </pre>
+          </div>
+        )}
+
+        {running && !waiting && (
           <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>
             <LoaderCircle size={15} style={{ animation: "spin 1.2s linear infinite" }} />
             {session.steps?.length ? `Step ${session.steps.length + 1}…` : "Thinking…"}

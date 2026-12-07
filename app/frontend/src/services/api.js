@@ -1715,3 +1715,10 @@ export async function deleteAgentSession(id) {
     return { ok: false, error: e.message };
   }
 }
+
+export async function approveAgentSession(id, approved, allowSession = false) {
+  return agentJson(`/api/agent/sessions/${encodeURIComponent(id)}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ approved, allowSession }),
+  });
+}

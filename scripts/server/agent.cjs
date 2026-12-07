@@ -34,6 +34,8 @@ const MAX_FETCH_BYTES = 200 * 1024;
 const DEFAULT_COMMAND_TIMEOUT = 45000;
 const MAX_COMMAND_TIMEOUT = 120000;
 const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
+const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
+const REVIEWED_TOOLS = new Set(["write_file", "edit_file", "run_command"]);
 const MAX_SESSIONS = 20;
 const MAX_HISTORY_MESSAGES = 40;
 
@@ -518,6 +520,39 @@ function buildSystemPrompt(workspace, options = {}) {
   return lines.join("\n");
 }
 
+/**
+ * Build the text a person needs to decide: a diff for writes/edits and the
+ * command line for shell calls. Nothing is written while building it.
+ */
+function previewTool(root, tool, input = {}) {
+  try {
+    if (tool === "run_command") return `$ ${input.command || input.cmd || ""}`;
+    if (tool === "write_file") {
+      const target = resolveInside(root, input.path);
+      const content = String(input.content == null ? "" : input.content);
+      if (!fs.existsSync(target)) {
+        const lines = content.split(/\r?\n/).slice(0, 40).map((line) => `+ ${line}`);
+        return `New file ${input.path}:\n${lines.join("\n")}`;
+      }
+      const before = fs.readFileSync(target, "utf8");
+      return formatDiff(before, content, input.path);
+    }
+    if (tool === "edit_file") {
+      const target = resolveInside(root, input.path);
+      const before = fs.readFileSync(target, "utf8");
+      const find = String(input.find == null ? "" : input.find);
+      if (!find) return `Invalid edit of ${input.path}: empty find text.`;
+      const next = input.all === true
+        ? before.split(find).join(String(input.replace ?? ""))
+        : before.replace(find, String(input.replace ?? ""));
+      return formatDiff(before, next, input.path);
+    }
+  } catch (err) {
+    return `This change cannot be applied: ${err.message || String(err)}`;
+  }
+  return "";
+}
+
 function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = () => Date.now(), storePath = "" }) {
   const workspaceRoot = path.resolve(root);
   const sessions = new Map();
@@ -568,7 +603,11 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
           id: entry.id,
           workspace: entry.workspace,
           autoApprove: entry.autoApprove === true,
-          status: entry.status === "error" ? "error" : (entry.status || "idle"),
+          requireApproval: entry.requireApproval === true,
+          pending: null,
+          resolveApproval: null,
+          approvalTimer: null,
+          status: entry.status === "error" ? "error" : (entry.status === "awaiting" ? "idle" : (entry.status || "idle")),
           error: entry.error || null,
           createdAt: entry.createdAt || now(),
           updatedAt: entry.updatedAt || now(),
@@ -604,6 +643,8 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     id: session.id,
     workspace: session.workspace,
     autoApprove: session.autoApprove,
+    requireApproval: session.requireApproval,
+    pending: session.pending || null,
     status: session.status,
     error: session.error || null,
     createdAt: session.createdAt,
@@ -628,6 +669,10 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
       id,
       workspace,
       autoApprove: options.autoApprove === true,
+      requireApproval: options.requireApproval === true,
+      pending: null,
+      resolveApproval: null,
+      approvalTimer: null,
       status: "idle",
       error: null,
       createdAt: now(),
@@ -666,9 +711,29 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     const session = sessions.get(id);
     if (!session) return false;
     session.abort = true;
+    if (typeof session.resolveApproval === "function") {
+      const resolve = session.resolveApproval;
+      session.resolveApproval = null;
+      if (session.approvalTimer) { clearTimeout(session.approvalTimer); session.approvalTimer = null; }
+      resolve(false);
+    }
     if (session.status === "running") session.status = "stopping";
+    if (session.status === "awaiting") session.status = "stopping";
     session.updatedAt = now();
     return true;
+  };
+
+  const approve = (id, decision, options = {}) => {
+    const session = sessions.get(id);
+    if (!session) return null;
+    if (options.allowSession === true) session.autoApprove = true;
+    if (typeof session.resolveApproval !== "function") return publicSession(session);
+    const resolve = session.resolveApproval;
+    session.resolveApproval = null;
+    if (session.approvalTimer) { clearTimeout(session.approvalTimer); session.approvalTimer = null; }
+    session.updatedAt = now();
+    resolve(decision === true);
+    return publicSession(session);
   };
 
   const reset = (id) => {
@@ -767,6 +832,51 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
         const startedAt = now();
         let result;
         let ok = true;
+
+        // Reviewed sessions pause here until someone approves the change. The
+        // model keeps the same conversation; a refusal becomes a tool result it
+        // can react to instead of a crashed run.
+        if (session.requireApproval && REVIEWED_TOOLS.has(call.tool)) {
+          session.pending = {
+            tool: call.tool,
+            input: call.input || {},
+            preview: previewTool(session.workspace, call.tool, call.input || {}),
+            index: session.steps.length,
+            ts: now(),
+          };
+          session.status = "awaiting";
+          session.updatedAt = now();
+          const approved = await new Promise((resolve) => {
+            session.resolveApproval = resolve;
+            session.approvalTimer = setTimeout(() => {
+              session.resolveApproval = null;
+              resolve(false);
+            }, APPROVAL_TIMEOUT_MS);
+          });
+          if (session.approvalTimer) { clearTimeout(session.approvalTimer); session.approvalTimer = null; }
+          session.resolveApproval = null;
+          session.pending = null;
+          session.status = "running";
+          if (session.abort) { session.status = "stopped"; break; }
+          if (!approved) {
+            result = "The user rejected this change. Ask what to do differently, or try another approach.";
+            ok = false;
+            session.steps.push({
+              index: session.steps.length,
+              tool: call.tool,
+              input: call.input || {},
+              result,
+              ok,
+              ms: now() - startedAt,
+              ts: now(),
+            });
+            session.messages.push({ role: "tool", name: call.tool, text: result, ok, ts: now() });
+            history.push({ role: "user", content: `TOOL RESULT (${call.tool}):\n${result}` });
+            session.updatedAt = now();
+            continue;
+          }
+        }
+
         try {
           result = await executeTool(session, call.tool, call.input || {});
         } catch (err) {
@@ -802,7 +912,7 @@ function createAgentManager({ root, chat, search, fetchPage = fetchUrl, now = ()
     return publicSession(session);
   };
 
-  return { create, get, list, remove, stop, reset, send, workspaceRoot, publicSession };
+  return { create, get, list, remove, stop, approve, reset, send, workspaceRoot, publicSession };
 }
 
 module.exports = {
@@ -810,6 +920,8 @@ module.exports = {
   MAX_STEPS_HARD,
   MAX_FILE_BYTES,
   MAX_COMMAND_OUTPUT,
+  APPROVAL_TIMEOUT_MS,
+  REVIEWED_TOOLS,
   DENIED_COMMANDS,
   TOOL_HELP,
   resolveInside,
@@ -823,6 +935,7 @@ module.exports = {
   fetchUrl,
   stripHtml,
   formatDiff,
+  previewTool,
   parseToolCall,
   buildSystemPrompt,
   createAgentManager,
