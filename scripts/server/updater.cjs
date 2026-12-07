@@ -69,6 +69,40 @@ function targetName(platform = process.platform, arch = process.arch) {
   return { target: `linux-${normalizedArch}`, suffix: "", platform: "linux" };
 }
 
+// Asset filenames published by `.github/workflows/release.yml`.
+const ASSET_NAMES = {
+  bundle: (version) => `PortableAIStudio-${version}.tar.gz`,
+  binary: (target, suffix) => `PortableAIStudio-${target}${suffix}`,
+};
+
+// GitHub release assets are the first choice: the CI workflow builds them from
+// the tagged source. Returns null when the release has no matching asset so the
+// caller can fall back to the copy committed on the tag.
+function assetFromRelease(release, { version, packaged = Boolean(process.pkg), platform = process.platform, arch = process.arch } = {}) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const find = (names) => assets.find((asset) => asset && names.includes(asset.name) && asset.browser_download_url) || null;
+  const spec = targetName(platform, arch);
+  const bundleNames = [ASSET_NAMES.bundle(version), ASSET_NAMES.bundle(`v${version}`)];
+
+  if (!packaged) {
+    const asset = find(bundleNames);
+    return asset ? { kind: "bundle", name: asset.name, url: asset.browser_download_url, target: spec.target, source: "release" } : null;
+  }
+  if (spec.platform === "win32") {
+    const asset = find([ASSET_NAMES.binary(spec.target, spec.suffix)]);
+    return asset
+      ? { kind: "binary", name: asset.name, url: asset.browser_download_url, target: spec.target, suffix: spec.suffix, source: "release" }
+      : null;
+  }
+  if (spec.platform === "linux") {
+    const asset = find([ASSET_NAMES.binary(spec.target, spec.suffix)]);
+    if (asset) {
+      return { kind: "binary", name: asset.name, url: asset.browser_download_url, target: spec.target, suffix: spec.suffix, source: "release" };
+    }
+  }
+  return null;
+}
+
 // Chooses what this runtime can install. `unsupported` still links the bundle so
 // the user can download it by hand instead of being told nothing.
 function releaseAssetFor({ version, packaged = Boolean(process.pkg), platform = process.platform, arch = process.arch }) {
@@ -76,23 +110,26 @@ function releaseAssetFor({ version, packaged = Boolean(process.pkg), platform = 
   const bundleUrl = `${RAW_BASE}/v${version}/${ARTIFACT_PATHS.bundle(version)}`;
   const bundle = {
     kind: "bundle",
-    name: `PortableAIStudio-${version}.tar.gz`,
+    name: ASSET_NAMES.bundle(version),
     url: bundleUrl,
     target: spec.target,
+    source: "raw",
   };
   if (!packaged) return bundle;
   if (spec.platform === "win32") {
     return {
       kind: "binary",
-      name: `PortableAIStudio-${spec.target}${spec.suffix}`,
+      name: ASSET_NAMES.binary(spec.target, spec.suffix),
       url: `${RAW_BASE}/v${version}/${ARTIFACT_PATHS.binary(spec.target, spec.suffix)}`,
       target: spec.target,
       suffix: spec.suffix,
+      source: "raw",
     };
   }
   return {
     ...bundle,
     kind: "unsupported",
+    source: "release-required",
     reason:
       "Only the Windows executable is published as a binary; download the portable .tar.gz and run it with Node.js (studio serve).",
   };
@@ -220,7 +257,8 @@ async function checkForUpdate({
   const latest = String(release.tag_name || "").replace(/^v/, "");
   if (!parseVersion(latest)) throw new Error("The latest release has no usable version tag.");
 
-  const asset = releaseAssetFor({ version: latest, packaged, platform, arch });
+  const asset = assetFromRelease(release, { version: latest, packaged, platform, arch }) ||
+    releaseAssetFor({ version: latest, packaged, platform, arch });
   const payload = {
     ok: true,
     current: currentVersion,
@@ -402,10 +440,12 @@ function applyBinaryUpdate(root, pending, { exePath = process.execPath, platform
 
 module.exports = {
   MAX_DOWNLOAD_BYTES,
+  ASSET_NAMES,
   parseVersion,
   compareVersions,
   isNewer,
   targetName,
+  assetFromRelease,
   releaseAssetFor,
   checkForUpdate,
   clearUpdateCache,

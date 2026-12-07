@@ -392,6 +392,8 @@ The studio can update itself from GitHub — **Settings → Updates & Version**,
 
 No background polling: nothing is downloaded until you ask for it. The GitHub check is cached for 5 minutes.
 
+Every release is built by GitHub Actions (`.github/workflows/release.yml`): the bundle, the Windows executable and the Linux executable are compiled from the tagged source, checksummed in `SHA256SUMS.txt` and attached to the release — those assets are what the updater downloads. A CI workflow (`.github/workflows/ci.yml`) runs the test suite, the frontend build and the packaging step on every push.
+
 ---
 
 ## <a id="building-from-source"></a>🔨 Building From Source

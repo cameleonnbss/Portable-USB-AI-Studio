@@ -4,6 +4,34 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] — 2026-12-07
+
+### Added
+
+- **Continuous integration** (`.github/workflows/ci.yml`): every push to `main`
+  and every pull request runs the full test suite, builds the frontend, builds
+  the portable bundle and lists it — so a broken module, JSX error or packaging
+  regression fails the commit instead of the release.
+- **Release workflow** (`.github/workflows/release.yml`): publishing a release
+  (or running it manually with a tag) builds the bundle, the Windows executable
+  and the Linux executable on the tagged source, writes `SHA256SUMS.txt` and
+  attaches all four files to the release.
+- **The updater now prefers real release assets.** The check reads the release
+  `assets` list and uses the CI-built `PortableAIStudio-<version>.tar.gz`,
+  `PortableAIStudio-win-x64.exe` or `PortableAIStudio-linux-x64` when present,
+  falling back to the copies committed on the tag (`source: "raw"`) otherwise.
+  CI-published Linux executables therefore become auto-updatable too; without an
+  asset the Linux build still points at the portable bundle.
+- **The sidebar shows the running studio version**, so a screenshot or bug
+  report always names the exact build.
+
+### Verified
+
+- 46 tests pass, including release-asset preference, the raw fallback and the
+  two workflow files (expected commands and artifacts).
+- Both workflow files parse as YAML and are linted by the test suite; the
+  release upload step names the exact assets the updater looks for.
+
 ## [1.5.0] — 2026-12-07
 
 ### Added

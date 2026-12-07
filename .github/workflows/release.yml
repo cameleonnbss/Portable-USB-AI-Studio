@@ -1,0 +1,87 @@
+name: Release artifacts
+
+# Builds the portable bundle and both executables from the tagged source and
+# attaches them to the GitHub release. The updater prefers release assets, so a
+# published release is directly installable from Settings → Updates & Version.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the artifacts to (e.g. v1.6.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  artifacts:
+    name: Build and attach
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve the release tag
+        id: tag
+        run: |
+          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            echo "No release tag resolved." >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: app/frontend
+        run: npm ci
+
+      - name: Run the test suite
+        run: node --test scripts/tests/*.test.cjs
+
+      - name: Build the frontend and the portable bundle
+        run: npm run build:release
+
+      - name: Build the executables
+        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64
+
+      - name: Write checksums
+        run: |
+          cd dist-release
+          sha256sum PortableAIStudio-*.tar.gz > SHA256SUMS.txt
+          cd ../dist-exe
+          sha256sum PortableAIStudio-win-x64.exe PortableAIStudio-linux-x64 >> ../dist-release/SHA256SUMS.txt
+          cat ../dist-release/SHA256SUMS.txt
+
+      - name: Attach the artifacts to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            dist-release/PortableAIStudio-*.tar.gz \
+            dist-release/SHA256SUMS.txt \
+            dist-exe/PortableAIStudio-win-x64.exe \
+            dist-exe/PortableAIStudio-linux-x64 \
+            --clobber
+
+      - name: Show the release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'

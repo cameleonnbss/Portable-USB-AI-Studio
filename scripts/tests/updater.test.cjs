@@ -57,6 +57,69 @@ test("release assets point at the committed artifact for the runtime", () => {
   assert.match(linuxExe.url, /\.tar\.gz$/);
 });
 
+test("release assets are preferred over the files committed on the tag", async () => {
+  const release = {
+    tag_name: "v1.6.0",
+    assets: [
+      {
+        name: "PortableAIStudio-1.6.0.tar.gz",
+        browser_download_url: "https://github.com/o/r/releases/download/v1.6.0/PortableAIStudio-1.6.0.tar.gz",
+        size: 500000,
+      },
+      {
+        name: "PortableAIStudio-win-x64.exe",
+        browser_download_url: "https://github.com/o/r/releases/download/v1.6.0/PortableAIStudio-win-x64.exe",
+      },
+      {
+        name: "PortableAIStudio-linux-x64",
+        browser_download_url: "https://github.com/o/r/releases/download/v1.6.0/PortableAIStudio-linux-x64",
+      },
+    ],
+  };
+
+  const bundle = updater.assetFromRelease(release, { version: "1.6.0", packaged: false, platform: "darwin", arch: "arm64" });
+  assert.equal(bundle.source, "release");
+  assert.match(bundle.url, /releases\/download\/v1\.6\.0\/PortableAIStudio-1\.6\.0\.tar\.gz$/);
+
+  const windows = updater.assetFromRelease(release, { version: "1.6.0", packaged: true, platform: "win32", arch: "x64" });
+  assert.equal(windows.kind, "binary");
+  assert.match(windows.url, /PortableAIStudio-win-x64\.exe$/);
+
+  const linux = updater.assetFromRelease(release, { version: "1.6.0", packaged: true, platform: "linux", arch: "x64" });
+  assert.equal(linux.kind, "binary", "a CI-built Linux executable becomes auto-updatable");
+
+  assert.equal(updater.assetFromRelease({ assets: [] }, { version: "1.6.0", packaged: true, platform: "linux", arch: "x64" }), null);
+
+  updater.clearUpdateCache();
+  const checked = await updater.checkForUpdate({
+    currentVersion: "1.5.0",
+    packaged: true,
+    platform: "win32",
+    arch: "x64",
+    force: true,
+    fetchJson: async () => release,
+  });
+  assert.equal(checked.asset.source, "release");
+  assert.equal(checked.updateAvailable, true);
+});
+
+test("CI builds and attaches the artifacts the updater looks for", () => {
+  const releaseWorkflow = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
+  assert.match(releaseWorkflow, /release:/, "the workflow runs when a release is published");
+  assert.match(releaseWorkflow, /npm run build:release/);
+  assert.match(releaseWorkflow, /node scripts\/build-exe\.cjs --skip-build --targets win-x64,linux-x64/);
+  assert.match(releaseWorkflow, /gh release upload/);
+  assert.match(releaseWorkflow, /PortableAIStudio-win-x64\.exe/);
+  assert.match(releaseWorkflow, /PortableAIStudio-linux-x64/);
+  assert.match(releaseWorkflow, /SHA256SUMS\.txt/);
+  assert.match(releaseWorkflow, /node --test scripts\/tests\/\*\.test\.cjs/);
+
+  const ciWorkflow = fs.readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.match(ciWorkflow, /npm ci/);
+  assert.match(ciWorkflow, /node --test scripts\/tests\/\*\.test\.cjs/);
+  assert.match(ciWorkflow, /node scripts\/build-release\.cjs --skip-build/);
+});
+
 test("checkForUpdate only offers a strictly newer release", async () => {
   const release = {
     tag_name: "v1.5.0",

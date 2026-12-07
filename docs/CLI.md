@@ -110,11 +110,16 @@ How it works:
 1. The studio asks GitHub for the latest release and compares versions
    (`1.10.0` is newer than `1.9.9`, not the other way round).
 2. `apply` downloads the release artifact matching the runtime:
-   - **portable bundle** → `dist-release/PortableAIStudio-<version>.tar.gz`;
-   - **Windows executable** → `dist-exe/PortableAIStudio-win-x64.exe`.
-   Both are verified before staging: the archive must contain the server, the
-   launcher and the built UI; the executable must be a PE file of at least
-   5 MB.
+   - **portable bundle** → `PortableAIStudio-<version>.tar.gz`;
+   - **Windows executable** → `PortableAIStudio-win-x64.exe`;
+   - **Linux executable** → `PortableAIStudio-linux-x64` (when the release has
+     a CI-built asset).
+   Assets attached to the release by the `Release artifacts` workflow are used
+   first; without them the updater falls back to the copy committed on the tag
+   (which only exists for the Windows executable and the bundle).
+   Everything is verified before staging: the archive must contain the server,
+   the launcher and the built UI; the executable must be a PE/ELF file of at
+   least 5 MB.
 3. The update is staged in `app/updates/<version>/` with a `pending.json`
    marker. Nothing is replaced yet.
 4. On the next start the launcher installs it:
@@ -124,10 +129,10 @@ How it works:
    - the Windows executable update swaps the binary after the studio exits and
      restarts it.
 
-Automatic binary updates are only published for Windows. On a Linux/macOS
-single executable, `studio update apply` explains that the portable `.tar.gz`
-is the update path (download it and run `studio serve`). The check itself still
-links the release page.
+A Linux single executable can update itself when the release carries the
+`PortableAIStudio-linux-x64` asset (the release workflow builds and attaches
+it). macOS executables and releases without attached assets get a clear pointer
+to the portable `.tar.gz` (`studio serve` runs it with Node.js).
 
 Nothing is downloaded without an explicit check + install (or
 `studio update apply`); there is no background polling that changes files on
@@ -141,6 +146,7 @@ its own. The GitHub check is cached for 5 minutes.
 | `This build cannot install updates automatically` | Linux/macOS single executable — download the `.tar.gz`. |
 | Update staged but version unchanged | Restart the studio: staged updates install at startup. |
 | `script is not a valid .tar.gz` | The download was truncated or intercepted; run `studio update apply` again. |
+| Asset download answers `404` | The release has no attached artifacts yet; the workflow runs when the release is published. Retry after it finishes, or download the bundle from the release page. |
 
 ## Python helpers
 
@@ -171,3 +177,8 @@ npm run build:release -- --skip-build  # reuse app/dist
 Output: `dist-release/PortableAIStudio-<version>.tar.gz`, validated before it
 is reported as built (required files present, entry count sane, archive
 readable). The script prints the SHA-256 of the archive.
+
+On GitHub, `.github/workflows/release.yml` runs the same commands for every
+published release, builds both executables, writes `SHA256SUMS.txt` and attaches
+the files to the release — so users can either download a single `.tar.gz` or let
+the studio update itself.

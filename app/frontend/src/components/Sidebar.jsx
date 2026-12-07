@@ -4,7 +4,7 @@
  * Licensed under the MIT License — see the LICENSE file for details.
  */
 
-import React, { memo } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, PackageCheck, Puzzle, Bot, Server } from "lucide-react";
 
 function formatSidebarDate(value) {
@@ -41,6 +41,22 @@ function Sidebar({
   plugins = null,
 }) {
   const videoEnabled = plugins?.videoGeneration?.enabled !== false;
+
+  // The build version is shown in the footer; it also makes support requests
+  // and bug reports unambiguous. A Tauri build without the local server simply
+  // leaves the label empty.
+  const [studioVersion, setStudioVersion] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/version")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.version) setStudioVersion(data.version);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   return (
     <div className={`sidebar ${collapsed ? "collapsed" : ""}`}>
       <div>
@@ -528,6 +544,9 @@ function Sidebar({
         </div>
         <div className="sidebar-specs-os">
           OS: {specs.os_name}
+        </div>
+        <div className="sidebar-specs-os" title="Portable AI Studio version">
+          Studio {studioVersion || "—"}
         </div>
       </div>
     </div>

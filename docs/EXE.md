@@ -75,6 +75,21 @@ Model weights are downloaded by the Model Manager (including the Qwen
 abliterated library and its batch queue). The executable itself is therefore
 small and can ship on the same USB stick as the models.
 
+## Release artifacts and CI
+
+Publishing a release runs `.github/workflows/release.yml`, which rebuilds from
+the tagged source and attaches:
+
+- `PortableAIStudio-<version>.tar.gz` — the portable bundle;
+- `PortableAIStudio-win-x64.exe` and `PortableAIStudio-linux-x64` — the single
+  executables;
+- `SHA256SUMS.txt` — checksums for all three.
+
+Those assets are what the auto-updater downloads, so a release becomes
+installable from Settings → *Updates & Version* as soon as the workflow ends.
+The Windows and bundle copies committed in `dist-exe/` and `dist-release/`
+remain the fallback used when a release has no attached assets.
+
 ## Command line and auto-update
 
 The same executable and the portable `.tar.gz` bundle run without a browser:
