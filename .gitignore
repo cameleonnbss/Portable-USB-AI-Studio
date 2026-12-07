@@ -36,10 +36,8 @@ app/music/
 Thumbs.db
 
 # ---- Prebuilt executables and bundles (release artifacts are committed on purpose) ----
-dist-exe/*
-!dist-exe/PortableAIStudio-win-x64.exe
-dist-release/*
-!dist-release/PortableAIStudio-*.tar.gz
+dist-exe/
+dist-release/
 
 # Agent runtime data (memory notes, transcripts)
 app/agent/
