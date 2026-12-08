@@ -558,9 +558,12 @@ function computeStats(state, now = Date.now()) {
   }
 
   const due = scheduled.filter((session) => session.date <= today && session.type !== "review");
-  const done = due.filter((session) => session.doneAt);
+  // Every completed session counts on the scoreboard, including one logged
+  // ahead of its date; adherence still only looks at sessions that were due.
+  const done = scheduled.filter((session) => session.doneAt && session.type !== "review");
+  const doneOnTime = due.filter((session) => session.doneAt);
   const missed = due.filter((session) => !session.doneAt && !session.skippedAt && session.date < today);
-  const adherence = due.length ? Math.round((done.length / due.length) * 100) : 0;
+  const adherence = due.length ? Math.round((doneOnTime.length / due.length) * 100) : 0;
 
   const weekStartKey = dayKey(startOfWeek(todayDate));
   const weekEndKey = dayKey(addDays(parseDayKey(weekStartKey), 6));
@@ -1448,6 +1451,8 @@ function createCoachManager(options = {}) {
       for (const session of week.sessions) {
         if (session.type === "review") continue;
         const date = planSessionDate(plan, week.index, session.day);
+        // Today or the next upcoming session; missed days stay missed so the
+        // coach can move on instead of reliving last week.
         if (!session.doneAt && !session.skippedAt && date >= today) return session.id;
       }
     }

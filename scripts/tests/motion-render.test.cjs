@@ -78,6 +78,23 @@ test("encodePng writes a real PNG with the right dimensions", () => {
   assert.equal(raw[0], 0);
 });
 
+test("renderStill returns one valid PNG for any point in the clip", () => {
+  const plan = motion.planMotion({ prompt: "forest", seconds: 2, fps: 12, width: 128, height: 72 });
+  const start = motion.renderStill(plan, 0);
+  const middle = motion.renderStill(plan, 0.5);
+  const end = motion.renderStill(plan, 1);
+  for (const png of [start, middle, end]) {
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(png.readUInt32BE(16), 128);
+    assert.equal(png.readUInt32BE(20), 72);
+  }
+  assert.notDeepEqual(start, middle);
+  assert.notDeepEqual(middle, end);
+  // Out-of-range positions clamp instead of throwing.
+  assert.equal(motion.renderStill(plan, -3).readUInt32BE(16), 128);
+  assert.equal(motion.renderStill(plan, 9).readUInt32BE(16), 128);
+});
+
 test("renderMotion walks every frame and reports progress", () => {
   const plan = motion.planMotion({ prompt: "desert dunes", seconds: 1, fps: 6, width: 96, height: 54 });
   const seen = [];

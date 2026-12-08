@@ -1446,7 +1446,22 @@ async function executeJarvis(text) {
         if (!orchestratorLib.can(perms, "media.video")) return needPermission("media.video");
         const prompt = String(parsed.args.prompt || "").trim();
         if (!prompt) return failure(fr ? "Dis-moi ce que la vidéo doit montrer, par exemple : génère une vidéo d'un chat sur la lune." : "Tell me what the video should show, for example: generate a video of a cat on the moon.");
-        const task = await startVideoTask({ prompt, config: loadVideoConfig() });
+        const videoConfig = loadVideoConfig();
+        // With no API key and no local weights, the old path threw an error and
+        // Jarvis could never make a video. Fall back to the offline renderer.
+        const configured = videoConfig.provider === "local-model"
+          ? true
+          : videoConfig.provider === "local" || Boolean(videoConfig.apiKey);
+        if (!configured) {
+          const task = await startMotionVideoTask({ prompt, seconds: 4, fps: 24, ratio: videoConfig.ratio || "16:9", seed: videoConfig.seed });
+          return respond(
+            fr
+              ? `Aucun modèle vidéo configuré : je lance le rendu hors modèle (${motionRender.planMotion({ prompt }).sceneLabel}). Vidéo ${task.id}.`
+              : `No video model configured, so I started the offline renderer (${motionRender.planMotion({ prompt }).sceneLabel}). Video ${task.id}.`,
+            { taskId: task.id, prompt, renderer: "motion" },
+          );
+        }
+        const task = await startVideoTask({ prompt, config: videoConfig });
         return respond(
           fr ? `Vidéo lancée (${task.id}). Je te préviens quand elle est prête.` : `Video started (${task.id}). I'll tell you when it's ready.`,
           { taskId: task.id, prompt },
@@ -11559,6 +11574,35 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         soundtrack: body.soundtrack || null,
       });
       return json(res, 200, { ok: true, task });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/video/motion/preview?prompt=…&ratio=…&seed=… — one still frame as PNG
+  if (req.url.startsWith("/api/video/motion/preview") && req.method === "GET") {
+    try {
+      const params = new URL(req.url, "http://127.0.0.1").searchParams;
+      const dims = motionDimensions(params.get("ratio") || "16:9");
+      const plan = motionRender.planMotion({
+        prompt: params.get("prompt") || "",
+        seconds: 2,
+        fps: 12,
+        width: params.get("width") ? Number(params.get("width")) : dims.width,
+        height: params.get("height") ? Number(params.get("height")) : dims.height,
+        seed: params.get("seed") || 7,
+        speed: params.get("speed") || 1,
+      });
+      const png = motionRender.renderStill(plan, Number(params.get("at")) || 0.45);
+      res.writeHead(200, {
+        "Content-Type": "image/png",
+        "Content-Length": png.length,
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": "*",
+        "X-Motion-Scene": plan.sceneId,
+      });
+      res.end(png);
+      return;
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
     }

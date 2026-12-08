@@ -854,6 +854,16 @@ function drawFrame(plan, index) {
   return rgba;
 }
 
+/**
+ * One still frame as a PNG — what the clip will look like at `at` (0..1).
+ * The Video tab shows it before a render so nobody waits five seconds to find
+ * out the prompt picked a scene they did not want.
+ */
+function renderStill(plan, at = 0.5) {
+  const index = Math.max(0, Math.min(plan.frames - 1, Math.round((Number(at) || 0) * (plan.frames - 1))));
+  return encodePng({ width: plan.width, height: plan.height, rgba: drawFrame(plan, index) });
+}
+
 /** Draw every frame, handing each RGBA buffer to `onFrame(index, rgba)`. */
 function renderMotion(plan, { onFrame, onProgress } = {}) {
   if (typeof onFrame !== "function") throw new Error("renderMotion needs an onFrame callback.");
@@ -885,6 +895,7 @@ module.exports = {
   detectScene,
   planMotion,
   drawFrame,
+  renderStill,
   renderMotion,
   encodePng,
   listScenes,

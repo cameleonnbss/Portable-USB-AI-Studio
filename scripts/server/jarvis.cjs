@@ -98,8 +98,14 @@ function extractVideoPrompt(text) {
     .replace(/^(genere|génère|genere une|crée|cree|fais|make|create|generate|render)\s+/i, "")
     .replace(/^(une?|a|an)\s+/i, "")
     .replace(/^(video|vidéo|clip|animation)\s*/i, "")
-    .replace(/^(?:de\s+|d['’]\s*|of\s+|sur\s+|about\s+|showing\s+|montrant\s+)/i, "")
     .trim();
+  // "une vidéo d'un chat" leaves "d'un chat": peel the leftover connectors,
+  // twice, so "de la plage" and "d un chien" both come out clean.
+  for (let i = 0; i < 2; i++) {
+    const next = prompt.replace(/^(?:de\s+|du\s+|des\s+|d['’]\s*|d\s+|of\s+|sur\s+|about\s+|showing\s+|montrant\s+|qui\s+)/i, "").trim();
+    if (next === prompt) break;
+    prompt = next;
+  }
   return prompt || "";
 }
 

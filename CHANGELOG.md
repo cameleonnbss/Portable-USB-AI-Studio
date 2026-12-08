@@ -4,6 +4,44 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.34.0] — 2026-12-08
+
+### Added
+
+- **Preview frame for the offline renderer**: `GET /api/video/motion/preview`
+  returns one PNG of the clip being configured, and the Video tab shows it
+  before a render — a 640×360 frame is drawn in about 60 ms, so you can see the
+  scene, palette and mood change as you edit the prompt instead of waiting five
+  seconds to find out.
+- **Download button in Video History**, next to Delete: every clip (MP4 or GIF)
+  can be saved without hunting for `app/videos`.
+- **Jarvis can make a video with nothing configured**: when there is no video
+  model and no API key, "génère une vidéo d'un chat sur la lune" now starts the
+  offline renderer (scene *Space*, from the prompt) instead of answering with an
+  error.
+- `scripts/dev/smoke-routes.cjs` GETs every read-only API route and prints the
+  ones that answer 5xx or `ok: false`; it is how the 97-route sweep behind this
+  release was run.
+
+### Fixed
+
+- **Logging a finished workout no longer scores 0.** `doneSessions` counted only
+  sessions whose date had already passed, so marking today's (or a just-finished
+  future) session done left the scoreboard at 0/0 and broke the persisted-state
+  check. Completed sessions now always count; adherence still only measures
+  sessions that were due.
+- **Jarvis kept a dangling connector in video prompts**: "une vidéo d'un chat"
+  became "d un chat sur la lune" — the extracted prompt now peels `de/d'/du/des/
+  of/sur/about…` so the renderer receives "un chat sur la lune".
+
+### Changed
+
+- The offline renderer card is translated (title, description, Seconds, Frames
+  per second, Seed, Preview frame, scene hint, Download) in all eight phrase
+  languages, and the catalogue test still proves no translation is empty.
+- `scripts/tests/motion-render.test.cjs` covers `renderStill` (valid PNG, clamps
+  out-of-range positions, different frames at 0 / 0.5 / 1).
+
 ## [1.33.0] — 2026-12-08
 
 ### Added

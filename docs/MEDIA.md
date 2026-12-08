@@ -90,9 +90,15 @@ Where to use it:
   seconds / fps / seed in the card below and **Generate Video**.
 * HTTP: `POST /api/video/motion {prompt, seconds?, fps?, ratio?, seed?, speed?,
   soundtrack?}` (the task shows up in `/api/video/tasks` and the clip in
-  `/api/video/history`); `GET /api/video/motion` lists the scenes.
+  `/api/video/history`); `GET /api/video/motion` lists the scenes;
+  `GET /api/video/motion/preview?prompt=…&ratio=…&seed=…&at=0.45` returns one
+  PNG frame of that clip, which is what the **Preview frame** button shows
+  before a render.
+* Jarvis: when no video model and no API key are configured, "génère une vidéo
+  d'un chat sur la lune" starts this renderer instead of failing.
 * Agent: `render_motion {prompt, seconds?, fps?, ratio?, seed?, soundtrack?}`
   (`media.video`).
+* Video history: every clip now has a **Download** button next to Delete.
 
 The history entry says **Motion renderer (offline)** — this is motion graphics,
 not a diffusion model, and it is never described as one.

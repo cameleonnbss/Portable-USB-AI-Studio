@@ -41,6 +41,12 @@ test("video commands keep the prompt", () => {
   assert.equal(fr.intent, "generate_video");
   assert.equal(fr.args.prompt, "un chat sur la lune");
 
+  // Users type both "d'un" and "d un"; neither may leak a dangling connector
+  // into the prompt the offline renderer receives.
+  const spaced = jarvis.parseCommand("génère une vidéo d un chat sur la lune");
+  assert.equal(spaced.intent, "generate_video");
+  assert.equal(spaced.args.prompt, "un chat sur la lune");
+
   const en = jarvis.parseCommand("generate a video of a cat on the moon");
   assert.equal(en.intent, "generate_video");
   assert.equal(en.args.prompt, "a cat on the moon");

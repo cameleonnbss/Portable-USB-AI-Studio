@@ -69,6 +69,8 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
   const [sfxBusy, setSfxBusy] = useState("");
   const [sfxUrl, setSfxUrl] = useState("");
   const [sfxLabel, setSfxLabel] = useState("");
+  const [motionStill, setMotionStill] = useState("");
+  const [stillBusy, setStillBusy] = useState(false);
   // Decided on the first render so the "requires the local server" notice never
   // flashes before the check runs.
   const [isLocalMode] = useState(() => {
@@ -259,6 +261,24 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
     }
   };
 
+  // One frame of the offline renderer, so the scene and colours are visible
+  // before committing to a full render.
+  const handlePreviewFrame = async () => {
+    setStillBusy(true);
+    try {
+      const params = new URLSearchParams({
+        prompt,
+        ratio: config.ratio,
+        seed: String(config.seed ?? 7),
+        at: "0.45",
+        t: String(Date.now()),
+      });
+      setMotionStill(`/api/video/motion/preview?${params.toString()}`);
+    } finally {
+      setStillBusy(false);
+    }
+  };
+
   const formatVideoDate = (value) => {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
@@ -381,14 +401,14 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <Wand2 size={16} />
-              <strong style={{ fontSize: "0.85rem" }}>Offline motion renderer</strong>
+              <strong style={{ fontSize: "0.85rem" }}>{tr("Offline motion renderer")}</strong>
               <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
-                draws every frame on the CPU — sky, silhouettes, water, particles — then encodes a real MP4. No weights, no GPU, no key.
+                {tr("Draws every frame on the CPU, then encodes a real MP4. No weights, no GPU, no key.")}
               </span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                Seconds
+                {tr("Seconds")}
                 <input
                   className="m3-input"
                   type="number"
@@ -400,7 +420,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                Frames per second
+                {tr("Frames per second")}
                 <select
                   className="m3-input"
                   value={config.motionFps || 24}
@@ -413,7 +433,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 </select>
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
-                Seed
+                {tr("Seed")}
                 <input
                   className="m3-input"
                   type="number"
@@ -424,11 +444,28 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
               </label>
             </div>
             <div style={{ fontSize: "0.74rem", color: "var(--md-sys-color-on-surface-variant)", display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <span>The prompt picks the scene:</span>
+              <span>{tr("The prompt picks the scene:")}</span>
               {(catalog.motionScenes || []).map((scene) => (
                 <code key={scene.id} style={{ fontSize: "0.7rem", padding: "1px 5px", borderRadius: 4, background: "var(--md-sys-color-surface)" }}>{scene.label}</code>
               ))}
-              <span>— add <em>night</em>, <em>neon</em>, <em>winter</em>, <em>autumn</em> or <em>fog</em> to change the mood.</span>
+              <span>— {tr("Add night, neon, winter, autumn or fog to change the mood.")}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+              <button
+                className="m3-btn m3-btn-outlined"
+                onClick={handlePreviewFrame}
+                disabled={stillBusy}
+                style={{ height: 30, fontSize: "0.74rem", display: "flex", gap: 6, alignItems: "center" }}
+              >
+                {stillBusy ? <LoaderCircle size={13} className="progress-spinner" /> : <RefreshCw size={13} />} {tr("Preview frame")}
+              </button>
+              {motionStill && (
+                <img
+                  src={motionStill}
+                  alt={tr("Preview frame")}
+                  style={{ width: 320, maxWidth: "100%", borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "#000" }}
+                />
+              )}
             </div>
           </div>
         )}
@@ -822,6 +859,9 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 </span>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                   <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)" }}>{[video.model, formatVideoDate(video.createdAt)].filter(Boolean).join(" • ")}</span>
+                  <a className="m3-btn m3-btn-outlined" href={video.url} download={video.video || true} style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: "0.72rem", textDecoration: "none" }}>
+                    <Download size={12} /> {tr("Download")}
+                  </a>
                   <button className="m3-btn m3-btn-outlined" onClick={() => handleDelete(video)} style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: "0.72rem" }}>
                     <Trash2 size={13} /> Delete
                   </button>
