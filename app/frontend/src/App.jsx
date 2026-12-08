@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getSetupWizard } from "./services/api";
 import "./App.css";
+import "./ui.css";
 
 function App() {
   const dialogResolverRef = useRef(null);

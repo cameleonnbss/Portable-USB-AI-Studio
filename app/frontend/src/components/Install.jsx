@@ -130,12 +130,16 @@ function Install({ showAlert = async () => {}, plugins = null }) {
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {(status.components || []).map((comp) => (
-                <div key={comp.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
-                  {comp.installed ? <PackageCheck size={17} style={{ color: "#2e7d32" }} /> : <PackageX size={17} style={{ color: "#d32f2f" }} />}
-                  <span style={{ flex: 1, fontSize: "0.82rem" }}>{comp.label}</span>
-                  <span style={{ fontSize: "0.72rem", fontWeight: 600, color: comp.installed ? "#2e7d32" : "#d32f2f" }}>
-                    {comp.installed ? "Installed" : "Missing"}
-                  </span>
+                <div key={comp.id} className="status-row">
+                  <div className="status-row-main">
+                    {comp.installed
+                      ? <PackageCheck size={17} style={{ color: "var(--md-sys-color-success)" }} />
+                      : <PackageX size={17} style={{ color: "var(--md-sys-color-error)" }} />}
+                    <span className="status-row-title">{comp.label}</span>
+                    <span className="status-row-state" style={{ color: comp.installed ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)" }}>
+                      {comp.installed ? "Installed" : "Missing"}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -177,18 +181,18 @@ function Install({ showAlert = async () => {}, plugins = null }) {
               tts: "Voice engine (Kokoro TTS)",
             }[engine.kind] || engine.kind;
             return (
-              <div key={engine.kind} style={{ padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  {engine.installed ? <PackageCheck size={17} style={{ color: "#2e7d32" }} /> : <PackageX size={17} style={{ color: "#d32f2f" }} />}
-                  <span style={{ flex: 1, fontSize: "0.82rem" }}>{label}</span>
+              <div key={engine.kind} className="status-row">
+                <div className="status-row-main">
+                  {engine.installed ? <PackageCheck size={17} style={{ color: "var(--md-sys-color-success)" }} /> : <PackageX size={17} style={{ color: "var(--md-sys-color-error)" }} />}
+                  <span className="status-row-title">{label}</span>
                   {engine.installed ? (
-                    <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#2e7d32" }}>Installed</span>
+                    <span className="status-row-state" style={{ color: "var(--md-sys-color-success)" }}>Installed</span>
                   ) : engine.supported === false ? (
-                    <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>Manual</span>
+                    <span className="status-row-state" style={{ color: "var(--md-sys-color-outline)" }}>Manual</span>
                   ) : running ? (
-                    <button className="m3-btn m3-btn-outlined" onClick={handleCancelInstall} style={{ height: 26, fontSize: "0.72rem" }}>Stop</button>
+                    <button className="m3-btn m3-btn-outlined m3-btn-sm" onClick={handleCancelInstall}>Stop</button>
                   ) : (
-                    <button className="m3-btn m3-btn-filled" onClick={() => handleInstallBackend(engine.kind)} style={{ height: 26, fontSize: "0.72rem", display: "flex", gap: 5, alignItems: "center" }}>
+                    <button className="m3-btn m3-btn-filled m3-btn-sm" onClick={() => handleInstallBackend(engine.kind)}>
                       <FolderDown size={13} /> Install
                     </button>
                   )}
@@ -198,19 +202,19 @@ function Install({ showAlert = async () => {}, plugins = null }) {
                     <div style={{ height: 5, borderRadius: 3, background: "var(--md-sys-color-surface)", overflow: "hidden", marginBottom: 4 }}>
                       <div style={{ width: `${backendInstall.progress || 0}%`, height: "100%", background: "var(--md-sys-color-primary)", transition: "width 0.3s" }} />
                     </div>
-                    <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>
+                    <div className="status-row-hint">
                       {backendInstall.phase} {backendInstall.bytesTotal ? `· ${(backendInstall.bytesDone / 1048576).toFixed(0)}/${(backendInstall.bytesTotal / 1048576).toFixed(0)} MB` : ""}
                     </div>
                   </div>
                 )}
                 {!engine.installed && backendInstall?.status === "failed" && backendInstall.kind === engine.kind && (
-                  <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--md-sys-color-error)" }}>{backendInstall.error}</div>
+                  <div className="status-row-hint" style={{ color: "var(--md-sys-color-error)" }}>{backendInstall.error}</div>
                 )}
                 {!engine.installed && engine.supported !== false && !running && (
-                  <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>{engine.hint}</div>
+                  <div className="status-row-hint">{engine.hint}</div>
                 )}
                 {engine.supported === false && (
-                  <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>{engine.hint}</div>
+                  <div className="status-row-hint">{engine.hint}</div>
                 )}
               </div>
             );

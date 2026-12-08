@@ -4,6 +4,34 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.38.0] — 2026-12-08
+
+### Changed
+
+- **One visual vocabulary instead of per-screen styling.** `ui.css` defines the
+  spacing scale (`--ui-space-1…6`), card padding/radius, a 36 px control height
+  and a title/section/meta type scale. Cards, titles, buttons, inputs, chips and
+  sliders now read the same on the Generator, Chat, Speech, Settings and Install
+  screens; screen layouts are untouched.
+- **Hierarchy:** page titles are 1.42 rem with a calm subtitle (was 1.6 rem with
+  a 0.8 opacity sub-line), card titles dropped from 1.05 rem to 0.95 rem, and
+  the image screen's right panel gained an *Output* header with a resolution
+  chip so it is no longer an untitled empty box.
+- **Density:** card padding 24 → 20 px, card gap 24 → 16 px, fields 18 → 16 px,
+  inputs 42 → 36 px, buttons 38 → 36 px, sidebar rows 48 → 40 px. The image
+  output panel now fills its card instead of forcing a square with dead space.
+- **Consistency:** Install rows (components and engines) share one `.status-row`
+  shape and 30 px action buttons; settings sub-sections use small caps labels;
+  range sliders put label and value on one baseline; chat composer and chat
+  header use the same control heights.
+- **Dark themes:** `.m3-btn-secondary` had no rule at all, so style presets fell
+  back to the browser's white and glared in every dark theme. They are now
+  surface-coloured chips, and the primary button is solid instead of a gradient
+  with a glow.
+- **Phones:** CPU/RAM chips wrapped into three lines and clipped the status bar
+  at 390 px. They are hidden below 640 px (Control Center still shows them), and
+  the bar is back to one 46 px row with no horizontal overflow.
+
 ## [1.37.0] — 2026-12-08
 
 ### Added

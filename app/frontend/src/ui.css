@@ -1,0 +1,516 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * ui.css — the consistency pass, loaded after App.css.
+ *
+ * One spacing scale, one card shape, one control height, one title/section/meta
+ * type scale. Screens keep their own layout; only the vocabulary is shared, so
+ * a card in Text-to-Speech is shaped like a card in the Generator and a slider
+ * label reads the same everywhere.
+ */
+
+:root {
+  /* Spacing scale: every gap and padding should come from here. */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 28px;
+
+  --ui-gap: var(--ui-space-4);
+  --ui-radius: 14px;
+  --ui-radius-control: 10px;
+  --ui-card-pad: var(--ui-space-5);
+  --ui-control-h: 36px;
+
+  /* Type scale. */
+  --ui-title: 1.42rem;
+  --ui-section: 0.95rem;
+  --ui-body: 0.88rem;
+  --ui-meta: 0.78rem;
+
+  --ui-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -26px rgba(15, 23, 42, 0.45);
+}
+
+html[data-theme^="dark"] {
+  --ui-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px -26px rgba(0, 0, 0, 0.7);
+}
+
+/* ── Page header ─────────────────────────────────────────────────────────── */
+
+.workspace-title-section {
+  margin-bottom: var(--ui-space-5);
+}
+
+.workspace-title {
+  font-size: var(--ui-title);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.workspace-subtitle {
+  margin-top: var(--ui-space-1);
+  font-size: var(--ui-body);
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 1;
+}
+
+/* ── Cards ───────────────────────────────────────────────────────────────── */
+
+.m3-card {
+  padding: var(--ui-card-pad);
+  margin-bottom: var(--ui-gap);
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--ui-shadow);
+}
+
+/* A card is a container, not a button: no coloured glow on hover. */
+.m3-card:hover {
+  border-color: var(--border-color);
+}
+
+.m3-card-title {
+  margin-bottom: var(--ui-space-3);
+  font-size: var(--ui-section);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--md-sys-color-on-surface);
+}
+
+.m3-card-title svg {
+  flex: 0 0 auto;
+}
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+
+.m3-btn {
+  height: var(--ui-control-h);
+  padding: 0 var(--ui-space-4);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-body);
+  font-weight: 600;
+}
+
+.m3-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.m3-btn-filled {
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
+}
+
+.m3-btn-filled:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, #000 12%);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent);
+  transform: none;
+  filter: none;
+}
+
+.m3-btn-outlined {
+  border: 1px solid var(--border-color);
+}
+
+/* Unstyled buttons fell back to the browser's white, which glared in dark
+   themes. Secondary buttons are chips: quiet surface, readable text. */
+.m3-btn-secondary {
+  height: 30px;
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--ui-meta);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.m3-btn-secondary:hover:not(:disabled) {
+  background: var(--md-sys-color-surface-variant);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 35%, var(--border-color));
+  color: var(--md-sys-color-primary);
+}
+
+/* Bare controls inside cards were three different heights per screen. */
+.m3-card input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.m3-card select {
+  height: var(--ui-control-h);
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--ui-radius-control);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: var(--ui-body);
+}
+
+.m3-input,
+.m3-select {
+  height: var(--ui-control-h);
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-body);
+}
+
+.m3-textarea {
+  min-height: 88px;
+  padding: var(--ui-space-3);
+  border-width: 1px;
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-body);
+  line-height: 1.5;
+}
+
+.m3-input:focus,
+.m3-textarea:focus,
+.m3-select:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+}
+
+.m3-text-field {
+  gap: var(--ui-space-2);
+}
+
+.m3-text-field-label {
+  font-size: var(--ui-meta);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.m3-field-group {
+  gap: var(--ui-space-4);
+}
+
+:where(.m3-btn, .m3-input, .m3-select, .nav-item, button):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* Chips are facts, not buttons: one height, tabular numbers, no shadow. */
+.chips-container {
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
+}
+
+.status-chip {
+  gap: var(--ui-space-1);
+  padding: 3px var(--ui-space-3);
+  min-height: 26px;
+  font-size: var(--ui-meta);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--md-sys-color-surface-variant);
+  border: 1px solid var(--border-color);
+}
+
+.status-chip svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.8;
+}
+
+/* ── Generator: primary work card, output card ───────────────────────────── */
+
+.generator-layout {
+  gap: var(--ui-gap);
+}
+
+.output-panel {
+  justify-content: flex-start;
+  align-items: stretch;
+  min-height: 0;
+  padding: var(--ui-space-4);
+  gap: var(--ui-space-3);
+  background: var(--md-sys-color-surface-variant);
+}
+
+.output-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+}
+
+.output-panel-head .m3-card-title {
+  margin: 0;
+}
+
+/* Fill the card instead of leaving a square hole under a tall form. */
+.output-panel .output-image-container {
+  flex: 1;
+  width: 100%;
+  min-height: 280px;
+  max-height: 640px;
+  aspect-ratio: auto;
+  border-radius: var(--ui-radius-control);
+  background: var(--md-sys-color-surface);
+  box-shadow: none;
+}
+
+.output-placeholder-text {
+  max-width: 30ch;
+  font-size: var(--ui-body);
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+/* Upload box: a secondary action, not a hero. */
+.import-box {
+  padding: var(--ui-space-4);
+  gap: var(--ui-space-1);
+  border-width: 1.5px;
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-body);
+}
+
+.import-icon {
+  width: 26px;
+  height: 26px;
+  filter: none;
+}
+
+.gallery-section {
+  margin-top: var(--ui-space-5);
+}
+
+.gallery-header h3,
+.gallery-section .m3-card-title {
+  font-size: var(--ui-section);
+}
+
+/* ── Install: one row shape for components and engines ───────────────────── */
+
+.status-row {
+  padding: 10px var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--md-sys-color-surface-variant) 70%, transparent);
+}
+
+.status-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-height: 26px;
+}
+
+.status-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ui-body);
+  color: var(--md-sys-color-on-surface);
+}
+
+.status-row-state {
+  font-size: var(--ui-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-row-hint {
+  margin-top: var(--ui-space-1);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--md-sys-color-outline);
+}
+
+.m3-btn-sm {
+  height: 30px;
+  padding: 0 var(--ui-space-3);
+  font-size: 0.78rem;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+
+.sidebar-logo {
+  padding: 0 var(--ui-space-3) var(--ui-space-5) var(--ui-space-3);
+}
+
+.sidebar-logo-text {
+  font-size: 1.08rem;
+}
+
+.nav-list {
+  gap: 2px;
+}
+
+.nav-item {
+  height: 40px;
+  padding: 0 var(--ui-space-3);
+  gap: var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-body);
+}
+
+.nav-item:hover {
+  transform: none;
+}
+
+.nav-item.active::before {
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+
+.top-status-bar {
+  gap: var(--ui-space-3);
+}
+
+.current-model-info {
+  min-width: 0;
+  gap: var(--ui-space-2);
+}
+
+.current-model-info > span:first-of-type {
+  font-size: var(--ui-body) !important;
+  white-space: nowrap;
+}
+
+.telemetry-group {
+  flex-wrap: nowrap;
+  gap: var(--ui-space-2);
+}
+
+.telemetry-group .status-chip {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Settings rows ───────────────────────────────────────────────────────── */
+
+.settings-subsection-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-outline);
+}
+
+.settings-option-desc {
+  font-size: var(--ui-meta);
+  line-height: 1.45;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.settings-value-badge {
+  padding: 2px var(--ui-space-2);
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-variant);
+  font-size: var(--ui-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.m3-slider-group {
+  gap: var(--ui-space-1);
+}
+
+.m3-slider-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.m3-slider-label {
+  font-size: var(--ui-body);
+  font-weight: 500;
+}
+
+/* ── Chat header and composer ────────────────────────────────────────────── */
+
+.text-chat-header {
+  padding: var(--ui-space-3) var(--ui-space-4);
+}
+
+.chat-composer {
+  padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-3);
+}
+
+.chat-composer-inner {
+  padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-1);
+  border-radius: var(--ui-radius);
+}
+
+.chat-composer-textarea {
+  min-height: 30px;
+  padding: 6px 4px;
+  font-size: var(--ui-body);
+}
+
+.chat-composer .chat-composer-send-btn {
+  width: 34px;
+  height: 34px;
+}
+
+/* An empty composer still shows where the message goes. */
+.chat-composer .chat-composer-send-btn:disabled {
+  opacity: 1;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-primary);
+  border: 1px solid var(--border-color);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.chat-composer .chat-composer-send-btn:disabled svg {
+  opacity: 0.45;
+}
+
+.text-chat-header h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.text-chat-header p {
+  font-size: var(--ui-meta);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ── Small screens ───────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  :root {
+    --ui-title: 1.24rem;
+    --ui-card-pad: var(--ui-space-4);
+    --ui-gap: var(--ui-space-3);
+  }
+
+  .workspace-title-section {
+    margin-bottom: var(--ui-space-4);
+  }
+
+  .output-panel .output-image-container {
+    min-height: 220px;
+  }
+
+  /* Keep the phone status row on one line: telemetry shrinks, it does not clip. */
+  .top-status-bar {
+    height: auto;
+    min-height: 46px;
+    padding: 6px var(--ui-space-2);
+    gap: var(--ui-space-1);
+    flex-wrap: nowrap;
+  }
+
+  .telemetry-group {
+    gap: var(--ui-space-1);
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* CPU/RAM are Control Center facts; on a phone they wrapped into 3 lines. */
+  .telemetry-group .telemetry-chip {
+    display: none;
+  }
+}

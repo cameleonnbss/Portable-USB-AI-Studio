@@ -829,6 +829,12 @@ function Generator({
 
         {/* Right Side: Image Output Preview */}
         <div className="m3-card output-panel">
+          <div className="output-panel-head">
+            <h3 className="m3-card-title">{tr("Output")}</h3>
+            <span className="status-chip">
+              {activeModel ? `${constraints.width} × ${constraints.height}` : "No model loaded"}
+            </span>
+          </div>
           <div className="output-image-container">
             {isGenerating || isCancelling || isRestartingBackend ? (
               <div className="progress-overlay">
