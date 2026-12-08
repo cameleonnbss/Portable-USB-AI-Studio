@@ -4,6 +4,53 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.33.0] — 2026-12-08
+
+### Added
+
+- **Real video with no model and no GPU** (`scripts/server/motion-render.cjs`):
+  the Video tab can now render an actual H.264 MP4 on any machine. Every frame
+  is drawn here — sky gradient, clouds, silhouettes, water with sun glitter,
+  rain, embers, snow, city windows, stars, nebula and film grain — and ffmpeg
+  encodes the sequence; when ffmpeg is missing the same frames become an
+  animated GIF, so the feature never silently does nothing. The prompt picks the
+  scene (**ocean, sunset, mountains, forest, city, space, desert, rain, fire,
+  abstract**) and modifiers (**night, neon, winter, autumn, fog**), so two
+  prompts really do look different. It is labelled *Motion renderer (offline)*
+  in the history: motion graphics, not a latent video model.
+- **`render_motion` agent tool** (`media.video`): the agent draws, encodes and
+  reports the clip, with the scene, size, fps, duration and soundtrack. This is
+  the video tool to use when `generate_video` has no weights or API key to work
+  with.
+- **Offline renderer provider in the UI**: pick *🎨 Offline motion renderer* in
+  **Video Generator → Provider Settings**, choose seconds, fps and seed, and the
+  same prompt textarea drives it. The generated clip lands in Video History and
+  plays inline.
+- **`GET /api/video/motion`** lists the scenes; `POST /api/video/motion` starts
+  a render; `GET /api/video/catalog` now carries `motionScenes`.
+
+### Fixed
+
+- **The phone layout showed an empty page.** Under 820 px the sidebar becomes a
+  full-width top bar, but `.app-container` stayed `flex-direction: row`, so
+  `.main-content` was given a `flex-basis` of 0 and measured **0 px** wide — the
+  tab strip loaded above nothing. The shell now stacks, the content fills the
+  screen, and the mobile settings page renders (checked at 390 × 844).
+- **`npm run dev` never showed generated media**: Vite proxied `/api` but not
+  `/videos` or `/music`, so every video player and soundtrack 404'd in the dev
+  preview. Both are proxied now.
+- **The settings count stayed English** in all nine languages ("3 settings"); it
+  reads "3 paramètres", "3 إعدادات"…
+
+### Changed
+
+- `scripts/tests/motion-render.test.cjs` (6 tests) pins the renderer: prompt →
+  scene, modifier detection, clamped plans, byte-identical frames for the same
+  plan, different pixels for different prompts, a valid PNG that inflates to the
+  right scanlines, and one callback per frame.
+- `docs/MEDIA.md`, `docs/AGENT.md` and the README describe the offline renderer
+  and the new tool.
+
 ## [1.32.0] — 2026-12-08
 
 ### Added

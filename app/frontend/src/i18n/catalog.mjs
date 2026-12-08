@@ -646,6 +646,8 @@ const DICT = {
 // so it needs no row.
 const PHRASES = {
   fr: {
+    "setting": "paramètre",
+    "settings": "paramètres",
     "Model Manager": "Gestion des modèles",
     "Hugging Face Model Library": "Bibliothèque de modèles Hugging Face",
     "Speech Model Library": "Bibliothèque de modèles de reconnaissance vocale",
@@ -704,6 +706,8 @@ const PHRASES = {
     "Use": "Utiliser",
   },
   es: {
+    "setting": "ajuste",
+    "settings": "ajustes",
     "Model Manager": "Gestor de modelos",
     "Hugging Face Model Library": "Biblioteca de modelos de Hugging Face",
     "Speech Model Library": "Biblioteca de modelos de voz",
@@ -762,6 +766,8 @@ const PHRASES = {
     "Use": "Usar",
   },
   de: {
+    "setting": "Einstellung",
+    "settings": "Einstellungen",
     "Model Manager": "Modellverwaltung",
     "Hugging Face Model Library": "Hugging-Face-Modellbibliothek",
     "Speech Model Library": "Sprachmodell-Bibliothek",
@@ -820,6 +826,8 @@ const PHRASES = {
     "Use": "Verwenden",
   },
   it: {
+    "setting": "impostazione",
+    "settings": "impostazioni",
     "Model Manager": "Gestione modelli",
     "Hugging Face Model Library": "Libreria modelli Hugging Face",
     "Speech Model Library": "Libreria modelli vocali",
@@ -878,6 +886,8 @@ const PHRASES = {
     "Use": "Usa",
   },
   pt: {
+    "setting": "ajuste",
+    "settings": "ajustes",
     "Model Manager": "Gestor de modelos",
     "Hugging Face Model Library": "Biblioteca de modelos Hugging Face",
     "Speech Model Library": "Biblioteca de modelos de fala",
@@ -936,6 +946,8 @@ const PHRASES = {
     "Use": "Usar",
   },
   ar: {
+    "setting": "إعداد",
+    "settings": "إعدادات",
     "Model Manager": "إدارة النماذج",
     "Hugging Face Model Library": "مكتبة نماذج Hugging Face",
     "Speech Model Library": "مكتبة نماذج الكلام",
@@ -994,6 +1006,8 @@ const PHRASES = {
     "Use": "استخدام",
   },
   zh: {
+    "setting": "项设置",
+    "settings": "项设置",
     "Model Manager": "模型管理",
     "Hugging Face Model Library": "Hugging Face 模型库",
     "Speech Model Library": "语音模型库",
@@ -1052,6 +1066,8 @@ const PHRASES = {
     "Use": "使用",
   },
   ja: {
+    "setting": "設定",
+    "settings": "設定",
     "Model Manager": "モデル管理",
     "Hugging Face Model Library": "Hugging Face モデルライブラリ",
     "Speech Model Library": "音声モデルライブラリ",

@@ -34,7 +34,7 @@ import {
   installStagedUpdate,
 } from "../services/api";
 import { THEMES } from "../themes";
-import { LANGUAGES, setLanguage as applyLanguage, t as translate } from "../i18n";
+import { LANGUAGES, setLanguage as applyLanguage, t as translate, tr } from "../i18n";
 
 const ASPECT_RATIOS = [
   { id: "1:1", label: "1:1 Square", width: 512, height: 512, sdxl_width: 1024, sdxl_height: 1024, desc: "Social posts & avatars" },
@@ -205,7 +205,7 @@ function SectionHeader({ icon: Icon, title, count, color, isExpanded, onToggle }
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
         {count && (
-          <span className="settings-section-count">{count} settings</span>
+          <span className="settings-section-count">{count} {tr(count === 1 ? "setting" : "settings")}</span>
         )}
         <ChevronDown
           size={20}

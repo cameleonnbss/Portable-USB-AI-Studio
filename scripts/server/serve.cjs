@@ -32,6 +32,7 @@ const midiEngine = require("./midi.cjs");
 const { encodeGif } = require("./video-gif.cjs");
 const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
+const motionRender = require("./motion-render.cjs");
 const soundDesign = require("./sound-design.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
 const cliSessionsLib = require("./cli-sessions.cjs");
@@ -977,7 +978,7 @@ const STUDIO_AGENT_TOOLS = {
     capability: "media.video",
     reviewed: true,
     preview: (input) => `Generate a video: "${input.prompt || ""}"`,
-    help: "generate_video {prompt, duration?, ratio?} — render a video (local frames or the configured API) and return its file.",
+    help: "generate_video {prompt, duration?, ratio?} — render a video (local frames or the configured API) and return its file. Needs an API key or a vendored video model plus a GPU; use render_motion when neither is available.",
     run: async (input = {}) => {
       const prompt = String(input.prompt || "").trim();
       if (!prompt) throw new Error("A video prompt is required.");
@@ -997,6 +998,46 @@ const STUDIO_AGENT_TOOLS = {
         }
       }
       return `Video task ${task.id} is still running. Check the Video Generator tab; it keeps rendering after this answer.`;
+    },
+  },
+  render_motion: {
+    capability: "media.video",
+    reviewed: true,
+    preview: (input) => `Render an offline motion video: "${input.prompt || ""}" (${Number(input.seconds) || 4}s)`,
+    help: `render_motion {prompt, seconds?, fps?, ratio?, seed?, speed?, soundtrack?} — draw and encode a real video with no model and no GPU. The prompt picks the scene (${motionRender.listScenes().map((scene) => scene.id).join(", ")}) and modifiers (night, neon, winter, autumn, fog). Use this instead of generate_video when no video model is installed or the machine has no GPU.`,
+    run: async (input = {}) => {
+      const prompt = String(input.prompt || "").trim();
+      if (!prompt) throw new Error("render_motion needs a prompt so it knows what to draw.");
+      const task = await startMotionVideoTask({
+        prompt,
+        seconds: Number(input.seconds) || 4,
+        fps: Number(input.fps) || 24,
+        ratio: input.ratio || "16:9",
+        width: input.width ? Number(input.width) : undefined,
+        height: input.height ? Number(input.height) : undefined,
+        seed: input.seed,
+        speed: input.speed,
+        soundtrack: input.soundtrack || (input.music ? { mode: "soundtrack", style: input.music } : null),
+      });
+      const started = Date.now();
+      while (Date.now() - started < 300000) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        const current = VIDEO_TASKS.get(task.id);
+        if (!current) break;
+        if (current.status === "succeeded") {
+          const video = current.video || {};
+          return [
+            `Video ready: ${video.video} (served at /videos/${video.video})`,
+            `- scene ${video.sceneLabel || "?"}${video.modifiers?.length ? ` (${video.modifiers.join(", ")})` : ""}, ${video.width}x${video.height}, ${video.fps} fps, ${video.durationSeconds}s, ${video.outputKind}`,
+            `- rendered offline by the motion renderer: no model, no GPU, no network`,
+            video.audio?.label ? `- soundtrack: ${video.audio.label}` : "- no soundtrack",
+          ].join("\n");
+        }
+        if (["failed", "timeout", "cancelled"].includes(current.status)) {
+          throw new Error(current.error || `The motion render ${current.status}.`);
+        }
+      }
+      return `Motion render ${task.id} is still running. Watch it in the Video Generator tab; it keeps rendering after this answer.`;
     },
   },
   generate_image: {
@@ -8660,6 +8701,7 @@ function videoCatalogPayload() {
     ffmpeg: findFfmpeg(),
     soundtrackStyles: videoRender.listSoundtrackStyles(),
     soundEffects: soundDesign.listSfx(),
+    motionScenes: motionRender.listScenes(),
   };
 }
 
@@ -8715,6 +8757,132 @@ async function muxAudioIntoVideo({ videoPath, audioPath, outPath }) {
   const args = videoRender.buildMuxArgs({ video: videoPath, audio: audioPath, out: outPath });
   await runFfmpeg(args, { timeoutMs: 600000 });
   return outPath;
+}
+
+/** Frame size for a ratio, kept small enough that a CPU-only machine can render it. */
+function motionDimensions(ratio, width, height) {
+  if (width && height) return { width: Number(width), height: Number(height) };
+  const table = {
+    "16:9": [640, 360],
+    "9:16": [360, 640],
+    "4:3": [480, 360],
+    "3:4": [360, 480],
+    "1:1": [480, 480],
+    "21:9": [840, 360],
+  };
+  const [w, h] = table[String(ratio || "16:9")] || table["16:9"];
+  return { width: w, height: h };
+}
+
+/**
+ * Render a video with no model and no GPU: every frame is drawn here, then
+ * encoded to H.264 with ffmpeg (or an animated GIF when ffmpeg is missing).
+ * The scene comes from the prompt, so different prompts really do look
+ * different — it is motion graphics, not a latent video model, and the history
+ * entry says so.
+ */
+async function startMotionVideoTask({ prompt, seconds = 4, fps = 24, ratio = "16:9", width, height, seed, speed, soundtrack = null }) {
+  const dims = motionDimensions(ratio, width, height);
+  const plan = motionRender.planMotion({ prompt, seconds, fps, width: dims.width, height: dims.height, seed, speed });
+  const taskId = `video_${Date.now()}_${++VIDEO_TASK_SEQ}`;
+  const workDir = path.join(VIDEOS_DIR, `${taskId}.work`);
+  fs.mkdirSync(workDir, { recursive: true });
+  const state = {
+    id: taskId,
+    status: "starting",
+    provider: "motion",
+    model: "Motion renderer (offline)",
+    prompt: prompt || "",
+    error: null,
+    video: null,
+    phase: "Preparing frames…",
+    progress: 0,
+    startedAt: new Date().toISOString(),
+  };
+  VIDEO_TASKS.set(taskId, state);
+
+  (async () => {
+    try {
+      state.status = "running";
+      const ffmpeg = findFfmpeg();
+      // Without ffmpeg the fallback is a GIF, which needs every frame in memory.
+      const gifFrames = ffmpeg.available ? null : [];
+      motionRender.renderMotion(plan, {
+        onFrame: (index, rgba) => {
+          const name = `frame_${String(index + 1).padStart(6, "0")}.png`;
+          fs.writeFileSync(path.join(workDir, name), motionRender.encodePng({ width: plan.width, height: plan.height, rgba }));
+          if (gifFrames) gifFrames.push(rgba);
+        },
+        onProgress: (percent) => {
+          state.progress = Math.round(percent * 0.75);
+          state.phase = `Drawing frame ${Math.round((percent / 100) * plan.frames)}/${plan.frames} (${plan.sceneLabel})…`;
+        },
+      });
+
+      state.phase = "Preparing the soundtrack…";
+      const audio = soundtrack && soundtrack.mode && soundtrack.mode !== "none"
+        ? await prepareVideoAudio(soundtrack, plan.seconds, taskId)
+        : null;
+
+      let file = "";
+      let outputKind = "mp4";
+      if (ffmpeg.available) {
+        state.phase = "Encoding the MP4…";
+        state.progress = 82;
+        file = `${taskId}.mp4`;
+        await encodeFramesToMp4({
+          framesDir: workDir,
+          fps: plan.fps,
+          outPath: path.join(VIDEOS_DIR, file),
+          audioPath: audio?.path,
+          seconds: plan.seconds,
+        });
+        fs.rmSync(workDir, { recursive: true, force: true });
+      } else {
+        state.phase = "Encoding an animated GIF (ffmpeg is not installed)…";
+        state.progress = 82;
+        file = `${taskId}.gif`;
+        outputKind = "gif";
+        fs.writeFileSync(path.join(VIDEOS_DIR, file), encodeGif(gifFrames, Math.round(100 / plan.fps)));
+        fs.rmSync(workDir, { recursive: true, force: true });
+      }
+
+      const meta = {
+        id: taskId,
+        provider: "motion",
+        model: "Motion renderer (offline)",
+        renderer: "procedural",
+        scene: plan.sceneId,
+        sceneLabel: plan.sceneLabel,
+        modifiers: plan.modifiers,
+        prompt: prompt || "",
+        createdAt: new Date().toISOString(),
+        video: file,
+        url: `/videos/${file}`,
+        outputKind,
+        width: plan.width,
+        height: plan.height,
+        fps: plan.fps,
+        frames: plan.frames,
+        seed: plan.seed,
+        durationSeconds: plan.seconds,
+        audio: audio ? { url: audio.url || null, label: audio.label, mode: audio.mode } : null,
+      };
+      writeJsonFileSafe(path.join(VIDEOS_DIR, `${taskId}.json`), meta);
+      state.status = "succeeded";
+      state.progress = 100;
+      state.phase = "Done";
+      state.video = meta;
+      pushServerLog(`Offline motion video: ${plan.sceneLabel}, ${plan.seconds}s, ${plan.width}x${plan.height} → ${file}`, "video");
+    } catch (err) {
+      state.status = "failed";
+      state.error = err.message || String(err);
+      state.finishedAt = new Date().toISOString();
+      try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  })();
+
+  return { ...state };
 }
 
 async function startLocalModelVideoTask({ prompt, modelId, seconds = 5, ratio = "16:9", fps, soundtrack, negativePrompt, seed, lowVram, image }) {
@@ -11372,6 +11540,33 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     } catch (err) {
       return json(res, 500, { ok: false, error: err.message || String(err) });
     }
+  }
+
+  // POST /api/video/motion — draw a video frame by frame, no model and no GPU
+  if (req.url === "/api/video/motion" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const task = await startMotionVideoTask({
+        prompt: String(body.prompt || ""),
+        seconds: Number(body.seconds) || 4,
+        fps: Number(body.fps) || 24,
+        ratio: body.ratio || "16:9",
+        width: body.width ? Number(body.width) : undefined,
+        height: body.height ? Number(body.height) : undefined,
+        seed: body.seed,
+        speed: body.speed,
+        soundtrack: body.soundtrack || null,
+      });
+      return json(res, 200, { ok: true, task });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // GET /api/video/motion — the scenes the offline renderer knows how to draw
+  if (req.url === "/api/video/motion" && req.method === "GET") {
+    return json(res, 200, { ok: true, scenes: motionRender.listScenes(), ffmpeg: findFfmpeg() });
   }
 
   // POST /api/video/soundtrack — render a music bed without generating a video

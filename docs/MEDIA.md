@@ -62,6 +62,41 @@ frames and, when it can, the MP4. The server then encodes with ffmpeg (H.264,
 never fakes a render. Without ffmpeg it writes an animated GIF and a separate
 WAV, and says so in the history entry.
 
+### When there is no GPU at all: the offline motion renderer
+
+`scripts/server/motion-render.cjs` draws video instead of generating it. It
+needs no weights, no Python, no GPU and no network — a plain CPU renders a
+5-second 640×360 clip in a few seconds.
+
+* **Prompt → scene.** Keywords choose one of ten scenes: *ocean, sunset,
+  mountains, forest, city, space, desert, rain, fire, abstract*. So "drone shot
+  over the ocean at sunset" is water, a low sun and glitter; "neon city at
+  night, cyberpunk" is a skyline with lit windows and light trails.
+* **Mood modifiers.** *night* (darker sky, stars), *neon* (magenta/cyan grade),
+  *winter* (cool grade plus snow), *autumn* (warm grade), *fog* (haze at the
+  horizon).
+* **What is drawn per frame:** sky gradient, drifting clouds, sun/moon/planet
+  with glow and optional ring, nebula or flowing colour ribbons, stars, layered
+  ridges/dunes/forest/city silhouettes with snow caps, water with reflected sky
+  and sun glitter, rain, embers, snow, dust, birds, shooting stars, lightning,
+  vignette and grain — all deterministic from the seed.
+* **Output.** PNG frames → H.264 MP4 (`yuv420p`, `+faststart`) with an optional
+  AAC soundtrack from the *Soundtrack* card, or an animated GIF when ffmpeg is
+  not installed.
+
+Where to use it:
+
+* UI: **Video Generator → Provider Settings → 🎨 Offline motion renderer**, then
+  seconds / fps / seed in the card below and **Generate Video**.
+* HTTP: `POST /api/video/motion {prompt, seconds?, fps?, ratio?, seed?, speed?,
+  soundtrack?}` (the task shows up in `/api/video/tasks` and the clip in
+  `/api/video/history`); `GET /api/video/motion` lists the scenes.
+* Agent: `render_motion {prompt, seconds?, fps?, ratio?, seed?, soundtrack?}`
+  (`media.video`).
+
+The history entry says **Motion renderer (offline)** — this is motion graphics,
+not a diffusion model, and it is never described as one.
+
 ---
 
 ## 2. Soundtracks and sound effects

@@ -2161,6 +2161,20 @@ export async function getVideoModelDownloads() {
   return await readJsonResponse(res, "The local server returned an invalid download progress response.");
 }
 
+export async function renderMotionVideo(payload) {
+  const res = await fetch("/api/video/motion", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid motion render response.");
+}
+
+export async function getMotionScenes() {
+  const res = await fetch("/api/video/motion");
+  return await readJsonResponse(res, "The local server returned an invalid motion scene list.");
+}
+
 export async function renderFramesToVideo(payload) {
   const res = await fetch("/api/video/render", {
     method: "POST",

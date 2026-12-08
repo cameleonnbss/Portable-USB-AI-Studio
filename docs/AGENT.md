@@ -41,6 +41,7 @@ your approval and show a preview. Grant them in **Code Agent → Permissions**.
 | `gallery_list` | `media.image` | List generated images with prompt, seed and size |
 | `gallery_delete` | `files.write` (*asks first*) | Permanently delete an image and its metadata |
 | `generate_video`, `render_local_video`, `video_models` | `media.video` | Render a clip, list the real video models |
+| `render_motion` | `media.video` | Draw a real MP4 from the prompt on the CPU — no model, no GPU |
 | `generate_music` | `media.audio` | Compose a track (lo-fi, synthwave, ambient, chiptune) |
 | `music_list` | `media.audio` | List the Music Studio library with usable ids |
 | `process_music` | `media.audio` | Trim, fade, filter, speed, reverse or normalise a copy |

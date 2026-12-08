@@ -35,6 +35,9 @@ app/music/
 .DS_Store
 Thumbs.db
 
+# A static ffmpeg dropped next to the studio is a local tool, not source.
+tools/ffmpeg/
+
 # ---- Prebuilt executables and bundles (release artifacts are committed on purpose) ----
 dist-exe/
 dist-release/

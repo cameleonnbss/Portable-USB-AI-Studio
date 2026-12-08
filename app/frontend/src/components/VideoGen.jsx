@@ -21,6 +21,7 @@ import {
   getVideoModelDownloads,
   generateSoundtrack,
   generateSoundEffect,
+  renderMotionVideo,
 } from "../services/api";
 
 const RATIOS = ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"];
@@ -49,6 +50,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
     localMode: "forward",
     localSmooth: 0,
     localFade: 4,
+    motionFps: 24,
   });
   const [prompt, setPrompt] = useState("");
   const [configOpen, setConfigOpen] = useState(false);
@@ -186,7 +188,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       showAlert({ title: "Prompt Required", message: "Write a prompt describing the video you want.", danger: true });
       return;
     }
-    const isLocal = config.provider === "local" || config.provider === "local-model";
+    const isLocal = config.provider === "local" || config.provider === "local-model" || config.provider === "motion";
     if (!isLocal && !config.apiKey.trim() && !config.apiKeySet) {
       showAlert({
         title: "API Key Required",
@@ -197,6 +199,24 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
     }
     setBusy(true);
     try {
+      // The offline renderer draws its own frames: no model, no GPU, no key.
+      if (config.provider === "motion") {
+        const res = await renderMotionVideo({
+          prompt,
+          seconds: Math.max(1, Math.min(12, Number(config.duration) || 4)),
+          fps: Math.max(6, Math.min(30, Number(config.motionFps) || 24)),
+          ratio: config.ratio,
+          seed: Number(config.seed) || 7,
+          soundtrack: audioMode === "none" ? null : { mode: audioMode, style: audioStyle },
+        });
+        if (!res.ok) throw new Error(res.error || "The offline render failed");
+        showAlert({
+          title: "Offline Render Started",
+          message: `${res.task?.model || "Motion renderer"} is drawing ${Math.max(1, Number(config.duration) || 4)}s at ${Math.max(6, Number(config.motionFps) || 24)} fps on the CPU — no model and no GPU needed. The finished clip appears in the video history below.`,
+        });
+        await refreshVideos();
+        return;
+      }
       // Pass the full form config so Generate uses current settings even if not saved.
       const res = await generateVideo({
         prompt,
@@ -296,12 +316,13 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 Provider
                 <select className="m3-input" value={config.provider} onChange={(e) => setConfig({ ...config, provider: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
                   <option value="local-model">🎬 Local video model (Wan / LTX / CogVideoX — real text-to-video)</option>
+                  <option value="motion">🎨 Offline motion renderer (no model, no GPU, no key)</option>
                   <option value="local">🖼️ Animate a still image (Stable Diffusion frames → Gif/MP4)</option>
                   <option value="minimax">MiniMax Hailuo (H3)</option>
                   <option value="custom">Custom / Generic Endpoint</option>
                 </select>
               </label>
-              {config.provider !== "local" && (
+              {config.provider !== "local" && config.provider !== "motion" && (
                 <>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                 API Key
@@ -346,6 +367,68 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
               <span style={{ fontSize: "0.72rem", alignSelf: "center", color: "var(--md-sys-color-outline)" }}>
                 Keys are stored locally in app/config/video-config.json on your drive.
               </span>
+            </div>
+          </div>
+        )}
+
+        {config.provider === "motion" && (
+          <div
+            style={{
+              display: "flex", flexDirection: "column", gap: 12, padding: 14, marginBottom: 12,
+              background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)",
+              border: "1px solid var(--md-sys-color-outline-variant)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Wand2 size={16} />
+              <strong style={{ fontSize: "0.85rem" }}>Offline motion renderer</strong>
+              <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-outline)" }}>
+                draws every frame on the CPU — sky, silhouettes, water, particles — then encodes a real MP4. No weights, no GPU, no key.
+              </span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Seconds
+                <input
+                  className="m3-input"
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={config.duration}
+                  onChange={(e) => setConfig({ ...config, duration: Number(e.target.value) || 4 })}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Frames per second
+                <select
+                  className="m3-input"
+                  value={config.motionFps || 24}
+                  onChange={(e) => setConfig({ ...config, motionFps: Number(e.target.value) })}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                >
+                  <option value={12}>12 fps</option>
+                  <option value={24}>24 fps</option>
+                  <option value={30}>30 fps</option>
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
+                Seed
+                <input
+                  className="m3-input"
+                  type="number"
+                  value={config.seed}
+                  onChange={(e) => setConfig({ ...config, seed: Number(e.target.value) || 0 })}
+                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                />
+              </label>
+            </div>
+            <div style={{ fontSize: "0.74rem", color: "var(--md-sys-color-on-surface-variant)", display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <span>The prompt picks the scene:</span>
+              {(catalog.motionScenes || []).map((scene) => (
+                <code key={scene.id} style={{ fontSize: "0.7rem", padding: "1px 5px", borderRadius: 4, background: "var(--md-sys-color-surface)" }}>{scene.label}</code>
+              ))}
+              <span>— add <em>night</em>, <em>neon</em>, <em>winter</em>, <em>autumn</em> or <em>fog</em> to change the mood.</span>
             </div>
           </div>
         )}
@@ -677,7 +760,9 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
             {busy ? tr("Starting...") : tr("Generate Video")}
           </button>
           <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
-            {config.provider === "local"
+            {config.provider === "motion"
+              ? `100% local — ${config.duration || 4}s at ${config.motionFps || 24} fps is drawn on the CPU and encoded with ${catalog.ffmpeg?.available ? "ffmpeg (MP4)" : "the built-in GIF encoder — install ffmpeg for MP4"}.`
+              : config.provider === "local"
               ? "100% local — generates animated frames with your installed image model, no internet, no API key."
               : config.provider === "minimax"
                 ? `Uses MiniMax ${config.model} — requires internet and your API key.`
@@ -749,7 +834,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       )}
 
       <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", display: "flex", alignItems: "center", gap: 6 }}>
-        <Video size={12} /> Local: offline animated frames via Stable Diffusion (GIF output). MiniMax H3: text-to-video, image-to-video, reference-to-video at 768P / 2K. Custom: any API accepting a model + prompt payload.
+        <Video size={12} /> Offline motion renderer: a real MP4 drawn from your prompt on the CPU, no model and no GPU. Local model: Wan / LTX / CogVideoX with installed weights. Local animation: Stable Diffusion frames. MiniMax H3 and Custom: hosted APIs.
       </div>
     </div>
   );

@@ -33,6 +33,10 @@ export default defineConfig(async () => ({
       "/img2img":  { target: "http://127.0.0.1:8080", changeOrigin: true },
       "/v1":       { target: "http://127.0.0.1:8080", changeOrigin: true },
       "/api":      { target: "http://127.0.0.1:1422", changeOrigin: true },
+      // Generated media (videos, images, soundtracks) is served by the studio
+      // server, so `npm run dev` must proxy it too or the players stay empty.
+      "/videos":   { target: "http://127.0.0.1:1422", changeOrigin: true },
+      "/music":    { target: "http://127.0.0.1:1422", changeOrigin: true },
     }
   },
 }));
