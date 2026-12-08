@@ -72,3 +72,33 @@ test("track ids are sanitised and an empty build is refused", () => {
   assert.equal(built.track.id, "etcpasswd");
   assert.throws(() => library.saveMusicTrack(tempDir(), { track: { id: "x", audioFile: "x.wav" } }), /Nothing to save/);
 });
+
+test("processSavedTrack writes an edited copy and leaves the original alone", () => {
+  const dir = tempDir();
+  library.saveMusicTrack(dir, library.buildMusicTrack({ style: "lofi", bars: 1, seed: 5 }, { id: "music_orig_0001" }));
+  const edited = library.processSavedTrack(dir, { id: "music_orig_0001", gainDb: 6, fadeInMs: 100, fadeOutMs: 100 });
+
+  assert.match(edited.id, /^music_orig_0001_edit_/);
+  assert.equal(edited.kind, "edited");
+  assert.equal(edited.editedFrom, "music_orig_0001");
+  assert.equal(edited.ops.gainDb, 6);
+  assert.ok(edited.durationSeconds > 0);
+  assert.equal(edited.url, `/music/${encodeURIComponent(edited.audioFile)}`);
+
+  assert.ok(fs.existsSync(path.join(dir, "music_orig_0001.wav")));
+  assert.ok(fs.existsSync(path.join(dir, `${edited.id}.wav`)));
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, `${edited.id}.json`), "utf8"));
+  assert.equal(meta.editedFrom, "music_orig_0001");
+  assert.equal(meta.kind, "edited");
+});
+
+test("a missing track and the studio's default audio-tool options", () => {
+  assert.throws(() => library.processSavedTrack(tempDir(), { id: "nope" }), /Track not found/);
+  assert.throws(() => library.processSavedTrack(tempDir(), {}), /Missing track id/);
+  const ops = library.normalizeProcessOps({ gainDb: "3", fadeCurve: "bogus" });
+  assert.equal(ops.gainDb, 3);
+  assert.equal(ops.fadeCurve, "linear");
+  assert.equal(ops.trim, true);
+  assert.equal(ops.normalize, true);
+  assert.equal(ops.speed, 1);
+});

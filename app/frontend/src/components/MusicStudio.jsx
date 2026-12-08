@@ -13,6 +13,7 @@ import {
   Dices, Shuffle, Search, Gauge, Volume2, Filter, Repeat, RotateCcw, Timer,
 } from "lucide-react";
 import { getMusic, generateMusic, processMusic, deleteMusic } from "../services/api";
+import { tr, useLanguage } from "../i18n";
 
 const STYLE_META = {
   lofi: { label: "Lo-fi", note: "Detuned pad, slow bass, swung dusty beat", tempo: 84 },
@@ -78,6 +79,8 @@ function Waveform({ track, playing, progress, onSeek }) {
 }
 
 function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} }) {
+  // Subscribes to the interface language, so these labels switch instantly.
+  useLanguage();
   const [styles, setStyles] = useState(STYLE_META);
   const [tracks, setTracks] = useState([]);
   const [form, setForm] = useState({ style: "lofi", key: "a", scale: "minor", tempo: 84, bars: 4, seed: 7 });
@@ -222,19 +225,19 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <Music size={22} style={{ color: "var(--md-sys-color-primary)" }} />
           <div style={{ flex: 1, minWidth: 220 }}>
-            <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Music Studio</h2>
+            <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{tr("Music Studio")}</h2>
             <div style={{ fontSize: "0.78rem", color: "var(--md-sys-color-outline)" }}>
-              Stereo procedural tracks rendered locally — no model, no key. 44.1 kHz / 16-bit WAV.
+              {tr("Stereo procedural tracks rendered locally — no model, no key. 44.1 kHz / 16-bit WAV.")}
             </div>
           </div>
           <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
             {formatDuration(estimated)} · {form.bars} bars · {form.tempo} BPM
           </span>
           <button className="m3-btn m3-btn-secondary" onClick={surprise} title="Random style, key, scale and seed" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Dices size={15} /> Surprise me
+            <Dices size={15} /> {tr("Surprise me")}
           </button>
           <button className="m3-btn m3-btn-secondary" onClick={variation} title="Same settings, next seed" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Shuffle size={15} /> Variation
+            <Shuffle size={15} /> {tr("Variation")}
           </button>
         </div>
 
@@ -258,7 +261,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 12 }}>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
-            Root note
+            {tr("Root note")}
             <select
               className="m3-input" value={form.key}
               onChange={(e) => setForm({ ...form, key: e.target.value })}
@@ -268,7 +271,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
             </select>
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
-            Scale
+            {tr("Scale")}
             <select
               className="m3-input" value={form.scale}
               onChange={(e) => setForm({ ...form, scale: e.target.value })}
@@ -282,7 +285,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
             <input type="range" min={50} max={180} step={2} value={form.tempo} onChange={(e) => setForm({ ...form, tempo: Number(e.target.value) })} />
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
-            Bars: {form.bars}
+            {tr("Bars")}: {form.bars}
             <input type="range" min={1} max={16} step={1} value={form.bars} onChange={(e) => setForm({ ...form, bars: Number(e.target.value) })} />
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem" }}>
@@ -298,7 +301,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
           <button className="m3-btn m3-btn-filled" onClick={handleGenerate} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {busy ? <LoaderCircle size={16} className="progress-spinner" /> : <Wand2 size={16} />}
-            {busy ? "Rendering…" : "Generate track"}
+            {busy ? tr("Rendering…") : tr("Generate track")}
           </button>
           <span style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)" }}>
             Same seed and settings give the same track. Space plays the selected one.
@@ -321,7 +324,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
             <span style={{ flex: 1 }} />
             <button className="m3-btn m3-btn-tonal" onClick={() => toggle(selected)} style={{ display: "flex", alignItems: "center", gap: 6 }}>
               {playingId === selected.id ? <Square size={14} /> : <Play size={14} />}
-              {playingId === selected.id ? "Stop" : "Play"}
+              {playingId === selected.id ? tr("Stop") : tr("Play")}
             </button>
             <a className="m3-btn m3-btn-outlined" href={selected.url} download={`${selected.id}.wav`} style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}>
               <Download size={14} /> WAV
@@ -358,7 +361,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Scissors size={18} />
-          <strong style={{ fontSize: "0.9rem" }}>Audio tools</strong>
+          <strong style={{ fontSize: "0.9rem" }}>{tr("Audio tools")}</strong>
           <span style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)" }}>
             {selected ? `On ${selected.id}` : "Select a track first"} — always writes a copy
           </span>
@@ -367,7 +370,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
             <Filter size={14} /> {showTools ? "Hide" : "More controls"}
           </button>
           <button className="m3-btn m3-btn-outlined" onClick={refresh} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={14} /> {tr("Refresh")}
           </button>
         </div>
 
@@ -436,7 +439,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
 
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-          <strong style={{ fontSize: "0.9rem" }}>Tracks</strong>
+          <strong style={{ fontSize: "0.9rem" }}>{tr("Tracks")}</strong>
           <span style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)" }}>{tracks.length} saved in app/music</span>
           <span style={{ flex: 1 }} />
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.75rem" }}>
@@ -479,7 +482,7 @@ function MusicStudio({ showAlert = async () => {}, showConfirm = async () => {} 
               <button
                 className="m3-btn m3-btn-tonal"
                 onClick={(event) => { event.stopPropagation(); toggle(track); }}
-                title={playingId === track.id ? "Stop" : "Play"}
+                title={playingId === track.id ? tr("Stop") : tr("Play")}
                 style={{ width: 34, height: 34, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
               >
                 {playingId === track.id ? <Square size={14} /> : <Play size={14} />}

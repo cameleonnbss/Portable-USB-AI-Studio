@@ -6,6 +6,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2 } from "lucide-react";
+import { tr, useLanguage } from "../i18n";
 import {
   getDownloadProgress,
   getLlmStatus,
@@ -129,6 +130,8 @@ function TextChat({
   setIsLlmLoaded,
   plugins = null
 }) {
+  // Subscribes to the interface language, so these labels switch instantly.
+  useLanguage();
   const pluginGate = (key) => (plugins ? plugins[key]?.enabled !== false : true);
   const formatGenerationTime = (seconds) => {
     const value = Number(seconds) || 0;
@@ -1081,7 +1084,7 @@ function TextChat({
                   <div className="chat-empty-icon">
                     <Bot size={30} />
                   </div>
-                  <h3>Local AI Chat</h3>
+                  <h3>{tr("Local AI Chat")}</h3>
                   <p>Your private, offline AI assistant. Choose a GGUF model above and start a conversation — everything stays on your machine.</p>
                   {status.ready && (
                     <div className="chat-suggestions">

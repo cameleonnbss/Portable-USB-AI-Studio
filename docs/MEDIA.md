@@ -100,10 +100,14 @@ the audio tools of the Music Studio.
 
 * UI: **Music Studio → Generate track**
 * HTTP: `POST /api/music/generate {style, key, scale, tempo, bars, seed}`
-* Agent tool: `generate_music {style, key, scale, tempo, bars, seed}`
-  (needs the `media.audio` permission); the track lands in the Music Studio
-  library, ready to play, edit and export. `generate_sound` stays the effects
-  and short beds tool, so the agent picks the right one.
+* Agent tools (all need the `media.audio` permission):
+  `generate_music {style, key, scale, tempo, bars, seed}` composes a track;
+  `music_list {limit?}` lists the library with the ids to work on;
+  `process_music {id, fadeInMs?, fadeOutMs?, gainDb?, speed?, lowpassHz?,
+  highpassHz?, reverse?, loopSeconds?, trim?, normalize?}` applies the audio
+  tools and returns a new copy, leaving the original untouched.
+  `generate_sound` stays the effects and short beds tool, so the agent picks the
+  right one.
 
 ---
 

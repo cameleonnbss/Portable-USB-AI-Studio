@@ -7,6 +7,7 @@
 import React, { memo, useState, useRef, useCallback } from "react";
 import { Sparkles, Download, Copy, RefreshCw, Check, Sliders, Trash2, ImagePlus } from "lucide-react";
 import ImagePresets from "./ImagePresets";
+import { tr, useLanguage } from "../i18n";
 import { buildPresetPrompt, buildPresetNegative } from "../data/imagePresets";
 import { 
   generateImage, 
@@ -64,6 +65,8 @@ function Generator({
   textSettings,
   plugins = null,
 }) {
+  // Subscribes to the interface language, so these labels switch instantly.
+  useLanguage();
   const [outputImage, setOutputImage] = useState(null);
   const [outputSeed, setOutputSeed] = useState(null);
   const [genDuration, setGenDuration] = useState(null);
@@ -700,9 +703,9 @@ function Generator({
   return (
     <div className="workspace-area">
       <div className="workspace-title-section">
-        <h2 className="workspace-title">Generator Dashboard</h2>
+        <h2 className="workspace-title">{tr("Generator Dashboard")}</h2>
         <p className="workspace-subtitle">
-          Create high-fidelity images completely locally on your external drive.
+          {tr("Create high-fidelity images completely locally on your external drive.")}
         </p>
       </div>
 
@@ -712,13 +715,13 @@ function Generator({
           <div className="m3-card">
             <h3 className="m3-card-title">
               <Sparkles size={18} style={{ color: "var(--md-sys-color-primary)" }} />
-              Generation Workspace
+              {tr("Generation Workspace")}
             </h3>
 
             <div className="m3-field-group">
               {/* Prompt Textarea */}
               <div className="m3-text-field">
-                <label className="m3-text-field-label">Image Prompt</label>
+                <label className="m3-text-field-label">{tr("Image Prompt")}</label>
                 <textarea
                   className="m3-textarea"
                   value={prompt}
@@ -976,21 +979,21 @@ function Generator({
       {/* History / Gallery Grid */}
       <div className="gallery-section">
         <div className="gallery-header">
-          <h3 className="m3-card-title" style={{ marginBottom: 0 }}>Recent Outputs Gallery</h3>
+          <h3 className="m3-card-title" style={{ marginBottom: 0 }}>{tr("Recent Outputs Gallery")}</h3>
           {selectedGalleryItems.length > 0 && (
             <div className="gallery-selection-actions">
               <span className="gallery-selection-count">{selectedGalleryItems.length} selected</span>
               <button className="m3-btn m3-btn-tonal" onClick={useSelectedGalleryItem}>
                 <Check size={14} />
-                <span>Use</span>
+                <span>{tr("Use")}</span>
               </button>
               <button className="m3-btn m3-btn-outlined" onClick={downloadSelectedGalleryItems}>
                 <Download size={14} />
-                <span>Download</span>
+                <span>{tr("Download")}</span>
               </button>
               <button className="m3-btn m3-btn-error" onClick={deleteSelectedGalleryItems}>
                 <Trash2 size={14} />
-                <span>Delete</span>
+                <span>{tr("Delete")}</span>
               </button>
               <button className="m3-btn m3-btn-outlined" onClick={clearGallerySelection}>
                 Clear
@@ -1000,7 +1003,7 @@ function Generator({
         </div>
         {generatedImages.length === 0 ? (
           <div className="m3-card gallery-empty">
-            No images generated in this session yet. Everything will be saved directly on your external drive.
+            {tr("No images generated in this session yet. Everything will be saved directly on your external drive.")}
           </div>
         ) : (
           <>

@@ -7,6 +7,7 @@
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
 import { Clapperboard, Play, Trash2, Settings2, LoaderCircle, KeyRound, Video, Download, RefreshCw, Music2, Volume2, Wand2 } from "lucide-react";
 import { VIDEO_PRESETS, LOCAL_SIZES, LOOP_MODES, videoDuration, framePlanLength, applyVideoPreset } from "../data/videoPresets";
+import { tr, useLanguage } from "../i18n";
 import {
   getVideoConfig,
   saveVideoConfig,
@@ -25,6 +26,8 @@ import {
 const RATIOS = ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"];
 
 function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, plugins = null }) {
+  // Subscribes to the interface language, so these labels switch instantly.
+  useLanguage();
   const videoHistoryEnabled = plugins ? plugins.videoHistory?.enabled !== false : true;
   const [config, setConfig] = useState({
     provider: "local",
@@ -275,14 +278,14 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <Clapperboard size={22} />
-          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Video Generation</h2>
+          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>{tr("Video Generation")}</h2>
           <button
             className="m3-btn m3-btn-outlined"
             onClick={() => setConfigOpen(!configOpen)}
             aria-expanded={configOpen}
             style={{ display: "flex", alignItems: "center", gap: 6 }}
           >
-            <Settings2 size={15} /> Provider Settings
+            <Settings2 size={15} /> {tr("Provider Settings")}
           </button>
         </div>
 
@@ -671,7 +674,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
           </label>
           <button className="m3-btn m3-btn-filled" onClick={handleGenerate} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {busy ? <LoaderCircle size={16} className="progress-spinner" /> : <Play size={16} />}
-            {busy ? "Starting..." : "Generate Video"}
+            {busy ? tr("Starting...") : tr("Generate Video")}
           </button>
           <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
             {config.provider === "local"
@@ -685,7 +688,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
 
       {activeTasks.length > 0 && (
         <div className="m3-card" style={{ margin: 0 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Active Tasks</h3>
+          <h3 style={{ fontWeight: 700, marginBottom: 10 }}>{tr("Active Tasks")}</h3>
           {activeTasks.map((task) => (
             <div key={task.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--md-sys-color-outline-variant)" }}>
               <LoaderCircle size={16} className="progress-spinner" />
@@ -699,7 +702,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       {/* Failed tasks used to disappear silently — they are surfaced with their error. */}
       {failedTasks.length > 0 && (
         <div className="m3-card" style={{ margin: 0 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Failed Tasks</h3>
+          <h3 style={{ fontWeight: 700, marginBottom: 10 }}>{tr("Failed Tasks")}</h3>
           {failedTasks.map((task) => (
             <div key={task.id} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "8px 0", borderBottom: "1px solid var(--md-sys-color-outline-variant)", fontSize: "0.78rem" }}>
               <span style={{ fontWeight: 600 }}>{task.prompt?.slice(0, 80) || task.id}</span>
@@ -711,10 +714,10 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
 
       {videoHistoryEnabled && (
       <div className="m3-card" style={{ margin: 0 }}>
-        <h3 style={{ fontWeight: 700, marginBottom: 10 }}>Video History</h3>
+        <h3 style={{ fontWeight: 700, marginBottom: 10 }}>{tr("Video History")}</h3>
         {videos.length === 0 ? (
           <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>
-            No videos yet. Generated videos are saved to app/videos/ on your drive.
+            {tr("No videos yet. Generated videos are saved to app/videos/ on your drive.")}
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>

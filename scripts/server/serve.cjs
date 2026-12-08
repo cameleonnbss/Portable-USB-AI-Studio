@@ -1087,6 +1087,37 @@ const STUDIO_AGENT_TOOLS = {
       ].join("\n");
     },
   },
+  music_list: {
+    capability: "media.audio",
+    help: "music_list {limit?} — tracks in the Music Studio library, newest first, with the id to pass to process_music.",
+    run: async (input = {}) => {
+      const limit = Math.max(1, Math.min(50, Number(input.limit) || 10));
+      const tracks = listMusicTracks().slice(0, limit).map((track) => ({
+        id: track.id,
+        kind: track.kind,
+        style: track.style,
+        key: track.key,
+        scale: track.scale,
+        tempo: track.tempo,
+        bars: track.bars,
+        durationSeconds: track.durationSeconds,
+        seed: track.seed,
+        editedFrom: track.editedFrom,
+        file: track.url,
+      }));
+      if (!tracks.length) return "The Music Studio library is empty — generate a track with generate_music first.";
+      return JSON.stringify({ count: tracks.length, tracks }, null, 2);
+    },
+  },
+  process_music: {
+    capability: "media.audio",
+    help: "process_music {id, trim?, fadeInMs?, fadeOutMs?, fadeCurve?, gainDb?, speed?, lowpassHz?, highpassHz?, reverse?, loopSeconds?, normalize?} — apply the Music Studio audio tools to a saved track and return a new copy; the original is untouched.",
+    run: async (input = {}) => {
+      const track = musicLibrary.processSavedTrack(MUSIC_DIR, input);
+      pushServerLog(`Music edited by the agent: ${track.id}`, "audio");
+      return `Edited track ready: ${track.id} (${track.url}) — ${track.durationSeconds}s, edited from ${track.editedFrom}. The original is untouched; both are in the Music Studio library.`;
+    },
+  },
   render_local_video: {
     capability: "media.video",
     reviewed: true,
@@ -11546,44 +11577,8 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
-      const { meta, audioPath } = readMusicTrack(body.id);
-      const decoded = audioEngine.decodeWav(fs.readFileSync(audioPath));
-      const ops = {
-        trim: body.trim !== false,
-        threshold: body.threshold,
-        padMs: body.padMs,
-        fadeInMs: Number(body.fadeInMs) || 0,
-        fadeOutMs: Number(body.fadeOutMs) || 0,
-        fadeCurve: ["linear", "exponential", "logarithmic"].includes(body.fadeCurve) ? body.fadeCurve : "linear",
-        speed: Number(body.speed) || 1,
-        gainDb: Number(body.gainDb) || 0,
-        lowpassHz: Number(body.lowpassHz) || 0,
-        highpassHz: Number(body.highpassHz) || 0,
-        reverse: Boolean(body.reverse),
-        loopSeconds: Number(body.loopSeconds) || 0,
-        normalize: body.normalize !== false,
-        peak: Number(body.peak) || 0.89,
-      };
-      const processed = audioEngine.processAudio({ left: decoded.left, right: decoded.right }, decoded.sampleRate, ops);
-      if (!processed.left.length) throw new Error("The result is empty — check the trim settings.");
-      const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
-      const id = `${meta.id}_edit_${stamp}_${Math.random().toString(36).slice(2, 6)}`;
-      const audioFile = `${id}.wav`;
-      fs.writeFileSync(path.join(MUSIC_DIR, audioFile), audioEngine.encodeWav(audioEngine.interleave(processed.left, processed.right), decoded.sampleRate, 2));
-      const newMeta = {
-        ...meta,
-        id,
-        audioFile,
-        kind: "edited",
-        editedFrom: meta.id,
-        ops,
-        durationSeconds: Number((processed.left.length / decoded.sampleRate).toFixed(2)),
-        analysis: audioEngine.analyze(processed.left, processed.right),
-        peaks: audioEngine.waveformPeaks(processed.left, processed.right, 160),
-        createdAt: new Date().toISOString(),
-      };
-      writeJsonFileSafe(path.join(MUSIC_DIR, `${id}.json`), newMeta);
-      return json(res, 200, { ok: true, track: musicTrackFromMeta(newMeta), tracks: listMusicTracks() });
+      const track = musicLibrary.processSavedTrack(MUSIC_DIR, body);
+      return json(res, 200, { ok: true, track: musicTrackFromMeta(track), tracks: listMusicTracks() });
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
     }

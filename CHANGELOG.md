@@ -4,6 +4,22 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.31.0] — 2026-12-08
+
+### Added
+
+- **Translated screens** (`tr()` in `app/frontend/src/i18n/index.js`): the
+  Image Generator, Video Generator, Gallery, Music Studio and Text Chat screens
+  now go through the catalog, and each of them subscribes to the language with
+  `useLanguage()` so a change applies without leaving the tab. Screens are
+  translated label by label: an unknown sentence returns unchanged, so a
+  half-translated screen never shows a key.
+- **`music_list` and `process_music` agent tools**: the agent can list the Music
+  Studio library and apply the audio tools (trim, fades, gain, speed, filters,
+  reverse, loop, normalise) to a track, always writing a new copy.
+  `processSavedTrack` in `scripts/server/music-library.cjs` now backs both the
+  HTTP route and the tool, so the two cannot drift.
+
 ## [1.30.0] — 2026-12-08
 
 ### Added

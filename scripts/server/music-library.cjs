@@ -89,10 +89,80 @@ function createMusicTrack(dir, input = {}, options = {}) {
   return saveMusicTrack(dir, buildMusicTrack(input, options));
 }
 
+/** Read a saved track's metadata and the WAV that goes with it. */
+function readSavedTrack(dir, id) {
+  const safe = path.basename(String(id || "").replace(/\.json$/i, ""));
+  if (!safe) throw new Error("Missing track id.");
+  const metaPath = path.join(dir, `${safe}.json`);
+  if (!fs.existsSync(metaPath)) throw new Error("Track not found.");
+  const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+  const audioPath = path.join(dir, path.basename(String(meta.audioFile || "")));
+  if (!fs.existsSync(audioPath)) throw new Error("Track audio is missing.");
+  return { meta, audioPath };
+}
+
+/** The processing options, with the same defaults the studio form sends. */
+function normalizeProcessOps(input = {}) {
+  return {
+    trim: input.trim !== false,
+    threshold: input.threshold,
+    padMs: input.padMs,
+    fadeInMs: Number(input.fadeInMs) || 0,
+    fadeOutMs: Number(input.fadeOutMs) || 0,
+    fadeCurve: ["linear", "exponential", "logarithmic"].includes(input.fadeCurve) ? input.fadeCurve : "linear",
+    speed: Number(input.speed) || 1,
+    gainDb: Number(input.gainDb) || 0,
+    lowpassHz: Number(input.lowpassHz) || 0,
+    highpassHz: Number(input.highpassHz) || 0,
+    reverse: Boolean(input.reverse),
+    loopSeconds: Number(input.loopSeconds) || 0,
+    normalize: input.normalize !== false,
+    peak: Number(input.peak) || 0.89,
+  };
+}
+
+/**
+ * Apply the audio tools to a saved track and write the result as a new track.
+ * The original WAV and metadata are never touched, exactly like the UI.
+ */
+function processSavedTrack(dir, input = {}, options = {}) {
+  const audio = options.audio || audioEngine;
+  const { meta, audioPath } = readSavedTrack(dir, input.id);
+  const decoded = audio.decodeWav(fs.readFileSync(audioPath));
+  const ops = normalizeProcessOps(input);
+  const processed = audio.processAudio({ left: decoded.left, right: decoded.right }, decoded.sampleRate, ops);
+  if (!processed.left.length) throw new Error("The result is empty — check the trim settings.");
+  const stamp = options.stamp || timestamp();
+  const id = `${meta.id}_edit_${stamp}_${(options.random || Math.random)().toString(36).slice(2, 6)}`.replace(/[^a-z0-9_-]/gi, "");
+  const audioFile = `${id}.wav`;
+  const track = {
+    ...meta,
+    id,
+    audioFile,
+    kind: "edited",
+    editedFrom: meta.id,
+    ops,
+    durationSeconds: Number((processed.left.length / decoded.sampleRate).toFixed(2)),
+    analysis: audio.analyze(processed.left, processed.right),
+    peaks: audio.waveformPeaks(processed.left, processed.right, 160),
+    createdAt: (options.date || new Date()).toISOString(),
+    url: `/music/${encodeURIComponent(audioFile)}`,
+  };
+  fs.writeFileSync(path.join(dir, audioFile), audio.encodeWav(audio.interleave(processed.left, processed.right), decoded.sampleRate, 2));
+  const metaFile = `${id}.json`;
+  const tmp = path.join(dir, `${metaFile}.tmp`);
+  fs.writeFileSync(tmp, JSON.stringify(track, null, 2), "utf8");
+  fs.renameSync(tmp, path.join(dir, metaFile));
+  return track;
+}
+
 module.exports = {
   timestamp,
   trackId,
   buildMusicTrack,
   saveMusicTrack,
   createMusicTrack,
+  readSavedTrack,
+  normalizeProcessOps,
+  processSavedTrack,
 };
