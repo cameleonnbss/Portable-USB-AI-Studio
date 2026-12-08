@@ -287,6 +287,75 @@ html[data-theme^="dark"] {
   font-size: var(--ui-section);
 }
 
+/* ── Bespoke screens: keep their heroes from being squashed ──────────────── */
+
+/* Coach Studio and the Control Center put their hero in a fixed-height flex
+   column; as a flex child it was allowed to shrink, so the banner collapsed to
+   a 42–46 px sliver with the title half cut off. */
+.coach-hero,
+.sc-hero {
+  flex: 0 0 auto;
+}
+
+/* A disabled secondary action still has to be readable. */
+.m3-btn-secondary:disabled {
+  opacity: 1;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  border-color: var(--border-color);
+}
+
+/* Control Center uses its own card and chip vocabulary; align it with the rest. */
+.sc-card {
+  padding: var(--ui-card-pad);
+  gap: var(--ui-space-3);
+  border-radius: var(--ui-radius);
+  border-color: var(--border-color);
+  background: var(--md-sys-color-surface);
+  box-shadow: var(--ui-shadow);
+}
+
+.sc-card h3 {
+  font-size: var(--ui-section);
+}
+
+.sc-card .sc-sub {
+  font-size: var(--ui-meta);
+  opacity: 1;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sc-auto {
+  border-radius: var(--ui-radius-control);
+  border-color: var(--border-color);
+}
+
+.sc-perm-label b {
+  font-size: var(--ui-body);
+}
+
+.sc-perm-label span {
+  font-size: var(--ui-meta);
+  opacity: 1;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sc-btn:disabled {
+  opacity: 1;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sc-btn.danger:disabled {
+  color: color-mix(in srgb, var(--md-sys-color-error) 80%, var(--md-sys-color-on-surface-variant));
+}
+
+/* Video screen: its page title sits in a card and was 28 px against 22 px
+   everywhere else. */
+.m3-card h2 {
+  font-size: 1.32rem;
+  letter-spacing: -0.02em;
+}
+
 /* ── Install: one row shape for components and engines ───────────────────── */
 
 .status-row {

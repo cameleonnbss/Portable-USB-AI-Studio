@@ -4,6 +4,38 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.39.0] — 2026-12-08
+
+### Fixed
+
+- **Coach Studio and Control Center opened with their header cut in half.** Both
+  put a hero banner in a fixed-height flex column; as a flex child it was allowed
+  to shrink, so the banner collapsed to a 42–46 px sliver and the title/description
+  were clipped. They no longer shrink: the full hero, its KPI tiles and its chips
+  are visible on first paint.
+- **Disabled secondary buttons were unreadable.** Code Agent's example prompts,
+  style presets and other chips rendered at 45 % opacity; they keep their shape
+  and full-contrast label now, with the muted surface carrying the disabled state
+  instead of transparency.
+- **"Free all memory" was pale red on white.** Disabled danger buttons in the
+  Control Center now use a readable red/grey mix instead of a 50 % opacity red.
+
+### Changed
+
+- Control Center cards joined the shared system: 20 px padding, 14 px radius,
+  16 px titles, body/meta sizes and the same soft border and shadow as every
+  other card.
+- The Video screen's title was 28 px inside a card while every page title is
+  22 px; it is now 1.32 rem, and the Code Agent examples wrap instead of being
+  clipped to one line.
+
+### Verified
+
+- Contrast measured in the Cyberpunk dark theme on the Generator: subtitle 8.9:1,
+  output placeholder 8.4:1, chips 7.7:1 — all above AA.
+- Screens reviewed in the cloud browser: Coach Studio, Control Center, Code Agent,
+  Video, Studio Agent, Image (light and Cyberpunk) and 390 px mobile.
+
 ## [1.38.0] — 2026-12-08
 
 ### Changed

@@ -735,7 +735,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
                   key={example}
                   type="button"
                   className="m3-btn m3-btn-secondary"
-                  style={{ fontSize: "0.75rem", textAlign: "left" }}
+                  style={{ textAlign: "left", whiteSpace: "normal", height: "auto", minHeight: "30px", padding: "6px 12px" }}
                   onClick={() => handleSend(example)}
                   disabled={busy || running || !llmReady}
                 >
