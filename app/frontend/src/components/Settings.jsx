@@ -10,7 +10,7 @@ import {
   ChevronDown, Image, Type, Settings2, Gauge, Brain, Sparkles,
   Monitor, HardDrive, MemoryStick, Thermometer, Hash, Layers,
   ChevronRight, Box, Wand2, Lightbulb, RotateCcw, Check, Palette, Volume2,
-  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck
+  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck, Globe
 } from "lucide-react";
 import {
   stopServer,
@@ -34,6 +34,7 @@ import {
   installStagedUpdate,
 } from "../services/api";
 import { THEMES } from "../themes";
+import { LANGUAGES, setLanguage as applyLanguage, t as translate } from "../i18n";
 
 const ASPECT_RATIOS = [
   { id: "1:1", label: "1:1 Square", width: 512, height: 512, sdxl_width: 1024, sdxl_height: 1024, desc: "Social posts & avatars" },
@@ -258,6 +259,7 @@ function Settings({
   setTheme,
   fontSize,
   setFontSize,
+  language = "en",
 }) {
   const [llmStatus, setLlmStatus] = useState({ ready: false, settings: {} });
   const [llmBackends, setLlmBackends] = useState({ available: [], candidates: [] });
@@ -827,7 +829,7 @@ function Settings({
     <>
       <SectionHeader 
         icon={Image} 
-        title="Image Generation" 
+        title={translate("settings.image")} 
         count={4}
         color="#3b82f6"
         isExpanded={expandedSections.image}
@@ -1112,7 +1114,7 @@ function Settings({
     <>
       <SectionHeader 
         icon={Type} 
-        title="Text Generation" 
+        title={translate("settings.text")} 
         count={5}
         color="#8b5cf6"
         isExpanded={expandedSections.text}
@@ -1456,7 +1458,7 @@ function Settings({
       <>
         <SectionHeader 
           icon={Volume2} 
-          title="Speech Transcription" 
+          title={translate("settings.speech")} 
           count={4}
           color="#10b981"
           isExpanded={expandedSections.speech}
@@ -1580,7 +1582,7 @@ function Settings({
       <>
         <SectionHeader
           icon={Volume2}
-          title="Text to Speech"
+          title={translate("settings.tts")}
           count={2}
           color="#8b5cf6"
           isExpanded={expandedSections.tts}
@@ -1659,7 +1661,7 @@ function Settings({
       <>
         <SectionHeader
           icon={DatabaseBackup}
-          title="Backup & Restore"
+          title={translate("settings.backup")}
           count={3}
           color="#0ea5e9"
           isExpanded={expandedSections.backup}
@@ -1804,7 +1806,7 @@ function Settings({
     <>
       <SectionHeader
         icon={RefreshCw}
-        title="Updates & Version"
+        title={translate("settings.updates")}
         count={3}
         color="#f59e0b"
         isExpanded={expandedSections.update}
@@ -2000,8 +2002,8 @@ function Settings({
     <>
       <SectionHeader 
         icon={Palette} 
-        title="Appearance & Themes" 
-        count={2}
+        title={translate("settings.appearance")} 
+        count={3}
         color="var(--md-sys-color-primary)"
         isExpanded={expandedSections.appearance}
         onToggle={() => toggleSection("appearance")}
@@ -2010,10 +2012,39 @@ function Settings({
       {expandedSections.appearance && (
         <div className="settings-expanded-content">
           <div className="settings-subsection">
+            {/* Interface language Sub-section */}
+            <div className="settings-subsection-title">
+              <Globe size={16} />
+              {translate("settings.language")}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}>
+              {LANGUAGES.map((entry) => {
+                const isActive = language === entry.id;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className={isActive ? "m3-btn m3-btn-filled" : "m3-btn m3-btn-outlined"}
+                    onClick={() => applyLanguage(entry.id)}
+                    aria-pressed={isActive}
+                    style={{ fontSize: "0.78rem", height: "34px", display: "flex", alignItems: "center", gap: "6px" }}
+                  >
+                    {isActive && <Check size={13} strokeWidth={3} />}
+                    {entry.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
+              {translate("settings.languageHint")}
+            </span>
+
+            <div style={{ height: "1px", background: "var(--border-color)", margin: "24px 0" }} />
+
             {/* Color Themes Sub-section */}
             <div className="settings-subsection-title">
               <Palette size={16} />
-              Color Themes
+              {translate("settings.colorThemes")}
             </div>
             <div style={{
               display: "grid",
@@ -2087,11 +2118,11 @@ function Settings({
             {/* Text & Interface Size Sub-section */}
             <div className="settings-subsection-title">
               <Type size={16} />
-              Text & Interface Size
+              {translate("settings.textSize")}
             </div>
             <div className="m3-slider-group" style={{ maxWidth: "480px", marginTop: "14px" }}>
               <div className="m3-slider-header">
-                <span className="m3-slider-label">Font Size</span>
+                <span className="m3-slider-label">{translate("settings.fontSize")}</span>
                 <span className="settings-value-badge">{fontSize || 16}px</span>
               </div>
               <input
@@ -2105,7 +2136,7 @@ function Settings({
                 style={getSliderStyle(fontSize || 16, 12, 24)}
               />
               <span className="settings-option-desc">
-                Adjusts the global font size of the application text, including chat replies and settings labels. Default is 16px.
+                {translate("settings.fontSizeHint")}
               </span>
             </div>
           </div>
@@ -2118,9 +2149,9 @@ function Settings({
     <div className="workspace-area">
       {/* Page Header */}
       <div className="workspace-title-section">
-        <h2 className="workspace-title">Settings & Parameters</h2>
+        <h2 className="workspace-title">{translate("settings.title")}</h2>
         <p className="workspace-subtitle">
-          Configure your AI models for optimal performance.
+          {translate("settings.subtitle")}
         </p>
       </div>
 

@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Sidebar from "./components/Sidebar";
-import { t } from "./i18n";
+import { t, useLanguage } from "./i18n";
 import TopStatusBar from "./components/TopStatusBar";
 import Generator from "./components/Generator";
 import ModelManager from "./components/ModelManager";
@@ -42,6 +42,8 @@ function App() {
   const dialogResolverRef = useRef(null);
   const dialogRef = useRef(null);
   const [dialog, setDialog] = useState(null);
+  // Re-renders the navigation and the screens the moment the language changes.
+  const language = useLanguage();
 
   const closeDialog = useCallback((value) => {
     const resolver = dialogResolverRef.current;
@@ -831,8 +833,9 @@ function App() {
       setShowTtsHistory={setShowTtsHistory}
       onDeleteTtsOutput={handleDeleteTtsOutput}
       plugins={plugins}
+      language={language}
     />
-  ), [sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins]);
+  ), [sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language]);
 
   const handleStopServer = useCallback(async () => {
     if (!serverRunning || isStoppingServer) return;
@@ -1110,6 +1113,7 @@ function App() {
             setTheme={setTheme}
             fontSize={fontSize}
             setFontSize={setFontSize}
+            language={language}
           />
         </div>
       </div>

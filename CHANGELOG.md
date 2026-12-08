@@ -4,6 +4,29 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.30.0] — 2026-12-08
+
+### Added
+
+- **Interface language** (`app/frontend/src/i18n/index.js`): a keyed catalog
+  for English, French, Spanish, German, Italian, Portuguese, Arabic, Chinese and
+  Japanese, with `useLanguage()` so the navigation and the agent screen switch
+  instantly instead of after a reload. **Settings → Appearance → Language**
+  picks the language; a missing entry falls back to English rather than showing
+  a raw key. The navigation, the sidebar footer, the settings page and the Code
+  Agent screen are translated.
+- **`generate_music` agent tool** (`scripts/server/music-library.cjs`): the
+  agent can now compose a full track (lo-fi, synthwave, ambient, chiptune) with
+  chords, bass, drums and a lead, and it lands in the Music Studio library with
+  its waveform, analysis and MIDI export. `generate_sound` keeps the effects and
+  short beds and now says so, so the agent does not confuse the two.
+
+### Changed
+
+- `POST /api/music/generate` and the new tool share one code path
+  (`buildMusicTrack` + `saveMusicTrack`), so a track made by the agent is
+  byte-for-byte the same shape as one made by hand.
+
 ## [1.24.0] — 2026-12-07
 
 ### Added

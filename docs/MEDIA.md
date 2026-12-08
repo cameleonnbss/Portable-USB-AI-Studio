@@ -92,6 +92,19 @@ rain, thunder, wind, birds, city, engine, heartbeat, applause.
 * Agent tool: `generate_sound {effect}` or `generate_sound {style, seconds}`
   (needs the `media.audio` permission).
 
+### Music tracks
+
+Four styles (lo-fi, synthwave, ambient, chiptune) rendered offline with chords,
+bass, drums and a lead, saved in `app/music` with a waveform, a MIDI export and
+the audio tools of the Music Studio.
+
+* UI: **Music Studio → Generate track**
+* HTTP: `POST /api/music/generate {style, key, scale, tempo, bars, seed}`
+* Agent tool: `generate_music {style, key, scale, tempo, bars, seed}`
+  (needs the `media.audio` permission); the track lands in the Music Studio
+  library, ready to play, edit and export. `generate_sound` stays the effects
+  and short beds tool, so the agent picks the right one.
+
 ---
 
 ## 3. Agent terminals for the CLIs you already have

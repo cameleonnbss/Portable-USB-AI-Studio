@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useEffect, useState } from "react";
+import { t } from "../i18n";
 import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit } from "lucide-react";
 
 function formatSidebarDate(value) {
@@ -39,6 +40,7 @@ function Sidebar({
   setShowTtsHistory,
   onDeleteTtsOutput,
   plugins = null,
+  language = "en",
 }) {
   const videoEnabled = plugins?.videoGeneration?.enabled !== false;
 
@@ -74,7 +76,7 @@ function Sidebar({
             onClick={() => setActiveTab("generator")}
           >
             <Image size={20} />
-            <span>Image Generator</span>
+            <span>{t("nav.image")}</span>
           </div>
           )}
 
@@ -87,7 +89,7 @@ function Sidebar({
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <MessageSquare size={20} />
-                <span>Text Chat</span>
+                <span>{t("nav.chat")}</span>
               </div>
               {plugins?.chatHistory?.enabled !== false && (
               <button
@@ -205,7 +207,7 @@ function Sidebar({
               onClick={() => setActiveTab("coach")}
             >
               <Target size={20} />
-              <span>Coach Studio</span>
+              <span>{t("nav.coach")}</span>
             </div>
           )}
 
@@ -218,7 +220,7 @@ function Sidebar({
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <Mic size={20} />
-                <span>Speech Transcriber</span>
+                <span>{t("nav.speech")}</span>
               </div>
               {plugins?.speechHistory?.enabled !== false && (
               <button
@@ -343,7 +345,7 @@ function Sidebar({
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <Volume2 size={20} />
-                <span>Text to Speech</span>
+                <span>{t("nav.tts")}</span>
               </div>
               {plugins?.ttsHistory?.enabled !== false && (
               <button
@@ -465,7 +467,7 @@ function Sidebar({
               onClick={() => setActiveTab("video")}
             >
               <Clapperboard size={20} />
-              <span>Video Generator</span>
+              <span>{t("nav.video")}</span>
             </div>
           )}
 
@@ -475,7 +477,7 @@ function Sidebar({
               onClick={() => setActiveTab("music")}
             >
               <Music size={20} />
-              <span>Music Studio</span>
+              <span>{t("nav.music")}</span>
             </div>
           )}
 
@@ -484,7 +486,7 @@ function Sidebar({
             onClick={() => setActiveTab("gallery")}
           >
             <Images size={20} />
-            <span>Gallery</span>
+            <span>{t("nav.gallery")}</span>
           </div>
 
           {plugins?.studioControl?.enabled !== false && (
@@ -493,7 +495,7 @@ function Sidebar({
             onClick={() => setActiveTab("control")}
           >
             <Gauge size={20} />
-            <span>Control Center</span>
+            <span>{t("nav.control")}</span>
           </div>
           )}
 
@@ -502,7 +504,7 @@ function Sidebar({
             onClick={() => setActiveTab("models")}
           >
             <FolderDown size={20} />
-            <span>Model Manager</span>
+            <span>{t("nav.models")}</span>
           </div>
 
           <div
@@ -510,7 +512,7 @@ function Sidebar({
             onClick={() => setActiveTab("server")}
           >
             <Server size={20} />
-            <span>Server</span>
+            <span>{t("nav.server")}</span>
           </div>
 
           <div
@@ -518,7 +520,7 @@ function Sidebar({
             onClick={() => setActiveTab("terminal")}
           >
             <Terminal size={20} />
-            <span>Terminal</span>
+            <span>{t("nav.terminal")}</span>
           </div>
 
           <div
@@ -526,7 +528,7 @@ function Sidebar({
             onClick={() => setActiveTab("install")}
           >
             <PackageCheck size={20} />
-            <span>Install &amp; History</span>
+            <span>{t("nav.install")}</span>
           </div>
 
           <div
@@ -534,7 +536,7 @@ function Sidebar({
             onClick={() => setActiveTab("plugins")}
           >
             <Puzzle size={20} />
-            <span>Plugins</span>
+            <span>{t("nav.plugins")}</span>
           </div>
 
           <div
@@ -542,7 +544,7 @@ function Sidebar({
             onClick={() => setActiveTab("code")}
           >
             <Code2 size={20} />
-            <span>Code Agent</span>
+            <span>{t("nav.code")}</span>
           </div>
 
           {plugins?.agents?.enabled !== false && (
@@ -551,7 +553,7 @@ function Sidebar({
               onClick={() => setActiveTab("agents")}
             >
               <Bot size={20} />
-              <span>AI Agents</span>
+              <span>{t("nav.agents")}</span>
             </div>
           )}
 
@@ -560,7 +562,7 @@ function Sidebar({
             onClick={() => setActiveTab("agent-studio")}
           >
             <BrainCircuit size={20} />
-            <span>Studio Agent</span>
+            <span>{t("nav.studioAgent")}</span>
           </div>
 
           <div
@@ -568,7 +570,7 @@ function Sidebar({
             onClick={() => setActiveTab("settings")}
           >
             <Settings size={20} />
-            <span>Settings</span>
+            <span>{t("nav.settings")}</span>
           </div>
         </div>
       </div>
@@ -577,7 +579,7 @@ function Sidebar({
       <div className="sidebar-footer">
         <div className="sidebar-specs-header">
           <Terminal size={12} />
-          <span>Host Specifications</span>
+          <span>{t("sidebar.hostSpecs")}</span>
         </div>
         <div className="sidebar-specs-item" title={specs.cpu_name}>
           CPU: {specs.cpu_name}
@@ -591,8 +593,8 @@ function Sidebar({
         <div className="sidebar-specs-os">
           OS: {specs.os_name}
         </div>
-        <div className="sidebar-specs-os" title="Portable AI Studio version">
-          Studio {studioVersion || "—"}
+        <div className="sidebar-specs-os" title={t("sidebar.studioVersion")}>
+          {t("sidebar.studio")} {studioVersion || "—"}
         </div>
       </div>
     </div>

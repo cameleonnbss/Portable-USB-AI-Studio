@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 import {
   Bot, Send, Square, RotateCcw, FolderOpen, ShieldCheck, ShieldAlert,
   Terminal, FileText, Search, Globe, CheckCircle2, XCircle, LoaderCircle, Sparkles,
@@ -474,7 +475,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <Bot size={20} style={{ color: "var(--md-sys-color-primary)", flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: "0.95rem", fontWeight: 600, lineHeight: 1.25 }}>Studio Code Agent</div>
+            <div style={{ fontSize: "0.95rem", fontWeight: 600, lineHeight: 1.25 }}>{t("agent.title")}</div>
             <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginTop: "2px", flexWrap: "wrap" }}>
               <span
                 style={{
@@ -512,7 +513,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
               title="What this agent may do: models, media, files, shell, network"
             >
               <ShieldCheck size={14} />
-              <span>Permissions {grantedCount}/{capabilities.length}</span>
+              <span>{t("agent.permissions")} {grantedCount}/{capabilities.length}</span>
             </button>
             <button
               type="button"
@@ -522,7 +523,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
               title="Choose the model server the agent thinks with"
             >
               <Server size={14} />
-              <span>Model source</span>
+              <span>{t("agent.modelSource")}</span>
             </button>
             <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "30px" }} onClick={handleNew} disabled={busy}>
               <RotateCcw size={14} />
@@ -622,10 +623,10 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           <div style={{ marginTop: "12px", padding: "12px", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface-variant)", display: "flex", flexDirection: "column", gap: "10px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.82rem", fontWeight: 600, flexWrap: "wrap" }}>
               <PlugZap size={15} />
-              <span>Agent model server</span>
+              <span>{t("agent.server")}</span>
               <span style={{ flex: 1 }} />
               <span style={{ fontSize: "0.71rem", fontWeight: 400, color: "var(--md-sys-color-outline)" }}>
-                {usedModel ? `In use: ${usedModel}` : "Nothing loaded"}
+                {usedModel ? `${t("agent.inUse")}: ${usedModel}` : t("agent.nothingLoaded")}
               </span>
             </div>
             <div style={{ fontSize: "0.73rem", color: "var(--md-sys-color-outline)" }}>
@@ -646,7 +647,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
                   onClick={() => handleSaveServer({ baseUrl: "", model: "", clearApiKey: true })}
                   disabled={serverSaving}
                 >
-                  Forget it
+                  {t("agent.forgetIt")}
                 </button>
               </div>
             )}
@@ -707,10 +708,10 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
         )}
         {!llmReady && (
           <div style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "var(--md-shape-corner-medium)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", fontSize: "0.82rem", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            <span>Load a GGUF text model in Model Manager, or set an agent model server above (Ollama, LM Studio…).</span>
+            <span>{t("agent.loadModelWarning")}</span>
             <button type="button" className="m3-btn m3-btn-secondary" onClick={() => setActiveTab("models")}>
               <FolderOpen size={14} />
-              <span>Open Model Manager</span>
+              <span>{t("agent.openModels")}</span>
             </button>
           </div>
         )}
@@ -724,10 +725,9 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
 
         {messages.length === 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "flex-start", justifyContent: "center", height: "100%", opacity: 0.9 }}>
-            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>Give it a coding task</div>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{t("agent.emptyTitle")}</div>
             <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)", maxWidth: "560px" }}>
-              It can list and read files, write and edit them, search the project, run commands, search the web
-              and fetch pages. Ask it to explain code, fix a failing test, or add a feature.
+              {t("agent.emptyBody")}
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               {EXAMPLES.map((example) => (
@@ -755,10 +755,10 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
             if (!visible) return null;
             return (
               <div key={`assistant-${index}`} style={{ alignSelf: "flex-start", maxWidth: "92%" }}>
-                <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px" }}>Agent</div>
+                <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px" }}>{t("agent.roleAgent")}</div>
                 {message.reasoning ? (
                   <details style={{ marginBottom: "6px", fontSize: "0.75rem", opacity: 0.85 }}>
-                    <summary style={{ cursor: "pointer" }}>Reasoning</summary>
+                    <summary style={{ cursor: "pointer" }}>{t("agent.reasoning")}</summary>
                     <div style={{ whiteSpace: "pre-wrap", padding: "6px 10px", borderLeft: "2px solid var(--md-sys-color-outline)", marginTop: "4px" }}>
                       {message.reasoning}
                     </div>
@@ -778,7 +778,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           }
           return (
             <div key={`user-${index}`} style={{ alignSelf: "flex-end", maxWidth: "92%" }}>
-              <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px", textAlign: "right" }}>You</div>
+              <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px", textAlign: "right" }}>{t("agent.roleYou")}</div>
               <div
                 style={{
                   padding: "10px 14px", borderRadius: "var(--md-shape-corner-large)",
