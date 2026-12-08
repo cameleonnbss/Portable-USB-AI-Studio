@@ -4,6 +4,36 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.32.0] — 2026-12-08
+
+### Added
+
+- **`gallery_list` and `gallery_delete` agent tools**: the agent can finally
+  see the images it generated (prompt, model, seed, size, metadata file) and
+  clean them up. Listing is gated by `media.image`; deletion needs
+  `files.write` and always asks first, with the file names in the preview.
+- **Right-to-left Arabic** (`App.jsx`): the document direction and `lang` now
+  follow the chosen language, so Arabic mirrors the layout instead of showing
+  Arabic text inside a left-to-right page.
+- **Translated remaining screens**: Model Manager (title, the four model
+  libraries, local import), Control Center, Install & Components, Plugins, Local
+  Server, Terminal, AI Agents, Coach profile, plus their subtitles and
+  "Save Changes".
+
+### Changed
+
+- **The i18n catalog is now testable data** (`app/frontend/src/i18n/catalog.mjs`):
+  the languages, the 60 keyed entries and the phrase catalog moved out of the
+  React module, and `index.js` keeps only localStorage, the subscription and
+  `useLanguage()`. `scripts/tests/i18n.test.cjs` now proves that all nine
+  languages carry every key, that no translation is empty, that no language
+  invents a key English does not have, and that unknown sentences fall back
+  unchanged.
+- `scripts/tests/agent-tools.test.cjs` turns the tool registry into a contract:
+  every tool must declare a capability, help text and a run function, and the
+  destructive tools must keep their approval gate.
+- `docs/AGENT.md` documents all 25 studio tools with their permissions.
+
 ## [1.31.0] — 2026-12-08
 
 ### Added

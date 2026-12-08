@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
+import { tr, useLanguage } from "../i18n";
 import { Server, RefreshCw, Square, Play, RotateCcw, AlertTriangle, LoaderCircle, Trash2 } from "lucide-react";
 import { getServerStatus, stopLlm, startLlm } from "../services/api";
 
@@ -15,6 +16,7 @@ const KIND_COLOR = {
 };
 
 function ServerTab({ showAlert = async () => {} }) {
+  useLanguage();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyLlm, setBusyLlm] = useState(false);
@@ -86,10 +88,10 @@ function ServerTab({ showAlert = async () => {} }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: 20, overflow: "auto", height: "100%" }}>
       <div>
         <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-          <Server size={20} color="var(--md-sys-color-primary)" /> Local Server
+          <Server size={20} color="var(--md-sys-color-primary)" /> {tr("Local Server")}
         </h2>
         <p style={{ color: "var(--md-sys-color-on-surface-variant)", margin: "4px 0 0" }}>
-          Status of the local runtimes (llama.cpp, Stable Diffusion, whisper, Kokoro), their ports, and a live log tail.
+          {tr("Status of the local runtimes (llama.cpp, Stable Diffusion, whisper, Kokoro), their ports, and a live log tail.")}
         </p>
       </div>
 

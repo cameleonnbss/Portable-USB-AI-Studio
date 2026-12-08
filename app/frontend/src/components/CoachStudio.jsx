@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { tr, useLanguage } from "../i18n";
 import {
   Activity, Award, BookOpen, Brain, CalendarDays, Check, ChevronDown, Circle, Clock,
   Dumbbell, Flame, Gauge, HeartPulse, Layers, LoaderCircle, Moon, Plus, Plug, PlugZap,
@@ -138,6 +139,7 @@ function RichText({ text }) {
 }
 
 function CoachStudio({ showAlert }) {
+  useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -1030,7 +1032,7 @@ function CoachStudio({ showAlert }) {
       {profileOpen && profileDraft && (
         <div className="coach-sheet-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setProfileOpen(false); }}>
           <div className="coach-sheet" role="dialog" aria-modal="true" aria-label="Coach profile">
-            <h2><User size={17} /> Your profile</h2>
+            <h2><User size={17} /> {tr("Your profile")}</h2>
             <div className="coach-sheet-grid">
               <label className="coach-field">
                 <span className="coach-label">Name</span>

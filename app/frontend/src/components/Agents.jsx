@@ -5,11 +5,13 @@
  */
 
 import React, { memo, useState, useEffect, useCallback, useRef } from "react";
+import { tr, useLanguage } from "../i18n";
 import { Bot, Terminal, LoaderCircle, RefreshCw, DownloadCloud, Play, ChevronDown, Zap, Plug, PlugZap } from "lucide-react";
 import { getAgents, runAgent, getAgentTasks, installAgent, connectAgent } from "../services/api";
 import CliAgentsPanel from "./CliAgentsPanel";
 
 function Agents({ showAlert, plugins = null }) {
+  useLanguage();
   const oneClickEnabled = plugins ? plugins.agentOneClick?.enabled !== false : true;
   const connectEnabled = plugins ? plugins.serverConnect?.enabled !== false : true;
   const [agents, setAgents] = useState([]);
@@ -220,11 +222,10 @@ function Agents({ showAlert, plugins = null }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: 20, overflow: "auto", height: "100%" }}>
       <div>
         <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-          <Bot size={20} color="var(--md-sys-color-primary)" /> AI Agents
+          <Bot size={20} color="var(--md-sys-color-primary)" /> {tr("AI Agents")}
         </h2>
         <p style={{ color: "var(--md-sys-color-on-surface-variant)", margin: "4px 0 0" }}>
-          Install and run real coding agents locally — Qwen Code, Aider, OpenCode, Claude Code, Codex. They talk to your
-          local models or cloud APIs and can edit files in the studio's workspace.
+          {tr("Install and run real coding agents locally — Qwen Code, Aider, OpenCode, Claude Code, Codex. They talk to your local models or cloud APIs and can edit files in the studio's workspace.")}
         </p>
       </div>
 

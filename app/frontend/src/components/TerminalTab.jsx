@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useState, useRef, useEffect } from "react";
+import { tr, useLanguage } from "../i18n";
 import { Terminal, ChevronRight, Trash2, LoaderCircle, RefreshCw, Square, FolderOpen, Copy, Check, Home, ExternalLink } from "lucide-react";
 import { runTerminalCommand, getTerminalStatus, resetTerminalSession, switchTerminalShell, startTerminalSession, stopTerminalSession, streamTerminalCommand, openSystemTarget } from "../services/api";
 
@@ -39,6 +40,7 @@ const QUICK = [
 ];
 
 function TerminalTab({ showAlert = async () => {} }) {
+  useLanguage();
   const [input, setInput] = useState("");
   const [lines, setLines] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -227,10 +229,10 @@ function TerminalTab({ showAlert = async () => {} }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: 20, height: "100%", overflow: "hidden" }}>
       <div>
         <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-          <Terminal size={20} color="var(--md-sys-color-primary)" /> Terminal
+          <Terminal size={20} color="var(--md-sys-color-primary)" /> {tr("Terminal")}
         </h2>
         <p style={{ color: "var(--md-sys-color-on-surface-variant)", margin: "4px 0 0" }}>
-          Run shell commands on the local server, in the project folder (<code>Portable-USB-AI-Studio</code>). Great for installing tools or fixing a model.
+          {tr("Run shell commands on the local server, in the project folder (Portable-USB-AI-Studio). Great for installing tools or fixing a model.")}
         </p>
       </div>
 

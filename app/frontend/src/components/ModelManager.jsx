@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useState, useEffect, useCallback } from "react";
+import { tr, useLanguage } from "../i18n";
 import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
 import { 
@@ -679,6 +680,7 @@ function ModelManager({
   textSettings,
   plugins = null,
 }) {
+  useLanguage();
   const [activeModelType, setActiveModelType] = useState("image"); // "image", "text", "speech", or "tts"
   const [localModels, setLocalModels] = useState([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
@@ -2214,7 +2216,7 @@ function ModelManager({
   return (
     <div className="workspace-area">
       <div className="workspace-title-section">
-        <h2 className="workspace-title">Model Manager</h2>
+        <h2 className="workspace-title">{tr("Model Manager")}</h2>
         <p className="workspace-subtitle">
           Manage local files and download recommended weights directly to your local models folder.
         </p>
@@ -2502,7 +2504,7 @@ function ModelManager({
       <div className="workspace-title-section" style={{ marginTop: "32px", marginBottom: "16px" }}>
         <h3 className="m3-card-title">
           <Library size={20} style={{ color: "var(--md-sys-color-primary)" }} />
-          {activeModelType === "text" ? "Hugging Face Model Library" : activeModelType === "speech" ? "Speech Model Library" : activeModelType === "tts" ? "TTS Model Library" : "Model Library"}
+          {tr(activeModelType === "text" ? "Hugging Face Model Library" : activeModelType === "speech" ? "Speech Model Library" : activeModelType === "tts" ? "TTS Model Library" : "Model Library")}
         </h3>
         {batchEnabled && (
           <p style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", margin: "6px 0 0", maxWidth: 640 }}>
@@ -2952,7 +2954,7 @@ function ModelManager({
       <div className="workspace-title-section" style={{ marginTop: "32px", marginBottom: "16px" }}>
         <h3 className="m3-card-title">
           <FolderOpen size={20} style={{ color: "var(--md-sys-color-primary)" }} />
-          Local Model Import
+          {tr("Local Model Import")}
         </h3>
       </div>
       {/* Importing Progress Bar */}

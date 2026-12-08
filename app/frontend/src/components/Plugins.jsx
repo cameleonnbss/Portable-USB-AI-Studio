@@ -5,6 +5,7 @@
  */
 
 import React, { memo, useState, useEffect, useCallback } from "react";
+import { tr, useLanguage } from "../i18n";
 import { Puzzle, Save, RefreshCw, AlertTriangle, Plus, Music, Globe2, Video, Sparkles, Wifi, Bot, Mic, Palette, MonitorSmartphone, Link2, Image as ImageIcon, Wand2, Film, AudioLines, MessageSquareText, BrainCircuit, Search, TerminalSquare, FolderDown, Cpu, Apple, Volume2, Languages, Archive, History, MessageSquarePlus, FileAudio, TvMinimalPlay, Zap, PlugZap, ListChecks, Play, PackagePlus } from "lucide-react";
 import { getPlugins, savePlugins, runExternalPlugin, scaffoldPlugin, installPlugin, runPluginAction } from "../services/api";
 
@@ -61,6 +62,7 @@ const CATEGORY_DESCRIPTIONS = {
 };
 
 function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
+  useLanguage();
   const [plugins, setPlugins] = useState(null);
   const [busy, setBusy] = useState(false);
   const [isLocalMode, setIsLocalMode] = useState(false);
@@ -220,12 +222,12 @@ function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <Puzzle size={22} />
-          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Plugins</h2>
+          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>{tr("Plugins")}</h2>
           <button className="m3-btn m3-btn-outlined" onClick={refresh} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <RefreshCw size={15} className={busy ? "progress-spinner" : ""} /> Refresh
           </button>
           <button className="m3-btn m3-btn-filled" onClick={handleSave} disabled={busy || !plugins} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Save size={15} /> Save Changes
+            <Save size={15} /> {tr("Save Changes")}
           </button>
         </div>
 

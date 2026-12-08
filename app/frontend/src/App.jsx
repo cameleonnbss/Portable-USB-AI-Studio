@@ -94,6 +94,13 @@ function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
+  // Arabic reads right to left. Setting the document direction lets the browser
+  // mirror the layout, the scrollbars and the text alignment at once.
+  useEffect(() => {
+    document.documentElement.setAttribute("dir", language === "ar" ? "rtl" : "ltr");
+    document.documentElement.setAttribute("lang", language);
+  }, [language]);
+
   // Navigation — the last tab you used is restored on reload
   const [activeTab, setActiveTab] = useState(() => {
     try {

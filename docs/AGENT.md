@@ -25,6 +25,37 @@ The agent works in a loop: the model asks for one tool, the result is fed back,
 and it continues until it calls `finish`, replies without a tool call, or hits
 12 tool calls for that message.
 
+## Studio tools
+
+Beyond files, shell and the web, the agent drives the studio itself. Each tool
+needs the permission named next to it; the ones marked *asks first* wait for
+your approval and show a preview. Grant them in **Code Agent → Permissions**.
+
+| Tool | Permission | What it does |
+|---|---|---|
+| `studio_status` | free | Loaded models, hardware, disk and backend state |
+| `models_list`, `model_recommend`, `model_auto` | `models.list`, `models.auto` | See models, rank them for this GPU, load the best one |
+| `model_load`, `model_unload` | `models.load`, `models.unload` | Load or free a model |
+| `download_model` | `models.download` (*asks first*) | Fetch weights from Hugging Face |
+| `generate_image` | `media.image` | Render an image with the local backend |
+| `gallery_list` | `media.image` | List generated images with prompt, seed and size |
+| `gallery_delete` | `files.write` (*asks first*) | Permanently delete an image and its metadata |
+| `generate_video`, `render_local_video`, `video_models` | `media.video` | Render a clip, list the real video models |
+| `generate_music` | `media.audio` | Compose a track (lo-fi, synthwave, ambient, chiptune) |
+| `music_list` | `media.audio` | List the Music Studio library with usable ids |
+| `process_music` | `media.audio` | Trim, fade, filter, speed, reverse or normalise a copy |
+| `generate_sound` | `media.audio` | Sound effects and short beds |
+| `spawn_subagents` | `files.write` (*asks first*) | Run independent tasks as child agents |
+| `cluster_status`, `cluster_chat` | `network.fetch` | Use another GPU on the network |
+| `computer` | `shell.run` | Drive the desktop: screenshot, click, type |
+| `memory_save`, `memory_search` | free | Long-term notes the agent can recall |
+| `skills_list`, `skill_load` | free | Load a Markdown skill playbook |
+| `connector_list`, `connector_send` | `network.fetch` | Talk to a configured connector |
+| `migrate_studio` | `usb.migrate` (*asks first*) | Copy the studio to another USB |
+
+`scripts/tests/agent-tools.test.cjs` keeps this registry honest: it fails if a
+tool loses its capability, its help text or its approval gate.
+
 ## Using an existing model server (Ollama, LM Studio, llama.cpp)
 
 The agent does not have to use the studio's built-in llama.cpp process. Point it

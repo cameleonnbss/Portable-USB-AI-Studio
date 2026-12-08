@@ -5,10 +5,12 @@
  */
 
 import React, { memo, useState, useEffect, useCallback } from "react";
+import { tr, useLanguage } from "../i18n";
 import { PackageCheck, PackageX, HardDrive, History, RefreshCw, CheckCircle2, XCircle, FolderDown } from "lucide-react";
 import { getSetupStatus, getModelHistory } from "../services/api";
 
 function Install({ showAlert = async () => {}, plugins = null }) {
+  useLanguage();
   const modelHistoryEnabled = plugins ? plugins.modelHistory?.enabled !== false : true;
   const [status, setStatus] = useState(null);
   const [history, setHistory] = useState([]);
@@ -59,7 +61,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <PackageCheck size={22} />
-          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Install &amp; Components</h2>
+          <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>{tr("Install & Components")}</h2>
           <button className="m3-btn m3-btn-outlined" onClick={refresh} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <RefreshCw size={15} className={busy ? "progress-spinner" : ""} /> Refresh
           </button>

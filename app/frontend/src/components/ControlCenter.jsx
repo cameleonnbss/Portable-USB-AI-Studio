@@ -15,6 +15,7 @@ import {
   ExternalLink, Wand2, Eye, Baby, LoaderCircle,
 } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
+import { tr, useLanguage } from "../i18n";
 import {
   getOrchestratorState,
   autoLoadModel,
@@ -55,6 +56,7 @@ function fitClass(verdict) {
 }
 
 export default function ControlCenter({ showAlert = async () => {}, onOpenWizard = () => {} }) {
+  useLanguage();
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -224,8 +226,8 @@ export default function ControlCenter({ showAlert = async () => {}, onOpenWizard
   return (
     <div className="sc-shell">
       <div className="sc-hero">
-        <h2><Gauge size={22} /> Control Center</h2>
-        <p>Models load themselves, the agent stays inside the permissions you grant, and the whole studio can move to another USB stick.</p>
+        <h2><Gauge size={22} /> {tr("Control Center")}</h2>
+        <p>{tr("Models load themselves, the agent stays inside the permissions you grant, and the whole studio can move to another USB stick.")}</p>
         <div className="sc-hero-chips">
           <span className={`sc-chip ${loadedText?.loaded ? "live" : "off"}`}>
             <Power size={12} /> {loadedText?.loaded ? `Text: ${loadedText.model}` : "No text model"}
