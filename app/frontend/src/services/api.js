@@ -2147,6 +2147,30 @@ export async function getVideoBackend(refresh = false) {
   return await readJsonResponse(res, "The local server returned an invalid video backend status.");
 }
 
+export async function getBackends() {
+  const res = await fetch("/api/backends");
+  return await readJsonResponse(res, "The local server returned an invalid backend list.");
+}
+
+export async function installBackend(kind) {
+  const res = await fetch("/api/backends/install", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind }),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid backend install response.");
+}
+
+export async function getBackendInstall() {
+  const res = await fetch("/api/backends/install");
+  return await readJsonResponse(res, "The local server returned an invalid backend install state.");
+}
+
+export async function cancelBackendInstall() {
+  const res = await fetch("/api/backends/install/cancel", { method: "POST" });
+  return await readJsonResponse(res, "The local server returned an invalid install cancel response.");
+}
+
 export async function installVideoBackend() {
   const res = await fetch("/api/video/backend/install", { method: "POST" });
   return await readJsonResponse(res, "The local server returned an invalid backend install response.");

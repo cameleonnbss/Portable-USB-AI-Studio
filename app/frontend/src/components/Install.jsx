@@ -7,13 +7,22 @@
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
 import { PackageCheck, PackageX, HardDrive, History, RefreshCw, CheckCircle2, XCircle, FolderDown } from "lucide-react";
-import { getSetupStatus, getModelHistory } from "../services/api";
+import {
+  getSetupStatus,
+  getModelHistory,
+  getBackends,
+  installBackend,
+  getBackendInstall,
+  cancelBackendInstall,
+} from "../services/api";
 
 function Install({ showAlert = async () => {}, plugins = null }) {
   useLanguage();
   const modelHistoryEnabled = plugins ? plugins.modelHistory?.enabled !== false : true;
   const [status, setStatus] = useState(null);
   const [history, setHistory] = useState([]);
+  const [backends, setBackends] = useState([]);
+  const [backendInstall, setBackendInstall] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Decided on the first render so the "requires the local server" notice never
@@ -27,9 +36,11 @@ function Install({ showAlert = async () => {}, plugins = null }) {
     setBusy(true);
     setError("");
     try {
-      const [statusRes, historyRes] = await Promise.all([getSetupStatus(), getModelHistory()]);
+      const [statusRes, historyRes, backendsRes] = await Promise.all([getSetupStatus(), getModelHistory(), getBackends()]);
       setStatus(statusRes);
       setHistory(Array.isArray(historyRes?.history) ? historyRes.history : []);
+      setBackends(Array.isArray(backendsRes?.backends) ? backendsRes.backends : []);
+      if (backendsRes?.install) setBackendInstall(backendsRes.install);
     } catch (err) {
       setError(err?.message || "Could not read the component status from the local server.");
     } finally {
@@ -45,6 +56,35 @@ function Install({ showAlert = async () => {}, plugins = null }) {
   useEffect(() => {
     if (isLocalMode) refresh();
   }, [isLocalMode, refresh]);
+
+  // Follow a running backend install, then re-read the list when it lands.
+  useEffect(() => {
+    if (backendInstall?.status !== "running") return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const res = await getBackendInstall();
+        setBackendInstall(res.install);
+        if (res.install?.status !== "running") await refresh();
+      } catch (_) {}
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [backendInstall?.status, refresh]);
+
+  const handleInstallBackend = async (kind) => {
+    try {
+      const res = await installBackend(kind);
+      setBackendInstall(res.install);
+    } catch (err) {
+      showAlert({ title: "Install failed", message: err?.message || String(err), danger: true });
+    }
+  };
+
+  const handleCancelInstall = async () => {
+    try {
+      const res = await cancelBackendInstall();
+      setBackendInstall(res.install);
+    } catch (_) {}
+  };
 
   if (!isLocalMode) {
     return (
@@ -117,6 +157,60 @@ function Install({ showAlert = async () => {}, plugins = null }) {
             </div>
           </>
         )}
+      </div>
+
+      <div className="m3-card" style={{ margin: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+          <FolderDown size={20} />
+          <h3 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Local engines</h3>
+        </div>
+        <p style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
+          llama.cpp answers text, whisper.cpp transcribes speech and Kokoro reads aloud. Install them here — no terminal, and the download is the official build for this computer.
+        </p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {backends.map((engine) => {
+            const running = backendInstall?.status === "running" && backendInstall.kind === engine.kind;
+            const label = engine.kind === "text" ? "Text engine (llama.cpp)" : engine.kind === "speech" ? "Speech engine (whisper.cpp)" : "Voice engine (Kokoro TTS)";
+            return (
+              <div key={engine.kind} style={{ padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  {engine.installed ? <PackageCheck size={17} style={{ color: "#2e7d32" }} /> : <PackageX size={17} style={{ color: "#d32f2f" }} />}
+                  <span style={{ flex: 1, fontSize: "0.82rem" }}>{label}</span>
+                  {engine.installed ? (
+                    <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#2e7d32" }}>Installed</span>
+                  ) : engine.supported === false ? (
+                    <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>Manual</span>
+                  ) : running ? (
+                    <button className="m3-btn m3-btn-outlined" onClick={handleCancelInstall} style={{ height: 26, fontSize: "0.72rem" }}>Stop</button>
+                  ) : (
+                    <button className="m3-btn m3-btn-filled" onClick={() => handleInstallBackend(engine.kind)} style={{ height: 26, fontSize: "0.72rem", display: "flex", gap: 5, alignItems: "center" }}>
+                      <FolderDown size={13} /> Install
+                    </button>
+                  )}
+                </div>
+                {running && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ height: 5, borderRadius: 3, background: "var(--md-sys-color-surface)", overflow: "hidden", marginBottom: 4 }}>
+                      <div style={{ width: `${backendInstall.progress || 0}%`, height: "100%", background: "var(--md-sys-color-primary)", transition: "width 0.3s" }} />
+                    </div>
+                    <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>
+                      {backendInstall.phase} {backendInstall.bytesTotal ? `· ${(backendInstall.bytesDone / 1048576).toFixed(0)}/${(backendInstall.bytesTotal / 1048576).toFixed(0)} MB` : ""}
+                    </div>
+                  </div>
+                )}
+                {!engine.installed && backendInstall?.status === "failed" && backendInstall.kind === engine.kind && (
+                  <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--md-sys-color-error)" }}>{backendInstall.error}</div>
+                )}
+                {!engine.installed && engine.supported !== false && !running && (
+                  <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>{engine.hint}</div>
+                )}
+                {engine.supported === false && (
+                  <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>{engine.hint}</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {modelHistoryEnabled && (

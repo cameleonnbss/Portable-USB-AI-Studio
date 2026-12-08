@@ -34,6 +34,7 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const soundDesign = require("./sound-design.cjs");
+const { BackendInstaller } = require("./backend-install.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
 const cliSessionsLib = require("./cli-sessions.cjs");
 const pluginRuntime = require("./plugin-runtime.cjs");
@@ -114,6 +115,8 @@ function shippedPath(...segments) {
   if (fs.existsSync(besideData)) return besideData;
   return path.join(__dirname, "..", "..", ...segments);
 }
+// Downloads llama.cpp / whisper.cpp / kokoro-js into the data folder.
+const backendInstaller = new BackendInstaller(ROOT);
 const osPlatform = process.platform;
 const BACKEND_PATHS = {
   cuda: path.join(ROOT, "app", "backend", "win", "cuda", "sd-cuda.exe"),
@@ -8016,7 +8019,10 @@ function readMusicTrack(id) {
   return { meta, audioPath };
 }
 
-function requestJson(url, options, timeoutMs = 60000) {
+// Raw HTTP helper: send an already-encoded body. Kept separate from
+// requestJson(url, payload) above because a second function with that name used
+// to shadow it, turning every JSON POST (text chat, image, TTS) into a GET.
+function requestHttpJson(url, options, timeoutMs = 60000) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith("https:") ? https : http;
     const req = mod.request(url, { ...options, timeout: timeoutMs }, (res) => {
@@ -8263,7 +8269,7 @@ async function startVideoTask({ prompt, config, ratio }) {
           duration: config.duration,
           ratio: ratio || config.ratio,
         };
-        const body = await requestJson(url, {
+        const body = await requestHttpJson(url, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
           body: JSON.stringify(payload),
@@ -8298,7 +8304,7 @@ async function startVideoTask({ prompt, config, ratio }) {
           duration: Number(config.duration) || 5,
           ratio: ratio || config.ratio || "16:9",
         };
-        const created = await requestJson(createUrl, { method: "POST", headers, body: JSON.stringify(payload) }, 120000);
+        const created = await requestHttpJson(createUrl, { method: "POST", headers, body: JSON.stringify(payload) }, 120000);
         const taskKey = created?.task_id || created?.task?.id || created?.task?.task_id;
         if (!taskKey) throw new Error(`MiniMax did not return a task id: ${JSON.stringify(created).slice(0, 300)}`);
 
@@ -8308,7 +8314,7 @@ async function startVideoTask({ prompt, config, ratio }) {
           await new Promise((r) => setTimeout(r, 5000));
           let statusPayload;
           try {
-            statusPayload = await requestJson(pollUrl, { method: "GET", headers }, 60000);
+            statusPayload = await requestHttpJson(pollUrl, { method: "GET", headers }, 60000);
           } catch (err) {
             state.error = err.message;
             continue;
@@ -10071,6 +10077,26 @@ async function handleRequest(req, res) {
       settings: currentSettings,
       build: SERVER_BUILD,
     });
+  }
+
+  // GET /api/backends — are llama.cpp, whisper.cpp and kokoro-js installed here?
+  if (req.url === "/api/backends" && req.method === "GET") {
+    return json(res, 200, { ok: true, backends: backendInstaller.list(), install: backendInstaller.snapshot() });
+  }
+  if (req.url === "/api/backends/install" && req.method === "GET") {
+    return json(res, 200, { ok: true, install: backendInstaller.snapshot() });
+  }
+  if (req.url === "/api/backends/install" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      return json(res, 200, { ok: true, install: backendInstaller.start(String(body.kind || "text")) });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+  if (req.url === "/api/backends/install/cancel" && req.method === "POST") {
+    return json(res, 200, { ok: true, install: backendInstaller.cancel() });
   }
 
   if (req.url === "/api/llm/status" && req.method === "GET") {

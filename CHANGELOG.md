@@ -4,6 +4,42 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.36.0] — 2026-12-08
+
+### Added
+
+- **Local engines install from the app.** *Install & History → Local engines*
+  installs llama.cpp (text), whisper.cpp (speech) and kokoro-js (voice) with one
+  button, downloading the official build for the platform into
+  `app/{llm,speech}-backend` and `app/tts-runtime`. Real progress, a Stop button,
+  and a panel that says *Manual* where no portable build exists (macOS whisper).
+- `GET /api/backends`, `POST /api/backends/install {kind}`,
+  `GET /api/backends/install`, `POST /api/backends/install/cancel`.
+- `docs/BACKENDS.md` documents the platform matrix and the verified runs.
+
+### Fixed
+
+- **Every JSON POST to a local backend was sent as a GET.** `serve.cjs` had two
+  `requestJson` functions and the later one shadowed the payload version, so
+  non-streaming text chat, the benchmark, image generation and the OpenVINO
+  path all hit the server with no body. Chat answered "HTTP 404: File Not
+  Found"; the raw HTTP helper is now `requestHttpJson`.
+- **`llama-server` could not start after a fresh install** on Linux: llama.cpp
+  ships `libllama-common.so.0` as a symlink and the extractor only copied
+  regular files, so the loader failed. Symlinks are followed and modes kept.
+
+### Verified
+
+On Linux x64 with no GPU, after pressing Install once per engine:
+
+- text — `llama-server` on CPU, Qwen2.5-0.5B Q4_K_M answered through
+  `POST /api/llm/chat` ("Local models are essential because…");
+- speech — whisper.cpp transcribed the JFK sample in 1.1 s, exact quote;
+- voice — Kokoro returned a 7.15 s 24 kHz WAV for a French sentence.
+
+`scripts/tests/backend-install.test.cjs` covers the asset names per platform,
+unsupported platforms, and detection (including a non-executable binary).
+
 ## [1.35.0] — 2026-12-08
 
 ### Added
