@@ -4,6 +4,61 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.40.0] — 2026-12-08
+
+### Fixed
+
+- **21 text/surface pairs in the ten themes were below 4.5:1.** A WCAG audit of
+  every theme block in `App.css` now measures 100 pairs; all of them pass.
+  - Sub-description text (`--md-sys-color-outline-variant`) was 1.2–2.5:1 on the
+    light surfaces (Nord, Sakura, Light Default) and 3.9:1 on Dark: readjusted so
+    muted copy is quiet but legible.
+  - Filled button labels: white on Dark indigo was 4.47:1, Nord blue 4.03:1,
+    Sakura pink 3.89:1, Cyberpunk neon 3.78:1, OLED blue 3.68:1. Each theme now
+    pairs a lighter primary with a label that reaches 5:1 or more.
+  - Error text was 3.45–3.72:1 in the three light themes; the reds were darkened.
+  - The “engine ready” success label was 1.8–2.5:1 in light themes; the success
+    token is now readable as text and still a valid dot colour.
+  - Dracula secondary text (`#6272a4` on `#282a36`) was 3.26:1 → 5.3:1.
+  - Both Liquid Glass themes used 12–30 % white/black alphas for outline colours,
+    which rendered as 1.3–2.4:1 text. They are solid tones now.
+- **Outlined buttons had an invisible edge in the dark themes** and disabled
+  Filled/Error buttons faded to 45 % opacity; both now read as buttons.
+- **Agent Studio status colours and muted copy.** Successes, failures and fit
+  labels were hardcoded for light bubbles (`#16a34a`, `#dc2626`, `#2563eb`), and
+  `sc-empty`, `sc-row-meta` and the auto-pilot reasons sat at 65–70 % opacity.
+  They use the theme tokens at full opacity now; a disabled primary button keeps
+  its shape instead of a muted label on a coloured fill.
+
+### Changed
+
+- **Video Generator joined the shared control vocabulary.** Its 16 inputs each
+  carried an inline 8 px padding, 8 px radius and `outline-variant` border, so the
+  screen showed 30 px fields next to 36 px fields everywhere else. They use the
+  shared `.m3-input`; the provider panel gained the same border as its siblings.
+- **Code Agent's Send and Save-server buttons had no fill at all.** They asked for
+  `.m3-btn-primary`, a class that never existed. It is now an alias of the filled
+  button. Diff `+` lines and the model-ready dot used hardcoded `#1a7f37` /
+  `#2e7d32`, which disappeared on dark themes; they use the success token.
+- Agent Studio fields share the 36 px control height, and the Video screen's
+  successful-download and backend-ready lines use the success token instead of a
+  fixed green.
+
+### Added
+
+- `scripts/dev/theme-contrast.cjs` — reads the theme blocks out of `App.css`,
+  composites the translucent surfaces over their background and checks the 10
+  text/surface pairs the UI actually paints in each of the 10 themes. Prints a
+  report, `--json` for tooling, exits non-zero below 4.5:1.
+
+### Verified
+
+- `node scripts/dev/theme-contrast.cjs`: 100/100 pairs pass, 0 fail.
+- `npm test`: 342/342. `npm --prefix app/frontend run build`: success.
+- Screens reviewed at 1440×900 in the cloud browser: Video Generator, Code Agent
+  and Studio Agent in Dark, Light, Cyberpunk, OLED, Sakura, Dracula, Nord, Forest
+  and both Liquid Glass themes.
+
 ## [1.39.0] — 2026-12-08
 
 ### Fixed

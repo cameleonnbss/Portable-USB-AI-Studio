@@ -36,7 +36,7 @@
   background: color-mix(in srgb, var(--md-sys-color-surface) 70%, transparent);
   border: 1px solid var(--md-sys-color-outline-variant);
 }
-.sc-chip.live { border-color: color-mix(in srgb, #22c55e 55%, transparent); color: #16a34a; }
+.sc-chip.live { border-color: color-mix(in srgb, var(--md-sys-color-success) 55%, transparent); color: var(--md-sys-color-success); }
 .sc-chip.off { opacity: 0.7; }
 
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
@@ -73,10 +73,10 @@
 .sc-row-title { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-row-meta { font-size: 0.72rem; opacity: 0.7; display: flex; flex-wrap: wrap; gap: 8px; }
 .sc-fit { font-weight: 700; }
-.sc-fit.gpu { color: #16a34a; }
-.sc-fit.ram { color: #2563eb; }
-.sc-fit.swap { color: #d97706; }
-.sc-fit.no { color: #dc2626; }
+.sc-fit.gpu { color: var(--md-sys-color-success); }
+.sc-fit.ram { color: var(--md-sys-color-primary); }
+.sc-fit.swap { color: color-mix(in srgb, #d97706 60%, var(--md-sys-color-on-surface)); }
+.sc-fit.no { color: var(--md-sys-color-error); }
 
 .sc-btn {
   display: inline-flex; align-items: center; gap: 6px;
@@ -97,9 +97,9 @@
 .sc-perm-label b { font-size: 0.84rem; }
 .sc-perm-label span { display: block; font-size: 0.74rem; opacity: 0.7; margin-top: 2px; }
 .sc-risk { font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: 6px; }
-.sc-risk.high { background: color-mix(in srgb, #dc2626 16%, transparent); color: #dc2626; }
-.sc-risk.medium { background: color-mix(in srgb, #d97706 16%, transparent); color: #d97706; }
-.sc-risk.low { background: color-mix(in srgb, #16a34a 16%, transparent); color: #16a34a; }
+.sc-risk.high { background: color-mix(in srgb, var(--md-sys-color-error) 16%, transparent); color: var(--md-sys-color-error); }
+.sc-risk.medium { background: color-mix(in srgb, #d97706 16%, transparent); color: color-mix(in srgb, #d97706 60%, var(--md-sys-color-on-surface)); }
+.sc-risk.low { background: color-mix(in srgb, var(--md-sys-color-success) 16%, transparent); color: var(--md-sys-color-success); }
 
 .sc-switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
 .sc-switch input { opacity: 0; width: 0; height: 0; }
@@ -123,7 +123,7 @@
   background: var(--md-sys-color-surface); color: inherit; font: inherit; font-size: 0.86rem;
 }
 .sc-error { color: var(--md-sys-color-error); font-size: 0.8rem; }
-.sc-ok { color: #16a34a; font-size: 0.8rem; }
+.sc-ok { color: var(--md-sys-color-success); font-size: 0.8rem; }
 .sc-empty { font-size: 0.82rem; opacity: 0.65; padding: 8px 0; }
 .sc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 

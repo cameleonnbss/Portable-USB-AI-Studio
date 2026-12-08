@@ -113,8 +113,25 @@ html[data-theme^="dark"] {
   filter: none;
 }
 
+/* --border-color is a hairline meant for card edges; used as a button edge it
+   disappeared in the dark themes. */
 .m3-btn-outlined {
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-on-surface) 22%, transparent);
+}
+
+/* A disabled filled action that fades to a smear is not a disabled button. */
+.m3-btn-filled:disabled,
+.m3-btn-primary:disabled,
+.m3-btn-error:disabled {
+  opacity: 1;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
   border: 1px solid var(--border-color);
+  box-shadow: none;
+}
+
+.m3-btn-error:disabled {
+  color: color-mix(in srgb, var(--md-sys-color-error) 80%, var(--md-sys-color-on-surface-variant));
 }
 
 /* Unstyled buttons fell back to the browser's white, which glared in dark
@@ -349,6 +366,15 @@ html[data-theme^="dark"] {
   color: color-mix(in srgb, var(--md-sys-color-error) 80%, var(--md-sys-color-on-surface-variant));
 }
 
+/* A disabled primary action kept its fill and inherited a muted label, which
+   read as grey-on-green in Agent Studio. */
+.sc-btn.primary:disabled {
+  opacity: 1;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  border-color: var(--border-color);
+}
+
 /* Video screen: its page title sits in a card and was 28 px against 22 px
    everywhere else. */
 .m3-card h2 {
@@ -544,6 +570,66 @@ html[data-theme^="dark"] {
 .text-chat-header p {
   font-size: var(--ui-meta);
   color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ── Code Agent ──────────────────────────────────────────────────────────── */
+
+/* The Code Agent asked for .m3-btn-primary, which never existed in App.css: its
+   Send and Save-server buttons had no fill and read as plain text. */
+.m3-btn-primary {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
+}
+
+.m3-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, #000 12%);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent);
+  transform: none;
+  filter: none;
+}
+
+/* ── Agent Studio ────────────────────────────────────────────────────────── */
+
+/* Status colours were picked against light bubbles only; the successes are now
+   the theme token, the warnings keep their hue mixed towards the surface text. */
+.sc-chip.live,
+.sc-ok,
+.sc-fit.gpu {
+  color: var(--md-sys-color-success);
+}
+
+.sc-fit.ram {
+  color: var(--md-sys-color-primary);
+}
+
+.sc-fit.no {
+  color: var(--md-sys-color-error);
+}
+
+/* Muted copy was translucent, which dropped it under 4.5:1 on the dark themes.
+   It keeps the quieter colour, at full opacity. */
+.sc-empty,
+.sc-row-meta,
+.sc-auto-reason,
+.sc-hero p {
+  opacity: 1;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sc-auto strong {
+  opacity: 1;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* Same control height as every other screen; the note textarea keeps its own. */
+.sc-field:not(textarea) {
+  height: var(--ui-control-h);
+  padding: 0 var(--ui-space-3);
+}
+
+.sc-card .sc-field {
+  border-color: var(--border-color);
 }
 
 /* ── Small screens ───────────────────────────────────────────────────────── */

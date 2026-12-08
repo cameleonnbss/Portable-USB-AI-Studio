@@ -117,7 +117,7 @@ const StepCard = memo(function StepCard({ message }) {
         >
           {String(message.text || "").split("\n").map((line, index) => {
             if (line.startsWith("+") && !line.startsWith("+++")) {
-              return <div key={index} style={{ color: "#1a7f37" }}>{line}</div>;
+              return <div key={index} style={{ color: "var(--md-sys-color-success)" }}>{line}</div>;
             }
             if (line.startsWith("-") && !line.startsWith("---")) {
               return <div key={index} style={{ color: "var(--md-sys-color-error)" }}>{line}</div>;
@@ -480,7 +480,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
               <span
                 style={{
                   width: "7px", height: "7px", borderRadius: "999px", flexShrink: 0,
-                  background: llmReady && usedModel ? "#2e7d32" : "var(--md-sys-color-error)",
+                  background: llmReady && usedModel ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)",
                 }}
               />
               {usedModel ? (
@@ -825,7 +825,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
               }}
             >
               {String(session.pending.preview || "").split("\n").map((line, index) => {
-                if (line.startsWith("+") && !line.startsWith("+++")) return <div key={index} style={{ color: "#1a7f37" }}>{line}</div>;
+                if (line.startsWith("+") && !line.startsWith("+++")) return <div key={index} style={{ color: "var(--md-sys-color-success)" }}>{line}</div>;
                 if (line.startsWith("-") && !line.startsWith("---")) return <div key={index} style={{ color: "var(--md-sys-color-error)" }}>{line}</div>;
                 return <div key={index}>{line || " "}</div>;
               })}

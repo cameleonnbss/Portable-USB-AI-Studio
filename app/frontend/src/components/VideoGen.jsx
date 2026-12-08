@@ -377,11 +377,11 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
         </div>
 
         {configOpen && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", marginBottom: 12 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, background: "var(--md-sys-color-surface-variant)", borderRadius: "var(--md-shape-corner-medium)", border: "1px solid var(--border-color)", marginBottom: 12 }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                 Provider
-                <select className="m3-input" value={config.provider} onChange={(e) => setConfig({ ...config, provider: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
+                <select className="m3-input" value={config.provider} onChange={(e) => setConfig({ ...config, provider: e.target.value })} >
                   <option value="local-model">🎬 Local video model (Wan / LTX / CogVideoX — real text-to-video)</option>
                   <option value="motion">🎨 Offline motion renderer (no model, no GPU, no key)</option>
                   <option value="local">🖼️ Animate a still image (Stable Diffusion frames → Gif/MP4)</option>
@@ -395,20 +395,20 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 API Key
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <KeyRound size={14} />
-                  <input className="m3-input" type="password" value={config.apiKey} placeholder={config.apiKeySet ? `${config.apiKeyHint} (saved — leave blank to keep)` : "sk-..."} onChange={(e) => setConfig({ ...config, apiKey: e.target.value })} style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                  <input className="m3-input" type="password" value={config.apiKey} placeholder={config.apiKeySet ? `${config.apiKeyHint} (saved — leave blank to keep)` : "sk-..."} onChange={(e) => setConfig({ ...config, apiKey: e.target.value })} style={{ flex: 1 }} />
                 </div>
               </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                     Model
-                    <input className="m3-input" value={config.model} placeholder="MiniMax-H3" onChange={(e) => setConfig({ ...config, model: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                    <input className="m3-input" value={config.model} placeholder="MiniMax-H3" onChange={(e) => setConfig({ ...config, model: e.target.value })}  />
                   </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                     Base URL {config.provider === "custom" ? "(required)" : ""}
-                    <input className="m3-input" value={config.baseUrl} onChange={(e) => setConfig({ ...config, baseUrl: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                    <input className="m3-input" value={config.baseUrl} onChange={(e) => setConfig({ ...config, baseUrl: e.target.value })}  />
                   </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                     Resolution
-                    <select className="m3-input" value={config.resolution} onChange={(e) => setConfig({ ...config, resolution: e.target.value })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
+                    <select className="m3-input" value={config.resolution} onChange={(e) => setConfig({ ...config, resolution: e.target.value })} >
                       <option value="768P">768P</option>
                       <option value="2K">2K</option>
                       <option value="1080P">1080P</option>
@@ -416,7 +416,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
                     Duration (seconds)
-                    <input className="m3-input" type="number" min={1} max={15} value={config.duration} onChange={(e) => setConfig({ ...config, duration: Number(e.target.value) || 5 })} style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }} />
+                    <input className="m3-input" type="number" min={1} max={15} value={config.duration} onChange={(e) => setConfig({ ...config, duration: Number(e.target.value) || 5 })}  />
                   </label>
                 </>
               )}
@@ -463,7 +463,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   max={12}
                   value={config.duration}
                   onChange={(e) => setConfig({ ...config, duration: Number(e.target.value) || 4 })}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.78rem" }}>
@@ -472,7 +472,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   className="m3-input"
                   value={config.motionFps || 24}
                   onChange={(e) => setConfig({ ...config, motionFps: Number(e.target.value) })}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 >
                   <option value={12}>12 fps</option>
                   <option value={24}>24 fps</option>
@@ -486,7 +486,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   type="number"
                   value={config.seed}
                   onChange={(e) => setConfig({ ...config, seed: Number(e.target.value) || 0 })}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 />
               </label>
             </div>
@@ -578,7 +578,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 <select
                   className="m3-input" value={config.localMode}
                   onChange={(e) => setConfig({ ...config, localMode: e.target.value })}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 >
                   {LOOP_MODES.map((mode) => (
                     <option key={mode.id} value={mode.id} title={mode.note}>{mode.label}</option>
@@ -608,7 +608,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                     const size = LOCAL_SIZES.find((entry) => `${entry.width}×${entry.height}` === e.target.value);
                     if (size) setConfig({ ...config, width: size.width, height: size.height });
                   }}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 >
                   {LOCAL_SIZES.map((size) => (
                     <option key={size.label} value={`${size.width}×${size.height}`}>{size.label}</option>
@@ -623,7 +623,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 <input
                   className="m3-input" type="number" value={config.seed}
                   onChange={(e) => setConfig({ ...config, seed: Number(e.target.value) || 0 })}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.76rem", gridColumn: "1 / -1" }}>
@@ -631,7 +631,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 <input
                   className="m3-input" value={config.negativePrompt} placeholder="blurry, jitter, flicker, distortion"
                   onChange={(e) => setConfig({ ...config, negativePrompt: e.target.value })}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 />
               </label>
             </div>
@@ -669,7 +669,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   className="m3-input"
                   value={selectedModelId}
                   onChange={(e) => setSelectedModelId(e.target.value)}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 >
                   {localModels.map((model) => (
                     <option key={model.id} value={model.id}>
@@ -711,7 +711,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
 
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               {selectedModel?.download?.installed ? (
-                <span style={{ fontSize: "0.74rem", color: "#2e7d32" }}>● Weights present ({selectedModel.download.downloadedGb} GB)</span>
+                <span style={{ fontSize: "0.74rem", color: "var(--md-sys-color-success)" }}>● Weights present ({selectedModel.download.downloadedGb} GB)</span>
               ) : (
                 <button className="m3-btn m3-btn-filled" onClick={handleDownloadModel} style={{ height: 30, fontSize: "0.74rem", display: "flex", gap: 6, alignItems: "center" }}>
                   <Download size={14} /> Download weights ({selectedModel?.sizeGb || "?"} GB)
@@ -740,7 +740,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
               )}
             </div>
 
-            <div style={{ fontSize: "0.72rem", color: backend?.backend?.ok ? "#2e7d32" : "var(--md-sys-color-error)", lineHeight: 1.5 }}>
+            <div style={{ fontSize: "0.72rem", color: backend?.backend?.ok ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)", lineHeight: 1.5 }}>
               {backend?.backend?.ok
                 ? `Python ${backend.backend.python} · torch ${backend.backend.torch} · diffusers ${backend.backend.diffusers} · ${backend.backend.device}${backend.backend.gpu ? ` (${backend.backend.gpu})` : ""}`
                 : `Backend not ready: ${backend?.backend?.hint || "checking…"}`}
@@ -804,7 +804,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 className="m3-input"
                 value={audioMode}
                 onChange={(e) => setAudioMode(e.target.value)}
-                style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                
               >
                 <option value="none">Silent (no audio track)</option>
                 <option value="soundtrack">Generate a music bed</option>
@@ -818,7 +818,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                   className="m3-input"
                   value={audioStyle}
                   onChange={(e) => setAudioStyle(e.target.value)}
-                  style={{ padding: 8, borderRadius: 8, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}
+                  
                 >
                   {(catalog.soundtrackStyles || []).map((style) => (
                     <option key={style.id} value={style.id}>{style.label} · {style.bpm} BPM</option>
