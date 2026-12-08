@@ -38,6 +38,11 @@ Thumbs.db
 # A static ffmpeg dropped next to the studio is a local tool, not source.
 tools/ffmpeg/
 
+# Downloaded video weights and the Python runtime are machine state, not source:
+# a single Wan repo is tens of gigabytes and must never enter Git.
+app/video-models/
+app/video-runtime/
+
 # ---- Prebuilt executables and bundles (release artifacts are committed on purpose) ----
 dist-exe/
 dist-release/

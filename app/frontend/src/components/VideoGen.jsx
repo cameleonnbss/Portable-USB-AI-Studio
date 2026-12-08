@@ -17,6 +17,10 @@ import {
   deleteVideo,
   getVideoCatalog,
   getVideoBackend,
+  installVideoBackend,
+  getVideoBackendInstall,
+  cancelVideoBackendInstall,
+  cancelVideoModelDownload,
   downloadVideoModel,
   getVideoModelDownloads,
   generateSoundtrack,
@@ -62,6 +66,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
   const [backend, setBackend] = useState(null);
   const [selectedModelId, setSelectedModelId] = useState("");
   const [downloads, setDownloads] = useState([]);
+  const [install, setInstall] = useState(null);
   const [audioMode, setAudioMode] = useState("none");
   const [audioStyle, setAudioStyle] = useState("cinematic");
   const [audioPreview, setAudioPreview] = useState("");
@@ -106,6 +111,20 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       console.warn("Could not load the video catalog:", err.message);
     }
   }, []);
+
+  // The backend install runs as long as the server does; follow its progress
+  // here and refresh the probe the moment it succeeds.
+  useEffect(() => {
+    if (install?.status !== "running") return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const res = await getVideoBackendInstall();
+        setInstall(res.install);
+        if (res.install?.status !== "running") await refreshCatalog(true);
+      } catch (_) {}
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [install?.status, refreshCatalog]);
 
   useEffect(() => {
     if (!isLocalMode) return;
@@ -152,6 +171,34 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
       });
     } catch (err) {
       showAlert({ title: "Download failed", message: err.message || String(err), danger: true });
+    }
+  };
+
+  const handleCancelDownload = async () => {
+    if (!selectedModel) return;
+    try {
+      const res = await cancelVideoModelDownload(selectedModel.id);
+      setDownloads((prev) => prev.map((entry) => (entry.id === res.download.id ? res.download : entry)));
+    } catch (err) {
+      showAlert({ title: "Could not stop the download", message: err.message || String(err), danger: true });
+    }
+  };
+
+  const handleInstallBackend = async () => {
+    try {
+      const res = await installVideoBackend();
+      setInstall(res.install);
+    } catch (err) {
+      showAlert({ title: "Install failed to start", message: err.message || String(err), danger: true });
+    }
+  };
+
+  const handleCancelInstall = async () => {
+    try {
+      const res = await cancelVideoBackendInstall();
+      setInstall(res.install);
+    } catch (err) {
+      showAlert({ title: "Could not stop the install", message: err.message || String(err), danger: true });
     }
   };
 
@@ -671,11 +718,21 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 </button>
               )}
               {selectedDownload && selectedDownload.status === "running" && (
-                <span style={{ fontSize: "0.72rem", flex: 1, minWidth: 180 }}>
-                  <span style={{ display: "block", height: 6, borderRadius: 3, background: "var(--md-sys-color-surface)", overflow: "hidden", marginBottom: 3 }}>
-                    <span style={{ display: "block", width: `${selectedDownload.progress || 0}%`, height: "100%", background: "var(--md-sys-color-primary)" }} />
+                <>
+                  <span style={{ fontSize: "0.72rem", flex: 1, minWidth: 180 }}>
+                    <span style={{ display: "block", height: 6, borderRadius: 3, background: "var(--md-sys-color-surface)", overflow: "hidden", marginBottom: 3 }}>
+                      <span style={{ display: "block", width: `${selectedDownload.progress || 0}%`, height: "100%", background: "var(--md-sys-color-primary)" }} />
+                    </span>
+                    {selectedDownload.filesDone}/{selectedDownload.filesTotal} files · {selectedDownload.progress}%{selectedDownload.phase ? ` · ${selectedDownload.phase}` : ""}
                   </span>
-                  {selectedDownload.filesDone}/{selectedDownload.filesTotal} files · {selectedDownload.progress}%
+                  <button className="m3-btn m3-btn-outlined" onClick={handleCancelDownload} style={{ height: 28, fontSize: "0.72rem" }}>
+                    Stop
+                  </button>
+                </>
+              )}
+              {selectedDownload && selectedDownload.status === "cancelled" && (
+                <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", flex: 1, minWidth: 200 }}>
+                  Stopped — starting again downloads that model from the beginning.
                 </span>
               )}
               {selectedDownload && selectedDownload.status === "failed" && (
@@ -692,6 +749,43 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 ? `ffmpeg ${backend.ffmpeg.version} found — MP4 with soundtrack enabled.`
                 : `ffmpeg missing — ${backend?.ffmpeg?.hint || "install it to get MP4 with audio"}.`}
             </div>
+
+            {(!backend?.backend?.ok || install) && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10, borderRadius: 10, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface)" }}>
+                {install?.status === "running" ? (
+                  <>
+                    <div style={{ fontSize: "0.76rem" }}>{install.phase}</div>
+                    <div style={{ height: 6, borderRadius: 3, background: "var(--md-sys-color-surface-variant)", overflow: "hidden" }}>
+                      <div style={{ width: `${install.progress || 0}%`, height: "100%", background: "var(--md-sys-color-primary)", transition: "width 0.3s" }} />
+                    </div>
+                    <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)" }}>
+                      {install.packages?.length ? `pip: ${install.packages.join(", ")}` : "pip is resolving packages…"}
+                    </div>
+                    <button className="m3-btn m3-btn-outlined" onClick={handleCancelInstall} style={{ alignSelf: "flex-start", height: 28, fontSize: "0.72rem" }}>
+                      Stop the install
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ fontSize: "0.74rem", lineHeight: 1.5 }}>
+                      {install?.status === "failed"
+                        ? install.error
+                        : install?.status === "done"
+                          ? "torch and diffusers are installed — pick a model and download its weights."
+                          : "One click builds app/video-runtime with torch, diffusers, transformers and accelerate (about 2 GB, needs internet once). Nothing is installed system-wide."}
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button className="m3-btn m3-btn-filled" onClick={handleInstallBackend} style={{ height: 30, fontSize: "0.74rem", display: "flex", gap: 6, alignItems: "center" }}>
+                        <Download size={14} /> {install?.status === "failed" ? "Retry the backend install" : "Install the video backend"}
+                      </button>
+                      <button className="m3-btn m3-btn-outlined" onClick={() => refreshCatalog(true)} style={{ height: 30, fontSize: "0.74rem" }}>
+                        Re-check
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
 

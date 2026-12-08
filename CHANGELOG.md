@@ -4,6 +4,46 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.35.0] — 2026-12-08
+
+### Added
+
+- **The video backend installs itself.** The panel used to say "pip install torch
+  diffusers …" and leave it to you; **Install the video backend** now builds a
+  private venv in `app/video-runtime`, streams pip's output into the card, shows
+  the packages as they are collected, can be stopped, and probes the worker when
+  it finishes. Nothing lands system-wide.
+- **CPU wheels when there is no GPU:** without VRAM the installer uses
+  `https://download.pytorch.org/whl/cpu` — a ~200 MB torch instead of ~4 GB of
+  CUDA libraries that could never run on that machine.
+- **Stop a model download.** The window with progress now has a Stop button;
+  stopping deletes the partial folder and `.part` files, so the next attempt is
+  a clean download instead of a half-written diffusers repo. The download state
+  also reports which file is in flight.
+- `scripts/dev/video-local-e2e.cjs` (also `npm run test:local-video-e2e`): 21
+  checks that the catalog fits, the probe is honest, a real Hugging Face
+  download streams, cancel leaves nothing behind, and generating without weights
+  explains itself. Needs no GPU and skips the network parts when offline.
+
+### Fixed
+
+- **Hugging Face 307s broke downloads.** The repository file list was fetched
+  without following redirects, so renamed orgs (`THUDM/CogVideoX-2b` →
+  `zai-org/…`) failed with `Hugging Face returned HTTP 307`. Redirects are
+  followed now (up to five).
+- **`STUDIO_ROOT` hid the shipped workers.** With the data folder on a USB stick
+  the server looked for `scripts/video/diffusers_worker.py` and the TTS/OpenVINO/
+  CoreML workers under the data root, so local video, Kokoro TTS and the NPU
+  paths could not start. `shippedPath()` now resolves code beside the program
+  and only data under the data root.
+- `app/video-models/` and `app/video-runtime/` are git-ignored: a Wan repo is
+  tens of gigabytes and must never be committed.
+
+### Changed
+
+The missing-backend hint names the packages and points at the Install button
+instead of only printing a pip command.
+
 ## [1.34.0] — 2026-12-08
 
 ### Added

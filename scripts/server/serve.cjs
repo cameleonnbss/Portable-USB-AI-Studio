@@ -106,6 +106,14 @@ const DIST = IS_PACKAGED
   ? path.join(__dirname, "..", "..", "app", "dist")
   : path.join(ROOT, "app", "dist");
 const TOOLS   = path.join(ROOT, "app", "tools");
+// Shipped code (workers, python scripts) is not data: with STUDIO_ROOT pointing
+// at a USB folder it still lives beside the program, and a packaged build may
+// carry a copy next to the executable. Prefer whichever exists.
+function shippedPath(...segments) {
+  const besideData = path.join(ROOT, ...segments);
+  if (fs.existsSync(besideData)) return besideData;
+  return path.join(__dirname, "..", "..", ...segments);
+}
 const osPlatform = process.platform;
 const BACKEND_PATHS = {
   cuda: path.join(ROOT, "app", "backend", "win", "cuda", "sd-cuda.exe"),
@@ -229,7 +237,7 @@ if (!fs.existsSync(WEB_SEARCH_CACHE)) {
   fs.mkdirSync(WEB_SEARCH_CACHE, { recursive: true });
 }
 const TTS_RUNTIME = path.join(ROOT, "app", "tts-runtime");
-const TTS_WORKER = path.join(ROOT, "scripts", "workers", "tts-kokoro-worker.mjs");
+const TTS_WORKER = shippedPath("scripts", "workers", "tts-kokoro-worker.mjs");
 const SPEECH_BACKEND_ROOT = path.join(ROOT, "app", "speech-backend");
 const SPEECH_BACKEND_PATHS = {
   winVulkanCli: path.join(SPEECH_BACKEND_ROOT, "win", "vulkan", "whisper-cli.exe"),
@@ -5017,7 +5025,7 @@ function proxyImageBackendRequest(req, res) {
   req.pipe(proxyReq);
 }
 
-function requestHttpsJson(url, timeoutMs = 30000) {
+function requestHttpsJson(url, timeoutMs = 30000, redirects = 0) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       headers: {
@@ -5026,6 +5034,13 @@ function requestHttpsJson(url, timeoutMs = 30000) {
       },
       timeout: timeoutMs,
     }, (res) => {
+      // Hugging Face answers 307 for renamed orgs (THUDM → zai-org, for one),
+      // and an un-followed redirect made "download" fail for those repos.
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
+        res.resume();
+        const next = new URL(res.headers.location, url).toString();
+        return resolve(requestHttpsJson(next, timeoutMs, redirects + 1));
+      }
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => { body += chunk; });
@@ -5378,7 +5393,7 @@ async function startOpenVinoWorker(settings = {}) {
     device: currentSettings.backendDevice,
   };
 
-  const workerPath = path.join(ROOT, "scripts", "workers", "openvino_npu_worker.py");
+  const workerPath = shippedPath("scripts", "workers", "openvino_npu_worker.py");
   const cacheDir = path.join(ROOT, "app", "tools", "openvino-cache", "512x512");
   console.log(`  [openvino-npu] Starting 512x512 worker on port ${openvinoPort}`);
   openvinoProc = spawn(npuInfo.python, [
@@ -6047,7 +6062,7 @@ async function startBackend(settings = {}) {
 
   if (requestedBackend === "apple-npu") {
     args = [
-      path.join(ROOT, "scripts", "workers", "coreml_server.py"),
+      shippedPath("scripts", "workers", "coreml_server.py"),
       "--listen-port", String(PORT_BACKEND),
       "--model",       llmSpawnPath(currentSettings.model, MODELS),
       "--steps",       String(currentSettings.steps),
@@ -8392,6 +8407,8 @@ function deleteVideo(id) {
 const VIDEO_MODELS_DIR = path.join(ROOT, "app", "video-models");
 if (!fs.existsSync(VIDEO_MODELS_DIR)) fs.mkdirSync(VIDEO_MODELS_DIR, { recursive: true });
 const VIDEO_MODEL_DOWNLOADS = new Map(); // modelId -> { status, progress, ... }
+const VIDEO_MODEL_ABORTERS = new Map(); // modelId -> { aborted, request }
+const VIDEO_BACKEND_INSTALL = { state: null, child: null };
 const VIDEO_BACKEND_CACHE = { at: 0, value: null };
 let FFMPEG_CACHE = null;
 
@@ -8425,20 +8442,30 @@ function findFfmpeg({ refresh = false } = {}) {
   return FFMPEG_CACHE;
 }
 
+// The one-click backend installer builds this venv; probing it first means an
+// installed torch wins over a system Python that has none.
+function videoRuntimePython() {
+  return process.platform === "win32"
+    ? path.join(ROOT, "app", "video-runtime", "Scripts", "python.exe")
+    : path.join(ROOT, "app", "video-runtime", "bin", "python");
+}
+
 function pythonCandidates() {
   const list = [];
   if (process.env.STUDIO_PYTHON) list.push(process.env.STUDIO_PYTHON);
   if (process.platform === "win32") {
+    list.push(videoRuntimePython());
     list.push(path.join(ROOT, "runtime", "python", "python.exe"));
     list.push(path.join(ROOT, "app", "runtime", "python", "python.exe"));
     list.push("python");
     list.push("py");
-  } else {
-    list.push(path.join(ROOT, "runtime", "bin", "python3"));
-    list.push(path.join(ROOT, ".venv", "bin", "python"));
-    list.push("python3");
-    list.push("python");
-  }
+      } else {
+      list.push(videoRuntimePython());
+      list.push(path.join(ROOT, "runtime", "bin", "python3"));
+      list.push(path.join(ROOT, ".venv", "bin", "python"));
+      list.push("python3");
+      list.push("python");
+    }
   return list;
 }
 
@@ -8475,18 +8502,18 @@ async function probeVideoBackend({ refresh = false } = {}) {
     const value = {
       ...base,
       missing: ["python"],
-      hint: "Python 3.10+ is required for local video models. Install Python, then: pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow",
+      hint: "Python 3.10+ is required for local video models. Install Python, then click “Install the video backend” in the Video tab (or run pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow).",
     };
     VIDEO_BACKEND_CACHE.at = Date.now();
     VIDEO_BACKEND_CACHE.value = value;
     return value;
   }
   try {
-    const result = await runChildProcess(python.path, [path.join(ROOT, "scripts", "video", "diffusers_worker.py"), JSON.stringify({ mode: "check" })], { timeoutMs: 30000 });
+    const result = await runChildProcess(python.path, [shippedPath("scripts", "video", "diffusers_worker.py"), JSON.stringify({ mode: "check" })], { timeoutMs: 30000 });
     const line = String(result.stdout || "").trim().split(/\r?\n/).filter((entry) => entry.startsWith("{")).pop();
     const parsed = line ? JSON.parse(line) : null;
     const value = parsed
-      ? { ...base, ...parsed, pythonPath: python.path, hint: parsed.ok ? "" : "Install the missing packages: pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow" }
+      ? { ...base, ...parsed, pythonPath: python.path, hint: parsed.ok ? "" : `Missing ${(parsed.missing || []).join(", ") || "packages"} — click “Install the video backend” in the Video tab, or run pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow.` }
       : { ...base, missing: ["worker"], hint: `The video worker did not answer: ${(result.stderr || result.stdout || "unknown error").slice(0, 300)}` };
     VIDEO_BACKEND_CACHE.at = Date.now();
     VIDEO_BACKEND_CACHE.value = value;
@@ -8499,7 +8526,120 @@ async function probeVideoBackend({ refresh = false } = {}) {
   }
 }
 
-function runChildProcess(command, args, { timeoutMs = 60000, cwd = ROOT, env = {}, onStdoutLine = null } = {}) {
+// ── One-click backend installer ──────────────────────────────────────────────
+// "pip install torch diffusers …" as text was the whole backend setup: this
+// builds a private venv under app/video-runtime, streams pip's output into the
+// UI and probes the worker when it finishes. Cancellable, and resumable by
+// simply starting it again.
+
+function videoBackendInstallState() {
+  const state = VIDEO_BACKEND_INSTALL.state;
+  return state ? { ...state, log: [...state.log], packages: [...state.packages] } : null;
+}
+
+function pushInstallLog(state, line) {
+  const text = String(line || "").trim();
+  if (!text) return;
+  state.log.push(text.slice(0, 240));
+  if (state.log.length > 60) state.log.splice(0, state.log.length - 60);
+  if (!/^(Collecting|Downloading|Using cached|Requirement already satisfied)/i.test(text)) {
+    state.phase = text.slice(0, 200);
+  }
+}
+
+async function startVideoBackendInstall() {
+  const running = VIDEO_BACKEND_INSTALL.state;
+  if (running && running.status === "running") return videoBackendInstallState();
+  const python = resolvePython();
+  if (!python.path) throw new Error("Python 3.10+ is required first — install Python, then try again.");
+  // Without a CUDA GPU, plain PyPI pulls ~4 GB of CUDA libraries that can never
+  // run; the CPU wheel index gives a ~200 MB torch that actually works here.
+  const cpuOnly = !videoHardware().vramGb;
+  const state = {
+    status: "running",
+    phase: "Creating the Python environment…",
+    progress: 4,
+    cpuOnly,
+    packages: [],
+    log: [],
+    error: "",
+    python: videoRuntimePython(),
+    startedAt: new Date().toISOString(),
+    finishedAt: "",
+  };
+  VIDEO_BACKEND_INSTALL.state = state;
+
+  (async () => {
+    try {
+      if (!fs.existsSync(videoRuntimePython())) {
+        const venv = await runChildProcess(python.path, ["-m", "venv", path.join(ROOT, "app", "video-runtime")], { timeoutMs: 240000 });
+        if (!venv.ok) throw new Error(`Could not create the Python environment: ${(venv.stderr || venv.stdout || "").slice(-400)}`);
+      }
+      const runPip = (packages, extra = []) => runChildProcess(
+        videoRuntimePython(),
+        ["-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", ...extra, ...packages],
+        {
+          timeoutMs: 60 * 60 * 1000,
+          onChild: (child) => { VIDEO_BACKEND_INSTALL.child = child; },
+          onStdoutLine: (line) => {
+            pushInstallLog(state, line);
+            const collecting = /^Collecting\s+([A-Za-z0-9_.+-]+)/i.exec(line);
+            if (collecting) {
+              if (!state.packages.includes(collecting[1])) state.packages.push(collecting[1]);
+              const base = state.torchDone ? 55 : 10;
+              state.progress = Math.min(94, base + state.packages.length * 3);
+              state.phase = `Installing ${collecting[1]}…`;
+            }
+          },
+          onStderrLine: (line) => pushInstallLog(state, line),
+        },
+      );
+      state.progress = 10;
+      state.phase = cpuOnly ? "Installing torch (CPU build, ~200 MB)…" : "Installing torch — the big download (~1 GB)…";
+      const torch = await runPip(["torch"], cpuOnly ? ["--index-url", "https://download.pytorch.org/whl/cpu"] : []);
+      if (state.status === "cancelled") return;
+      if (!torch.ok) throw new Error(`pip failed on torch: ${(torch.stderr || torch.stdout || "").slice(-600)}`);
+      state.torchDone = true;
+      state.progress = 55;
+      state.phase = "Installing diffusers, transformers and accelerate…";
+      const result = await runPip(["diffusers", "transformers", "accelerate", "imageio[ffmpeg]", "pillow"]);
+      if (state.status === "cancelled") return;
+      if (!result.ok) throw new Error(`pip failed: ${(result.stderr || result.stdout || "").slice(-600)}`);
+      state.progress = 96;
+      state.phase = "Checking the backend…";
+      process.env.STUDIO_PYTHON = videoRuntimePython();
+      VIDEO_BACKEND_CACHE.value = null;
+      const backend = await probeVideoBackend({ refresh: true });
+      state.backend = backend;
+      if (!backend.ok) throw new Error(backend.hint || backend.torchError || "torch and diffusers installed, but the worker still fails.");
+      state.progress = 100;
+      state.phase = "Local video backend ready.";
+      state.status = "done";
+    } catch (err) {
+      if (state.status !== "cancelled") {
+        state.status = "failed";
+        state.error = err.message || String(err);
+      }
+    } finally {
+      state.finishedAt = new Date().toISOString();
+      VIDEO_BACKEND_INSTALL.child = null;
+    }
+  })();
+
+  return videoBackendInstallState();
+}
+
+function cancelVideoBackendInstall() {
+  const state = VIDEO_BACKEND_INSTALL.state;
+  if (!state || state.status !== "running") return videoBackendInstallState();
+  state.status = "cancelled";
+  state.phase = "Stopped";
+  state.finishedAt = new Date().toISOString();
+  try { VIDEO_BACKEND_INSTALL.child?.kill("SIGTERM"); } catch (_) {}
+  return videoBackendInstallState();
+}
+
+function runChildProcess(command, args, { timeoutMs = 60000, cwd = ROOT, env = {}, onStdoutLine = null, onStderrLine = null, onChild = null } = {}) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -8512,9 +8652,12 @@ function runChildProcess(command, args, { timeoutMs = 60000, cwd = ROOT, env = {
     } catch (err) {
       return resolve({ ok: false, exitCode: null, stdout: "", stderr: err.message || String(err) });
     }
+    // Callers that need to stop a long install keep the handle and kill it.
+    try { onChild?.(child); } catch (_) {}
     let stdout = "";
     let stderr = "";
     let buffer = "";
+    let errBuffer = "";
     const timer = setTimeout(() => {
       try { child.kill("SIGTERM"); } catch (_) {}
     }, Math.max(5000, timeoutMs));
@@ -8532,7 +8675,20 @@ function runChildProcess(command, args, { timeoutMs = 60000, cwd = ROOT, env = {
         }
       }
     });
-    child.stderr?.on("data", (data) => { stderr += data.toString(); });
+    child.stderr?.on("data", (data) => {
+      const text = data.toString();
+      stderr += text;
+      if (!onStderrLine) return;
+      errBuffer += text;
+      let index;
+      while ((index = errBuffer.indexOf("\n")) >= 0) {
+        const line = errBuffer.slice(0, index).trim();
+        errBuffer = errBuffer.slice(index + 1);
+        if (line) {
+          try { onStderrLine(line); } catch (_) {}
+        }
+      }
+    });
     child.on?.("error", (err) => {
       clearTimeout(timer);
       resolve({ ok: false, exitCode: null, stdout, stderr: stderr + (err.message || String(err)) });
@@ -8585,9 +8741,10 @@ function videoModelStatus(model) {
   };
 }
 
-function downloadToFile(url, destPath, onProgress) {
+function downloadToFile(url, destPath, onProgress, aborter = null) {
   return new Promise((resolve, reject) => {
     const request = (target, redirects = 0) => {
+      if (aborter?.aborted) return reject(new Error("cancelled"));
       const mod = String(target).startsWith("https:") ? https : http;
       const req = mod.get(target, { headers: { "User-Agent": "Uncensored-AI-Studio" }, timeout: 60000 }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 6) {
@@ -8598,6 +8755,7 @@ function downloadToFile(url, destPath, onProgress) {
           res.resume();
           return reject(new Error(`HTTP ${res.statusCode} for ${String(target).slice(0, 160)}`));
         }
+        if (aborter) aborter.request = req;
         const partial = `${destPath}.part`;
         fs.mkdirSync(path.dirname(destPath), { recursive: true });
         const out = fs.createWriteStream(partial);
@@ -8609,6 +8767,10 @@ function downloadToFile(url, destPath, onProgress) {
         res.pipe(out);
         out.on("finish", () => {
           out.close(() => {
+            if (aborter?.aborted) {
+              try { fs.unlinkSync(partial); } catch (_) {}
+              return reject(new Error("cancelled"));
+            }
             try {
               fs.renameSync(partial, destPath);
               resolve({ bytes: received });
@@ -8624,6 +8786,40 @@ function downloadToFile(url, destPath, onProgress) {
     };
     request(url);
   });
+}
+
+function removePartFiles(folder) {
+  try {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) removePartFiles(full);
+      else if (entry.name.endsWith(".part")) { try { fs.unlinkSync(full); } catch (_) {} }
+    }
+  } catch (_) {}
+}
+
+/** Stop a running download; the next attempt starts from a clean slate. */
+function cancelVideoModelDownload(modelId) {
+  const model = videoCatalog.findVideoModel(modelId);
+  const state = model ? VIDEO_MODEL_DOWNLOADS.get(model.id) : null;
+  if (!model || !state || state.status !== "running") return state ? { ...state } : null;
+  const aborter = VIDEO_MODEL_ABORTERS.get(model.id);
+  if (aborter) {
+    aborter.aborted = true;
+    try { aborter.request?.destroy(new Error("cancelled")); } catch (_) {}
+  }
+  // A request between files never hits the aborter, so flip the state here too;
+  // the worker loop sees it before the next file.
+  state.status = "cancelled";
+  state.phase = "Stopped";
+  state.progress = 0;
+  state.bytesDone = 0;
+  state.finishedAt = new Date().toISOString();
+  // A half-downloaded diffusers folder is not loadable, and the UI promises a
+  // clean restart, so stop means stop: remove the files this run wrote.
+  try { fs.rmSync(videoModelDir(model), { recursive: true, force: true }); } catch (_) {}
+  VIDEO_MODEL_ABORTERS.delete(model.id);
+  return { ...state };
 }
 
 async function startVideoModelDownload(modelId) {
@@ -8645,7 +8841,10 @@ async function startVideoModelDownload(modelId) {
     startedAt: new Date().toISOString(),
     finishedAt: "",
   };
+  if (!fs.existsSync(videoModelDir(model))) removePartFiles(videoModelDir(model));
   VIDEO_MODEL_DOWNLOADS.set(model.id, state);
+  const aborter = { aborted: false, request: null };
+  VIDEO_MODEL_ABORTERS.set(model.id, aborter);
 
   (async () => {
     try {
@@ -8668,6 +8867,7 @@ async function startVideoModelDownload(modelId) {
       const queue = [...wanted];
       const worker = async () => {
         while (queue.length) {
+          if (aborter.aborted) throw new Error("cancelled");
           const entry = queue.shift();
           const dest = path.join(dir, entry.path);
           if (fs.existsSync(dest) && Number(entry.size) > 0 && fs.statSync(dest).size === Number(entry.size)) {
@@ -8677,24 +8877,44 @@ async function startVideoModelDownload(modelId) {
           }
           const url = `https://huggingface.co/${model.repo}/resolve/main/${entry.path}`;
           await downloadToFile(url, dest, (chunk) => {
+            // A cancelled download must not keep rewriting the state it just set.
+            if (aborter.aborted) return;
             state.bytesDone += chunk;
             state.progress = state.bytesTotal ? Math.min(99, Math.round((state.bytesDone / state.bytesTotal) * 100)) : 0;
-          });
+            state.phase = entry.path;
+          }, aborter);
+          if (aborter.aborted) throw new Error("cancelled");
           state.filesDone += 1;
         }
       };
       await Promise.all([worker(), worker(), worker()]);
+      if (aborter.aborted) throw new Error("cancelled");
       state.progress = 100;
       state.status = "done";
+      state.phase = "Downloaded";
       state.finishedAt = new Date().toISOString();
       console.log(`  [video] model downloaded: ${model.label} -> ${dir}`);
     } catch (err) {
-      state.status = "failed";
-      state.error = err.message || String(err);
-      if (/401|403|gated|authoriz/i.test(state.error)) {
-        state.error += " — this repository is gated: accept its license on huggingface.co, then set HF_TOKEN in the environment.";
+      const message = err.message || String(err);
+      if (aborter.aborted || message === "cancelled") {
+        state.status = "cancelled";
+        state.phase = "Stopped";
+        state.progress = 0;
+        state.error = "";
+        // Do not wipe files if a new run already replaced this state object.
+        if (VIDEO_MODEL_DOWNLOADS.get(model.id) === state) {
+          try { fs.rmSync(videoModelDir(model), { recursive: true, force: true }); } catch (_) {}
+        }
+      } else {
+        state.status = "failed";
+        state.error = message;
+        if (/401|403|gated|authoriz/i.test(state.error)) {
+          state.error += " — this repository is gated: accept its license on huggingface.co, then set HF_TOKEN in the environment.";
+        }
       }
       state.finishedAt = new Date().toISOString();
+    } finally {
+      VIDEO_MODEL_ABORTERS.delete(model.id);
     }
   })();
 
@@ -8955,7 +9175,7 @@ async function startLocalModelVideoTask({ prompt, modelId, seconds = 5, ratio = 
       const python = resolvePython();
       const result = await runChildProcess(
         python.path,
-        [path.join(ROOT, "scripts", "video", "diffusers_worker.py"), JSON.stringify(payload)],
+        [shippedPath("scripts", "video", "diffusers_worker.py"), JSON.stringify(payload)],
         {
           cwd: ROOT,
           timeoutMs: 60 * 60 * 1000,
@@ -11501,6 +11721,24 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
+  // GET/POST /api/video/backend/install — one-click torch + diffusers venv.
+  // Declared before the /api/video/backend prefix check below, which would
+  // otherwise answer GET /api/video/backend/install with the plain probe.
+  if (req.url === "/api/video/backend/install" && req.method === "GET") {
+    return json(res, 200, { ok: true, install: videoBackendInstallState() });
+  }
+  if (req.url === "/api/video/backend/install" && req.method === "POST") {
+    try {
+      const install = await startVideoBackendInstall();
+      return json(res, 200, { ok: true, install });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+  if (req.url === "/api/video/backend/install/cancel" && req.method === "POST") {
+    return json(res, 200, { ok: true, install: cancelVideoBackendInstall() });
+  }
+
   // GET /api/video/backend[?refresh=1] — torch/diffusers/GPU capabilities
   if (req.url.startsWith("/api/video/backend") && req.method === "GET") {
     const refresh = /[?&]refresh=1/.test(req.url);
@@ -11523,6 +11761,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/video/models/downloads — progress of every model download
   if (req.url === "/api/video/models/downloads" && req.method === "GET") {
     return json(res, 200, { ok: true, downloads: [...VIDEO_MODEL_DOWNLOADS.values()] });
+  }
+
+  // POST /api/video/models/download/cancel — stop a download (partials removed)
+  if ((req.url === "/api/video/models/download/cancel" || req.url === "/api/video/models/cancel") && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const download = cancelVideoModelDownload(String(body.id || body.modelId || ""));
+    if (!download) return json(res, 404, { ok: false, error: "No download is known for that model." });
+    return json(res, 200, { ok: true, download });
   }
 
   // POST /api/video/render — encode a folder of PNG frames (+ audio) into an MP4

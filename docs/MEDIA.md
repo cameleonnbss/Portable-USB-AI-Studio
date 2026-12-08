@@ -31,7 +31,7 @@ Hosted models live in the same picker: **MiniMax Hailuo 02**, **MiniMax H3** and
 ### Requirements
 
 * **Python 3.10+** with `torch`, `diffusers`, `transformers`, `accelerate`,
-  `imageio[ffmpeg]` and `pillow`:
+  `imageio[ffmpeg]` and `pillow` — installed in one click (below) or by hand:
   `pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow`
 * **ffmpeg** for MP4 output (and for muxing audio):
   * Windows: `winget install Gyan.FFmpeg`
@@ -42,14 +42,37 @@ Hosted models live in the same picker: **MiniMax Hailuo 02**, **MiniMax H3** and
 * A CUDA or Apple-silicon GPU for anything real. Without one the catalog says
   `cpu-only` instead of promising a render that would take hours.
 
+### Installing the backend from the app
+
+The panel is not a hint any more. **Install the video backend** builds a private
+venv in `app/video-runtime`, streams `pip`'s output into the card and probes the
+worker when it finishes:
+
+```
+POST /api/video/backend/install          # start (idempotent while running)
+GET  /api/video/backend/install          # status, phase, %, pip log tail, packages
+POST /api/video/backend/install/cancel   # stop it; starting again resumes
+```
+
+* **No GPU → CPU wheels.** Without VRAM the installer adds
+  `--index-url https://download.pytorch.org/whl/cpu`, which is a ~200 MB torch
+  instead of ~4 GB of CUDA libraries that could never run. With a GPU it takes
+the default PyPI build.
+* Nothing is installed system-wide, and `app/video-runtime` is git-ignored and
+  outside the checkpoint: delete the folder to start clean.
+* The probe prefers that venv over a system Python, so the same machine that had
+  "torch missing" turns green without restarting anything.
+
 ### Flow
 
 1. **Video Generator → Provider Settings → 🎬 Local video model.**
 2. Pick a model. The panel shows resolution, steps, license and a plain-language
    **fit verdict** for your RAM/VRAM (great / ok / tight / too big).
-3. **Download weights** — three files at a time from Hugging Face, resumable,
-   with progress. Gated repositories need you to accept the license and export
-   `HF_TOKEN`.
+3. **Download weights** — three files at a time from Hugging Face, with live
+   progress and a **Stop** button. Stopping deletes the partial folder, so the
+   next attempt is a clean download rather than a half-written diffusers repo.
+   Gated repositories need you to accept the license and export `HF_TOKEN`;
+   renamed orgs (a 307 redirect) are followed instead of failing.
 4. Choose duration (clamped to the model limit), low-VRAM offload if needed, a
    soundtrack, then **Generate Video**. Progress appears in *Active Tasks*.
 
@@ -249,15 +272,27 @@ Archives (`.zip`, `.tar.gz`) are refused on purpose: unzip them yourself into
 ## 6. Checks that were run
 
 ```
-node --test scripts/tests/*.test.cjs        # 241 unit tests, 0 failures
+node --test scripts/tests/*.test.cjs        # 337 unit tests, 0 failures
 node scripts/dev/control-e2e.cjs            # 43 checks against a live studio
 node scripts/dev/media-e2e.cjs              # 43 checks: catalog, WAV, agents, plugins
+node scripts/dev/video-local-e2e.cjs        # 21 checks: catalog, fit, probe, download, cancel
 STUDIO_FFMPEG=/path/to/ffmpeg node scripts/dev/video-render-e2e.cjs
                                             # real H.264 + AAC MP4 verified with ffprobe
 ```
 
 The render check was executed against a static **ffmpeg 7.0.2**, and confirmed
 with `ffprobe`: video `h264` 320×180, audio `aac`, both 2.000 s, and a silent
-render with no audio stream. What was **not** executed here: loading an actual
-Wan/Hunyuan checkpoint (no GPU or weights in the test environment), the
-Hugging Face download endpoint (network policy), and the Windows/macOS binaries.
+render with no audio stream. `video-local-e2e.cjs` downloaded real weights from
+Hugging Face (hundreds of MB of AnimateDiff/CogVideoX), stopped them mid-flight,
+and confirmed the folder and every `.part` file were gone.
+
+The one-click installer was run for real on Linux: it built
+`app/video-runtime`, installed **torch 2.15.0+cpu** and **diffusers 0.43.0**, and
+the worker then reported all ten pipelines importing
+(`WanPipeline`, `WanImageToVideoPipeline`, `LTXPipeline`, `LTXImageToVideoPipeline`,
+`CogVideoXPipeline`, `CogVideoXImageToVideoPipeline`, `HunyuanVideoPipeline`,
+`MochiPipeline`, `StableVideoDiffusionPipeline`, `AnimateDiffPipeline`) on `cpu`.
+
+What was **not** executed here: a full clip from a Wan/Hunyuan checkpoint (no
+GPU in the test machine — the catalog says `cpu-only` instead of pretending),
+and the Windows/macOS binaries.
