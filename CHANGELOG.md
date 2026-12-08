@@ -4,6 +4,37 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.37.0] — 2026-12-08
+
+### Added
+
+- **The image engine installs with one click too.** *Install & History →
+  Local engines → Image engine (stable-diffusion.cpp)* downloads the official
+  CPU build for Windows, macOS arm64 or Linux x86_64, unpacks it where the
+  server already looks (`app/backend/...`) and renames the binary to the name it
+  probes. A real 320×320 image was rendered on CPU in 269 s with the bundled
+  Realistic Vision model, 20 steps.
+
+### Changed
+
+- **The installer was rewritten around one table.** `installTarget(kind,
+  platform, arch)` is the single place that knows an archive, its destination
+  folder and its renames; `detect()` and the download/extract path both read
+  it. `BackendInstaller` lost its per-kind branches and now just streams the
+  archive, reports progress and copes with cancel in one place.
+- **Zips are unpacked in-process** (stored + deflated entries) instead of
+  shelling out to `tar`, which cannot read zip on Linux. `tar` is still used for
+  `.tar.gz` builds.
+- The image backend path is re-resolved after an install
+  (`refreshImageBackend()`), so the first job after installing no longer says
+  *backend missing* until a restart.
+
+### Fixed
+
+- Removed dead code left by earlier passes: the self-recursive
+  `removePartFiles()` helper and a no-op guard in the video model download that
+  only cleaned `.part` files when the model was already absent.
+
 ## [1.36.0] — 2026-12-08
 
 ### Added

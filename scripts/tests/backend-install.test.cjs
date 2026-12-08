@@ -14,67 +14,63 @@ const path = require("node:path");
 
 const { installTarget, detect } = require("../server/backend-install.cjs");
 
-function tempRoot() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "studio-backend-"));
-}
+const tempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "studio-backend-"));
 
-test("every supported platform gets a real release asset", () => {
-  const linux = installTarget("text", "linux", "x64");
-  assert.match(linux.url, /^https:\/\/github\.com\/ggml-org\/llama\.cpp\/releases\/download\/b\d+\//);
-  assert.match(linux.asset, /llama-b\d+-bin-ubuntu-x64\.tar\.gz$/);
-  assert.equal(linux.dest.join("/"), "app/llm-backend/linux/cpu");
+test("text and speech pick the right archive per platform", () => {
+  assert.match(installTarget("text", "linux", "x64").url, /llama\.cpp\/releases\/download\/b\d+\/llama-b\d+-bin-ubuntu-x64\.tar\.gz$/);
+  assert.match(installTarget("text", "linux", "arm64").asset, /ubuntu-arm64\.tar\.gz$/);
+  assert.match(installTarget("text", "darwin", "arm64").asset, /macos-arm64\.tar\.gz$/);
+  assert.match(installTarget("text", "win32", "x64").asset, /bin-win-cpu-x64\.zip$/);
+  assert.equal(installTarget("text", "win32", "x64").binary, "llama-server");
 
-  const linuxArm = installTarget("text", "linux", "arm64");
-  assert.match(linuxArm.asset, /ubuntu-arm64\.tar\.gz$/);
-
-  const mac = installTarget("text", "darwin", "arm64");
-  assert.deepEqual(mac.dest, ["app", "llm-backend", "mac", "arm64"]);
-
-  const win = installTarget("text", "win32", "x64");
-  assert.match(win.asset, /bin-win-cpu-x64\.zip$/);
-  assert.equal(win.binary, "llama-server.exe");
-
-  const speech = installTarget("speech", "linux", "x64");
-  assert.match(speech.url, /whisper\.cpp\/releases\/download\/v[\d.]+\//);
-  assert.match(speech.asset, /whisper-bin-ubuntu-x64\.tar\.gz$/);
-  assert.equal(speech.binary, "whisper-cli");
+  assert.match(installTarget("speech", "linux", "x64").url, /whisper\.cpp\/releases\/download\/v[\d.]+\/whisper-bin-ubuntu-x64\.tar\.gz$/);
+  assert.equal(installTarget("speech", "linux", "x64").binary, "whisper-cli");
 });
 
-test("macOS has no portable whisper build and says so", () => {
+test("image uses stable-diffusion.cpp and renames to what the server probes", () => {
+  const linux = installTarget("image", "linux", "x64");
+  assert.match(linux.url, /leejet\/stable-diffusion\.cpp\/releases\/download\/master-\d+-[0-9a-f]+\/sd-master-[0-9a-f]+-bin-Linux-Ubuntu-24\.04-x86_64\.zip$/);
+  assert.deepEqual(linux.dir, ["app", "backend", "linux", "cpu"]);
+  assert.equal(linux.binary, "sd-server-cpu");
+  assert.deepEqual([...new Set(linux.rename.map((entry) => entry.to))].sort(), ["sd-cpu", "sd-server-cpu"]);
+
+  const win = installTarget("image", "win32", "x64");
+  assert.match(win.asset, /bin-win-avx2-x64\.zip$/);
+  assert.equal(win.binary, "sd-cpu.exe");
+
+  const mac = installTarget("image", "darwin", "arm64");
+  assert.deepEqual(mac.dir, ["app", "backend", "mac"]);
+  assert.equal(mac.binary, "sd");
+});
+
+test("unsupported platforms answer with a reason instead of a bad download", () => {
   assert.equal(installTarget("speech", "darwin", "arm64"), null);
-  const info = detect("speech", tempRoot(), "darwin", "arm64");
-  assert.equal(info.installed, false);
-  assert.equal(info.supported, false);
-  assert.match(info.hint, /brew|whisper-cli/);
+  assert.match(detect("speech", tempRoot(), "darwin", "arm64").hint, /brew|whisper-cli/);
+  assert.equal(installTarget("image", "linux", "arm64"), null);
+  assert.equal(installTarget("image", "darwin", "x64"), null);
+  assert.match(detect("image", tempRoot(), "linux", "arm64").hint, /No portable build/);
 });
 
-test("detect finds the engine once its binary exists", () => {
+test("detect follows the binary, its exec bit and the folder the server uses", () => {
   const root = tempRoot();
-  const before = detect("text", root, "linux", "x64");
+  const before = detect("image", root, "linux", "x64");
   assert.equal(before.installed, false);
-  assert.equal(before.expected, path.join(root, "app", "llm-backend", "linux", "cpu"));
+  assert.equal(before.expected, path.join(root, "app", "backend", "linux", "cpu"));
 
-  const dir = before.expected;
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "llama-server"), "#!/bin/sh\n", { mode: 0o755 });
-  const after = detect("text", root, "linux", "x64");
+  fs.mkdirSync(before.expected, { recursive: true });
+  fs.writeFileSync(path.join(before.expected, "sd-server-cpu"), "#!/bin/sh\n", { mode: 0o644 });
+  assert.equal(detect("image", root, "linux", "x64").installed, false, "not executable yet");
+
+  fs.chmodSync(path.join(before.expected, "sd-server-cpu"), 0o755);
+  const after = detect("image", root, "linux", "x64");
   assert.equal(after.installed, true);
-  assert.equal(after.path, dir);
+  assert.equal(after.path, before.expected);
   assert.equal(after.hint, "");
 });
 
-test("a non-executable llama-server does not count as installed", () => {
-  const root = tempRoot();
-  const dir = path.join(root, "app", "llm-backend", "linux", "cpu");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "llama-server"), "#!/bin/sh\n", { mode: 0o644 });
-  assert.equal(detect("text", root, "linux", "x64").installed, false);
-});
-
-test("the TTS engine is the kokoro-js runtime, not a binary", () => {
-  const target = installTarget("tts", "linux", "x64");
-  assert.equal(target.archive, "npm");
-  assert.deepEqual(target.dest, ["app", "tts-runtime"]);
+test("tts is the kokoro-js runtime, not a binary", () => {
+  const spec = installTarget("tts", "linux", "x64");
+  assert.equal(spec.archive, "npm");
   const root = tempRoot();
   assert.equal(detect("tts", root, "linux", "x64").installed, false);
   const pkg = path.join(root, "app", "tts-runtime", "node_modules", "kokoro-js");

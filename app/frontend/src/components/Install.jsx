@@ -165,12 +165,17 @@ function Install({ showAlert = async () => {}, plugins = null }) {
           <h3 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Local engines</h3>
         </div>
         <p style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
-          llama.cpp answers text, whisper.cpp transcribes speech and Kokoro reads aloud. Install them here — no terminal, and the download is the official build for this computer.
+          llama.cpp answers text, whisper.cpp transcribes speech, stable-diffusion.cpp draws images and Kokoro reads aloud. Install them here — no terminal, and the download is the official build for this computer.
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {backends.map((engine) => {
             const running = backendInstall?.status === "running" && backendInstall.kind === engine.kind;
-            const label = engine.kind === "text" ? "Text engine (llama.cpp)" : engine.kind === "speech" ? "Speech engine (whisper.cpp)" : "Voice engine (Kokoro TTS)";
+            const label = {
+              text: "Text engine (llama.cpp)",
+              speech: "Speech engine (whisper.cpp)",
+              image: "Image engine (stable-diffusion.cpp)",
+              tts: "Voice engine (Kokoro TTS)",
+            }[engine.kind] || engine.kind;
             return (
               <div key={engine.kind} style={{ padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

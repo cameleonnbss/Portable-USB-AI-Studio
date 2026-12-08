@@ -128,41 +128,37 @@ const BACKEND_PATHS = {
   linuxRocm: path.join(ROOT, "app", "backend", "linux", "rocm", "sd-server-rocm"),
   linuxCuda: path.join(ROOT, "app", "backend", "linux", "cuda", "sd-server-cuda"),
 };
-let BACKEND_PATH = "";
 const backendSupportsFlags = {};
-if (osPlatform === "win32") {
-  let hasNvidia = false;
-  try {
-    execSync("nvidia-smi", { stdio: "ignore" });
-    hasNvidia = true;
-  } catch (_) {
-    const commonPath = "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe";
-    if (fs.existsSync(commonPath)) {
-      hasNvidia = true;
-    }
-  }
 
-  if (hasNvidia && fs.existsSync(BACKEND_PATHS.cuda)) {
-    BACKEND_PATH = BACKEND_PATHS.cuda;
-  } else if (fs.existsSync(BACKEND_PATHS.vulkan)) {
-    // Vulkan is far faster than CPU and works on any GPU (AMD/Intel/non-CUDA NVIDIA), so prefer it.
-    BACKEND_PATH = BACKEND_PATHS.vulkan;
-  } else {
-    BACKEND_PATH = BACKEND_PATHS.cpu;
+/** Pick the best stable-diffusion.cpp binary present on this machine. */
+function resolveImageBackend() {
+  if (osPlatform === "win32") {
+    let hasNvidia = false;
+    try {
+      execSync("nvidia-smi", { stdio: "ignore" });
+      hasNvidia = true;
+    } catch (_) {
+      hasNvidia = fs.existsSync("C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe");
+    }
+    // Vulkan beats CPU on any GPU (AMD/Intel/non-CUDA NVIDIA).
+    if (hasNvidia && fs.existsSync(BACKEND_PATHS.cuda)) return BACKEND_PATHS.cuda;
+    if (fs.existsSync(BACKEND_PATHS.vulkan)) return BACKEND_PATHS.vulkan;
+    return BACKEND_PATHS.cpu;
   }
-} else if (osPlatform === "darwin") {
-  BACKEND_PATH = BACKEND_PATHS.mac;
-} else {
-  // Linux: prefer discrete GPU backends, then Vulkan, then CPU.
-  if (fs.existsSync(BACKEND_PATHS.linuxCuda)) {
-    BACKEND_PATH = BACKEND_PATHS.linuxCuda;
-  } else if (fs.existsSync(BACKEND_PATHS.linuxRocm)) {
-    BACKEND_PATH = BACKEND_PATHS.linuxRocm;
-  } else if (fs.existsSync(BACKEND_PATHS.linuxVulkan)) {
-    BACKEND_PATH = BACKEND_PATHS.linuxVulkan;
-  } else {
-    BACKEND_PATH = BACKEND_PATHS.linuxCpu;
+  if (osPlatform === "darwin") return BACKEND_PATHS.mac;
+  for (const key of ["linuxCuda", "linuxRocm", "linuxVulkan"]) {
+    if (fs.existsSync(BACKEND_PATHS[key])) return BACKEND_PATHS[key];
   }
+  return BACKEND_PATHS.linuxCpu;
+}
+
+let BACKEND_PATH = resolveImageBackend();
+
+// Installing stable-diffusion.cpp from the UI happens after boot, so the path
+// has to be re-resolved or the first image job says "backend missing".
+function refreshImageBackend() {
+  if (!BACKEND_PATH || !fs.existsSync(BACKEND_PATH)) BACKEND_PATH = resolveImageBackend();
+  return BACKEND_PATH;
 }
 const MODELS  = path.join(ROOT, "app", "models");
 if (!fs.existsSync(MODELS)) {
@@ -8794,16 +8790,6 @@ function downloadToFile(url, destPath, onProgress, aborter = null) {
   });
 }
 
-function removePartFiles(folder) {
-  try {
-    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-      const full = path.join(folder, entry.name);
-      if (entry.isDirectory()) removePartFiles(full);
-      else if (entry.name.endsWith(".part")) { try { fs.unlinkSync(full); } catch (_) {} }
-    }
-  } catch (_) {}
-}
-
 /** Stop a running download; the next attempt starts from a clean slate. */
 function cancelVideoModelDownload(modelId) {
   const model = videoCatalog.findVideoModel(modelId);
@@ -8847,7 +8833,6 @@ async function startVideoModelDownload(modelId) {
     startedAt: new Date().toISOString(),
     finishedAt: "",
   };
-  if (!fs.existsSync(videoModelDir(model))) removePartFiles(videoModelDir(model));
   VIDEO_MODEL_DOWNLOADS.set(model.id, state);
   const aborter = { aborted: false, request: null };
   VIDEO_MODEL_ABORTERS.set(model.id, aborter);
@@ -10081,6 +10066,7 @@ async function handleRequest(req, res) {
 
   // GET /api/backends — are llama.cpp, whisper.cpp and kokoro-js installed here?
   if (req.url === "/api/backends" && req.method === "GET") {
+    refreshImageBackend();
     return json(res, 200, { ok: true, backends: backendInstaller.list(), install: backendInstaller.snapshot() });
   }
   if (req.url === "/api/backends/install" && req.method === "GET") {

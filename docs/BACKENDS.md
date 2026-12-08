@@ -1,11 +1,12 @@
 # Installing the native engines from the app
 
-The text, speech and voice engines are native builds, not npm packages:
+The text, speech, image and voice engines are native builds, not npm packages:
 
 | Engine | What runs | Binary / module | Where it lives |
 | --- | --- | --- | --- |
 | Text | llama.cpp server (GGUF models) | `llama-server` | `app/llm-backend/<os>/<variant>` |
 | Speech | whisper.cpp | `whisper-cli` | `app/speech-backend/<os>/cpu` |
+| Image | stable-diffusion.cpp | `sd-server-cpu` (`sd-cpu.exe`, `sd`) | `app/backend/{linux,win}/cpu`, `app/backend/mac` |
 | Voice | Kokoro 82M through kokoro-js | `kokoro-js` npm package | `app/tts-runtime` |
 
 Until 1.36 they came only from `scripts/setup/*.sh` / `*.ps1` in a terminal, so
@@ -18,7 +19,7 @@ machine.
 
 ```
 GET  /api/backends                 # [{kind, installed, supported, path, expected, asset, release, hint}]
-POST /api/backends/install {kind}  # kind: "text" | "speech" | "tts"
+POST /api/backends/install {kind}  # kind: "text" | "speech" | "image" | "tts"
 GET  /api/backends/install         # {status, phase, progress, bytesDone, bytesTotal, log, error}
 POST /api/backends/install/cancel
 ```
@@ -66,8 +67,9 @@ installers.
 * speech: `whisper-bin-ubuntu-x64.tar.gz` installed, `ggml-tiny.en.bin`
   transcribed the JFK sample in 1.1 s: *"And so my fellow Americans ask not what
   your country can do for you, ask what you can do for your country."*
-* voice: `kokoro-js` installed (739 MB with onnxruntime), a French sentence came
-  back as a 7.15 s, 24 kHz WAV.
+* image: `sd-master-19bdfe2-bin-Linux-Ubuntu-24.04-x86_64.zip` installed from
+  the app (64 MB, `sd-server-cpu` + `libstable-diffusion.so`), Realistic Vision
+  V5.1 loaded on CPU and a 320×320, 20-step render came back in 269 s.
 
 Not verified here: Windows and macOS binaries, CUDA/Vulkan acceleration, and
 `llama-server` on Apple silicon.
