@@ -113,6 +113,14 @@ html[data-theme^="dark"] {
   filter: none;
 }
 
+/* In the dark themes the fill carries a near-black label, so hover goes the
+   other way: a 12 % lift keeps the label legible (Cyberpunk measured 4.17:1
+   with the fill darkened). */
+html[data-theme^="dark"] .m3-btn-filled:hover:not(:disabled),
+html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, #fff 12%);
+}
+
 /* --border-color is a hairline meant for card edges; used as a button edge it
    disappeared in the dark themes. */
 .m3-btn-outlined {
@@ -130,8 +138,12 @@ html[data-theme^="dark"] {
   box-shadow: none;
 }
 
+/* A red label at 80 % still read as an active Stop button, and in Dracula it
+   measured 4.33:1. Disabled is neutral like every other disabled action; the
+   red stays in the border. */
 .m3-btn-error:disabled {
-  color: color-mix(in srgb, var(--md-sys-color-error) 80%, var(--md-sys-color-on-surface-variant));
+  color: var(--md-sys-color-on-surface-variant);
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 30%, var(--border-color));
 }
 
 /* Unstyled buttons fell back to the browser's white, which glared in dark
@@ -337,6 +349,7 @@ html[data-theme^="dark"] {
 }
 
 .sc-card .sc-sub {
+  overflow-wrap: anywhere;
   font-size: var(--ui-meta);
   opacity: 1;
   color: var(--md-sys-color-on-surface-variant);
@@ -630,6 +643,20 @@ html[data-theme^="dark"] {
 
 .sc-card .sc-field {
   border-color: var(--border-color);
+}
+
+/* The gallery lightbox sits on a black overlay in every theme, so its buttons
+   use a white-on-alpha pair instead of the theme surfaces. */
+.lightbox-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.lightbox-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #ffffff;
 }
 
 /* ── Small screens ───────────────────────────────────────────────────────── */

@@ -215,7 +215,7 @@ function Gallery({ showAlert = async () => {} }) {
               {lightbox.model && <span>Model: {lightbox.model}</span>}
               {lightbox.seed != null && <span>Seed: {lightbox.seed}</span>}
               {lightbox.createdAt && <span>{fmtDate(lightbox.createdAt)}</span>}
-              <a className="m3-btn m3-btn-outlined" href={lightbox.url} download style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12, textDecoration: "none", color: "#fff" }}>
+              <a className="m3-btn m3-btn-outlined lightbox-btn" href={lightbox.url} download style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12, textDecoration: "none" }}>
                 <Download size={13} /> Download
               </a>
               <button className="m3-btn m3-btn-outlined" onClick={() => setLightbox(null)} style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>

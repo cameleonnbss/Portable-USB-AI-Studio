@@ -9,8 +9,11 @@
  * Reads the theme blocks straight out of app/frontend/src/App.css so the audit
  * can never drift from the stylesheet, composites the translucent surfaces over
  * their background, and reports the text/surface pairs the UI actually uses.
+ * The second half covers interaction states — hover, selected/active and
+ * disabled — because a button that only becomes unreadable under the pointer is
+ * still a broken button.
  *
- * Usage: node scripts/dev/theme-contrast.cjs [--json]
+ * Usage: node scripts/dev/theme-contrast.cjs [--json] [--base]
  * Exit code 1 when a pair falls under 4.5:1 (3:1 for large/UI-only tokens).
  */
 
@@ -20,8 +23,11 @@ const path = require("node:path");
 const CSS = path.join(__dirname, "../../app/frontend/src/App.css");
 const MIN_TEXT = 4.5;
 
+const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+const WHITE = { r: 255, g: 255, b: 255, a: 1 };
+
 function parseColor(value) {
-  const v = String(value).trim();
+  const v = String(value || "").trim();
   const hex = v.match(/^#([0-9a-f]{3,8})$/i);
   if (hex) {
     let h = hex[1];
@@ -52,6 +58,16 @@ function over(fg, bg) {
     g: (fg.g * fg.a + bg.g * bg.a * (1 - fg.a)) / a,
     b: (fg.b * fg.a + bg.b * bg.a * (1 - fg.a)) / a,
     a: 1,
+  };
+}
+
+// color-mix(in srgb, a <weight>, b): the share is of `a`.
+function mix(a, b, weight = 0.5) {
+  return {
+    r: a.r * weight + b.r * (1 - weight),
+    g: a.g * weight + b.g * (1 - weight),
+    b: a.b * weight + b.b * (1 - weight),
+    a: a.a * weight + b.a * (1 - weight),
   };
 }
 
@@ -95,8 +111,8 @@ function readVars(block, base) {
   return vars;
 }
 
-// The pairs the UI really paints. `min` follows WCAG: 4.5 for body text, 3 for
-// large text and non-text UI edges.
+// The base pairs the UI really paints. `min` follows WCAG: 4.5 for body text,
+// 3 for large text and non-text UI edges.
 const PAIRS = [
   ["Body text", "--md-sys-color-on-surface", "--md-sys-color-surface", MIN_TEXT],
   ["Secondary text", "--md-sys-color-on-surface-variant", "--md-sys-color-surface", MIN_TEXT],
@@ -110,27 +126,152 @@ const PAIRS = [
   ["Success text", "--md-sys-color-success", "--md-sys-color-surface-variant", MIN_TEXT],
 ];
 
-function audit() {
+// Interaction states. Each entry returns the colours the stylesheet paints:
+//   fg(v, page, id) / bg(v, page, id)
+// `page` is the composited page background, `id` the theme id.
+function token(v, key) {
+  return parseColor(v[key]);
+}
+
+function surf(v, key, page) {
+  const raw = token(v, key);
+  return raw ? over(raw, page) : page;
+}
+
+const isDark = (id) => id.startsWith("dark");
+
+const STATES = [
+  {
+    // ui.css darkens the fill by 12 % in light themes and lifts it by 12 % in
+    // dark ones, where the label is near-black.
+    label: "Hover: filled action",
+    fg: (v) => token(v, "--md-sys-color-on-primary"),
+    bg: (v, page, id) => mix(token(v, "--md-sys-color-primary"), isDark(id) ? WHITE : BLACK, 0.88),
+  },
+  {
+    label: "Hover: primary action",
+    fg: (v) => token(v, "--md-sys-color-on-primary"),
+    bg: (v, page, id) => mix(token(v, "--md-sys-color-primary"), isDark(id) ? WHITE : BLACK, 0.88),
+  },
+  {
+    label: "Hover: tonal action",
+    fg: (v) => token(v, "--md-sys-color-on-primary"),
+    bg: (v) => token(v, "--md-sys-color-primary"),
+  },
+  {
+    label: "Hover: outlined action",
+    fg: (v) => token(v, "--md-sys-color-primary"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface-variant", page),
+  },
+  {
+    label: "Hover: secondary chip",
+    fg: (v) => token(v, "--md-sys-color-primary"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface-variant", page),
+  },
+  {
+    // App.css uses the error token in light themes and a softer pink literal in
+    // dark ones, where the token red is too dim on the pink wash.
+    label: "Hover: error action",
+    fg: (v, page, id) => (isDark(id) ? parseColor("#fda4af") : token(v, "--md-sys-color-error")),
+    bg: (v, page, id) => {
+      const tint = parseColor(isDark(id) ? "rgba(251,113,133,0.16)" : "rgba(244,63,94,0.15)");
+      return over(tint, surf(v, "--md-sys-color-surface", page));
+    },
+  },
+  {
+    label: "Hover: nav item",
+    fg: (v) => token(v, "--md-sys-color-primary"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface-variant", page),
+  },
+  {
+    label: "Selected: nav item",
+    fg: (v) => token(v, "--md-sys-color-primary"),
+    bg: (v, page) => surf(v, "--md-sys-color-primary-container", page),
+  },
+  {
+    label: "Disabled: filled action",
+    fg: (v) => token(v, "--md-sys-color-on-surface-variant"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface-variant", page),
+  },
+  {
+    // Disabled is neutral for every action; the red stays in the border.
+    label: "Disabled: error action",
+    fg: (v) => token(v, "--md-sys-color-on-surface-variant"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface-variant", page),
+  },
+  {
+    label: "Disabled: secondary chip",
+    fg: (v) => token(v, "--md-sys-color-on-surface-variant"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface-variant", page),
+  },
+  {
+    label: "Hover: control center button",
+    fg: (v) => token(v, "--md-sys-color-on-surface"),
+    bg: (v, page) => over(mix(token(v, "--md-sys-color-primary"), token(v, "--md-sys-color-surface"), 0.1), page),
+  },
+  {
+    label: "Disabled: control center button",
+    fg: (v) => token(v, "--md-sys-color-on-surface-variant"),
+    bg: (v, page) => surf(v, "--md-sys-color-surface", page),
+  },
+  {
+    label: "Active: deep-think chip",
+    fg: (v) => token(v, "--md-sys-color-primary"),
+    bg: (v, page) => over(mix(token(v, "--md-sys-color-primary"), token(v, "--md-sys-color-surface"), 0.12), page),
+  },
+  {
+    label: "Selected: theme item",
+    fg: (v) => token(v, "--md-sys-color-on-secondary-container"),
+    bg: (v, page) => surf(v, "--md-sys-color-secondary-container", page),
+  },
+  {
+    // Agents and Server tab paint a 14 % success wash behind the token green.
+    label: "Success chip",
+    fg: (v) => token(v, "--md-sys-color-success"),
+    bg: (v, page) => over(mix(token(v, "--md-sys-color-success"), token(v, "--md-sys-color-surface"), 0.12), page),
+  },
+  {
+    // Amber has no token; Control Center mixes it towards the body text.
+    label: "Warning text (mixed amber)",
+    fg: (v) => mix(parseColor("#d97706"), token(v, "--md-sys-color-on-surface"), 0.55),
+    bg: (v, page) => surf(v, "--md-sys-color-surface", page),
+  },
+];
+
+function audit(includeStates = true) {
   const themes = readThemes();
   const rows = [];
   for (const theme of themes) {
     const v = theme.vars;
-    const bg = parseColor(v["--md-sys-color-background"]);
-    if (!bg) continue;
+    const page = parseColor(v["--md-sys-color-background"]);
+    if (!page) continue;
     for (const [label, fgKey, bgKey, min] of PAIRS) {
       const fgRaw = parseColor(v[fgKey]);
       const bgRaw = parseColor(v[bgKey]);
       if (!fgRaw || !bgRaw) continue;
-      const surface = over(bgRaw, bg);
+      const surface = over(bgRaw, page);
       const text = over(fgRaw, surface);
       const value = ratio(text, surface);
       rows.push({ theme: theme.id, label, ratio: Number(value.toFixed(2)), min, pass: value >= min });
+    }
+    if (!includeStates) continue;
+    for (const state of STATES) {
+      const fgRaw = state.fg(v, page, theme.id);
+      const bgRaw = state.bg(v, page, theme.id);
+      if (!fgRaw || !bgRaw) {
+        rows.push({ theme: theme.id, label: state.label, ratio: 0, min: MIN_TEXT, pass: false, missing: true });
+        continue;
+      }
+      const background = over(bgRaw, page);
+      const text = over(fgRaw, background);
+      const value = ratio(text, background);
+      rows.push({ theme: theme.id, label: state.label, ratio: Number(value.toFixed(2)), min: MIN_TEXT, pass: value >= MIN_TEXT });
     }
   }
   return rows;
 }
 
-const rows = audit();
+const rows = audit(!process.argv.includes("--base"));
 const failures = rows.filter((r) => !r.pass);
 
 if (process.argv.includes("--json")) {
@@ -143,7 +284,8 @@ if (process.argv.includes("--json")) {
       console.log(`\n${theme}`);
     }
     const mark = row.pass ? "ok  " : "FAIL";
-    console.log(`  ${mark} ${row.ratio.toFixed(2).padStart(6)}:1  ${row.label}`);
+    const note = row.missing ? " (unresolved colour)" : "";
+    console.log(`  ${mark} ${row.ratio.toFixed(2).padStart(6)}:1  ${row.label}${note}`);
   }
   console.log(`\n${rows.length - failures.length}/${rows.length} pairs pass, ${failures.length} fail`);
 }

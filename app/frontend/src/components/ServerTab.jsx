@@ -117,7 +117,7 @@ function ServerTab({ showAlert = async () => {} }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
           <strong style={{ flex: 1 }}>llama.cpp (Text LLM)</strong>
           {llm.ready ? (
-            <span style={{ fontSize: 11, color: "#2e7d32", background: "rgba(46,125,50,0.12)", padding: "3px 9px", borderRadius: 10 }}>● Running</span>
+            <span style={{ fontSize: 11, color: "var(--md-sys-color-success)", background: "color-mix(in srgb, var(--md-sys-color-success) 12%, transparent)", padding: "3px 9px", borderRadius: 10 }}>● Running</span>
           ) : (
             <span style={{ fontSize: 11, color: "var(--md-sys-color-on-surface-variant)", background: "var(--md-sys-color-surface-variant)", padding: "3px 9px", borderRadius: 10 }}>
               {llm.running ? "Starting…" : "Stopped"}
@@ -191,7 +191,7 @@ function ServerTab({ showAlert = async () => {} }) {
           ) : (
             visibleLogs.map((entry, i) => (
               <div key={i} style={{ color: KIND_COLOR[entry.kind] || "#ccc" }}>
-                <span style={{ color: "#666" }}>[{new Date(entry.t).toLocaleTimeString()}]</span> {entry.line}
+                <span style={{ color: "#8b949e" }}>[{new Date(entry.t).toLocaleTimeString()}]</span> {entry.line}
               </div>
             ))
           )}

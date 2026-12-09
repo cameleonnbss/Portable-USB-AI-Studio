@@ -4,6 +4,66 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.41.0] — 2026-12-09
+
+### Fixed
+
+- **Hover, selected and disabled states were still below 4.5:1 in nine of the ten
+  themes.** The contrast audit now covers the states as well as the resting
+  pairs: 15 state pairs failed on top of the 100 that already passed.
+  - Selected nav items were 4.34–4.44:1 in Nord, Sakura and Liquid Glass, and the
+    hovered nav row, outlined action and secondary chip were 4.39:1 in Sakura,
+    because the accent is also the text colour on a tinted surface. The light
+    accents were darkened a step: Nord `#4a6a94` → `#44618a`, Sakura `#b74a61` →
+    `#a83f55`, Liquid Glass `#3f5dd9` → `#3a55c9`. That also raises every white
+    label on the filled button.
+  - The error button's hover label was 3.5–4.1:1 in the four light themes: it
+    used the literal `#e11d48`, which is 4.4:1 on white before the pink wash is
+    added. It uses the error token now, and the light reds were darkened (Light
+    `#d53d3d` → `#c22f2f`, Nord `#a94f59` → `#9c4650`, Sakura `#bf4545` →
+    `#b03b3b`, Liquid Glass `#c33a4b` → `#b53342`).
+  - Cyberpunk's filled button hover was 4.17:1: the fill was darkened 12 % while
+    the label is near-black. Dark themes now lift the fill by 12 % instead.
+  - The disabled error action was 4.33:1 in Dracula; disabled actions are neutral
+    with the red kept in the border.
+- **Hardcoded green, red and amber labels in the remaining screens.** The Agents
+  and Server “Installed / Running” chips (`#2e7d32`) measured 2.98–4.33:1, Coach
+  Studio's MCP error (`#d1242f`) 3.24:1, and Control Center's loaded/failure/
+  space labels (`#16a34a`, `#dc2626`, `#d97706`) 3.08–4.02:1. They use the theme
+  tokens; the amber is mixed towards the body text. Gallery's lightbox Download
+  link kept a white label when hover turned its background light (1.65:1); it now
+  uses a dedicated white-on-alpha style.
+- **Inline opacity on meta text.** Code Agent role labels, step counts, file
+  sizes and the sidebar timestamps dimmed their text to 2.6–3.8:1. They use the
+  muted body token at full opacity.
+
+### Changed
+
+- **Phone layout for the three screens.** At 360–390 px the fixed Jarvis button
+  sat on the Code Agent Stop button and on the composer: the button is 44 px and
+  the Code Agent card, the Video screen and Agent Studio reserve a lane for it.
+  The Code Agent workspace path takes its own line and ellipsises, long connector
+  URLs and chips wrap, the status row and the video history footer wrap, and the
+  Video header no longer squeezes its title.
+- **iOS no longer zooms on focus.** The 16 px field rule in `mobile.css` lost to
+  the `.m3-input` / `.sc-field` class rules (14 px), so it had no effect. It now
+  wins for every input, select and textarea.
+
+### Added
+
+- The audit reports `Hover`, `Selected`, `Active`, `Disabled`, `Success chip` and
+  `Warning text` pairs: 270 checks across the ten themes. `--base` limits it to
+  the resting pairs.
+
+### Verified
+
+- `node scripts/dev/theme-contrast.cjs`: 270/270 pairs pass, 0 fail.
+- Hover colours read back from the running app: Code Agent secondary chip
+  5.74:1 (light), Video outlined action 5.62:1 and Studio Agent button 6.55:1
+  (dark).
+- Phone screens reviewed at 360×710 in Dark and Light for Video Generator, Code
+  Agent and Studio Agent; no horizontal overflow on any of the three.
+
 ## [1.40.0] — 2026-12-08
 
 ### Fixed

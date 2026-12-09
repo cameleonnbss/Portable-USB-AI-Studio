@@ -118,10 +118,40 @@
     max-height: 76vh;
   }
 
+  /* Jarvis is fixed to the bottom-right corner and sat on the composer's
+     Send/Stop button on a phone. The composer keeps a lane for it. */
+  .chat-composer {
+    padding-right: 62px;
+  }
+
+  .jw-fab {
+    width: 44px;
+    height: 44px;
+    right: 10px;
+    bottom: 10px;
+  }
+
+  /* The Code Agent composer is the last flex row on the screen, so the fixed
+     Jarvis button sat on its Stop button. The card keeps a lane for it. */
+  .m3-card.ca-composer {
+    padding-bottom: 56px;
+  }
+
+  /* The Code Agent workspace path is one long token; give it its own line so
+     it ellipsises instead of being cut mid-folder. */
+  .ca-workspace {
+    flex-basis: 100%;
+  }
+
+  /* iOS zooms any focused field under 16 px; the design tokens use 14 px, so
+     the class rules have to be overridden, not just the bare element rule. */
   input,
   select,
-  textarea,
+  textarea {
+    font-size: 16px !important;
+  }
+
   button {
-    font-size: 16px; /* prevents iOS/Android zoom-on-focus */
+    font-size: 16px;
   }
 }

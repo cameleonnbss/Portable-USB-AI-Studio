@@ -211,7 +211,7 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                 <h3><CheckCircle2 size={16} /> What is already installed</h3>
                 {(wizard?.components || []).map((component) => (
                   <div key={component.id} className="sc-row">
-                    {component.installed ? <CheckCircle2 size={16} style={{ color: "#16a34a" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
+                    {component.installed ? <CheckCircle2 size={16} style={{ color: "var(--md-sys-color-success)" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
                     <div className="sc-row-main"><div className="sc-row-title">{component.label}</div></div>
                   </div>
                 ))}
@@ -332,7 +332,7 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
             <>
               {(wizard?.steps || []).map((entry) => (
                 <div key={entry.id} className="sc-row">
-                  {entry.done ? <CheckCircle2 size={16} style={{ color: "#16a34a" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
+                  {entry.done ? <CheckCircle2 size={16} style={{ color: "var(--md-sys-color-success)" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
                   <div className="sc-row-main">
                     <div className="sc-row-title">{entry.label}{entry.optional ? " (optional)" : ""}</div>
                     <div className="sc-row-meta"><span>{entry.detail}</span></div>

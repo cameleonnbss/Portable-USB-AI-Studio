@@ -361,9 +361,9 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
   const failedTasks = tasks.filter((t) => t.status === "failed" || t.status === "error");
 
   return (
-    <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16, overflowY: "auto" }}>
+    <div style={{ padding: "24px 24px 84px", display: "flex", flexDirection: "column", gap: 16, overflowY: "auto" }}>
       <div className="m3-card" style={{ margin: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
           <Clapperboard size={22} />
           <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>{tr("Video Generation")}</h2>
           <button
@@ -951,7 +951,7 @@ function VideoGen({ showAlert = async () => {}, showConfirm = async () => {}, pl
                 <span style={{ fontSize: "0.74rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--md-sys-color-on-surface-variant)" }} title={video.prompt}>
                   {video.prompt || video.id}
                 </span>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", rowGap: 8 }}>
                   <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)" }}>{[video.model, formatVideoDate(video.createdAt)].filter(Boolean).join(" • ")}</span>
                   <a className="m3-btn m3-btn-outlined" href={video.url} download={video.video || true} style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: "0.72rem", textDecoration: "none" }}>
                     <Download size={12} /> {tr("Download")}

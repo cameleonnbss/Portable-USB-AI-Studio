@@ -30,6 +30,7 @@
 .sc-hero p { margin: 0; opacity: 0.75; font-size: 0.86rem; }
 .sc-hero-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .sc-chip {
+  max-width: 100%; overflow-wrap: anywhere;
   display: inline-flex; align-items: center; gap: 6px;
   padding: 5px 10px; border-radius: 999px;
   font-size: 0.74rem; font-weight: 600;

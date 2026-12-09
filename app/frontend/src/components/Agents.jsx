@@ -316,7 +316,7 @@ function Agents({ showAlert, plugins = null }) {
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <strong>{agent.name}</strong>
                       {agent.installed ? (
-                        <span style={{ fontSize: 11, color: "#2e7d32", background: "rgba(46,125,50,0.12)", padding: "2px 8px", borderRadius: 10 }}>
+                        <span style={{ fontSize: 11, color: "var(--md-sys-color-success)", background: "color-mix(in srgb, var(--md-sys-color-success) 12%, transparent)", padding: "2px 8px", borderRadius: 10 }}>
                           ● Installed
                         </span>
                       ) : (
@@ -325,7 +325,7 @@ function Agents({ showAlert, plugins = null }) {
                         </span>
                       )}
                       {connected && (
-                        <span style={{ fontSize: 11, color: "#2e7d32", background: "rgba(46,125,50,0.12)", padding: "2px 8px", borderRadius: 10, display: "flex", alignItems: "center", gap: 4 }}>
+                        <span style={{ fontSize: 11, color: "var(--md-sys-color-success)", background: "color-mix(in srgb, var(--md-sys-color-success) 12%, transparent)", padding: "2px 8px", borderRadius: 10, display: "flex", alignItems: "center", gap: 4 }}>
                           <Plug size={11} /> Local server
                         </span>
                       )}

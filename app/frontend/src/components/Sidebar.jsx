@@ -302,7 +302,7 @@ function Sidebar({
                             {title}
                           </span>
                           {date && (
-                            <span style={{ fontSize: "0.68rem", opacity: 0.72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                               {date}
                             </span>
                           )}
@@ -427,7 +427,7 @@ function Sidebar({
                             {title}
                           </span>
                           {date && (
-                            <span style={{ fontSize: "0.68rem", opacity: 0.72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                               {date}
                             </span>
                           )}

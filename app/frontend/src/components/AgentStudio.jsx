@@ -190,7 +190,7 @@ export default function AgentStudio({ showAlert = async () => {} }) {
   const memory = overview?.memory || {};
 
   return (
-    <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px 40px" }}>
+    <div style={{ flex: 1, overflowY: "auto", padding: "clamp(14px, 4vw, 24px) clamp(14px, 4vw, 24px) 76px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ margin: 0, fontSize: "1.4rem", display: "flex", alignItems: "center", gap: 10 }}>
@@ -384,7 +384,7 @@ export default function AgentStudio({ showAlert = async () => {} }) {
           {connectors.map((connector) => (
             <div key={connector.id} className="sc-card" style={{ marginTop: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <b>{connector.name}</b>
                   <p className="sc-sub" style={{ margin: "4px 0" }}>
                     {connector.type} · {Object.entries(connector.config || {}).map(([key, value]) => `${key}: ${value || "—"}`).join(" · ")}
@@ -557,9 +557,9 @@ export default function AgentStudio({ showAlert = async () => {} }) {
             return (
               <div key={node.id} className="sc-card" style={{ marginTop: 10 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <b>{node.name}</b>
-                    <p className="sc-sub" style={{ margin: "4px 0" }}>{nodeLabel}</p>
+                    <p className="sc-sub" style={{ margin: "4px 0", overflowWrap: "anywhere" }}>{nodeLabel}</p>
                     <div className="sc-chips" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       <span className={chipClass}>{statusLabel}</span>
                       {health.latencyMs != null && <span className="sc-chip">{health.latencyMs + " ms"}</span>}

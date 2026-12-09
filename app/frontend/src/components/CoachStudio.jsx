@@ -938,7 +938,7 @@ function CoachStudio({ showAlert }) {
                           <Trash2 size={13} />
                         </button>
                       </div>
-                      {server.error && <span className="coach-hint" style={{ color: "#d1242f" }}>{server.error}</span>}
+                      {server.error && <span className="coach-hint" style={{ color: "var(--md-sys-color-error)" }}>{server.error}</span>}
                       {server.tools?.length > 0 && (
                         <div className="coach-mcp-tools">
                           {server.tools.map((tool) => (

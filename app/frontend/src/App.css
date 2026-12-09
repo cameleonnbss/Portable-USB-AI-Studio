@@ -42,7 +42,7 @@
   --border-color: rgba(15, 23, 42, 0.08);
   --border-color-muted: rgba(15, 23, 42, 0.05);
   
-  --md-sys-color-error: #d53d3d;
+  --md-sys-color-error: #c22f2f;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #047857;
   --md-sys-color-on-success: #ffffff;
@@ -93,7 +93,7 @@ html[data-theme="dark"] {
 
 /* Nord Light Theme */
 html[data-theme="light-nord"] {
-  --md-sys-color-primary: #4a6a94;
+  --md-sys-color-primary: #44618a;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: rgba(94, 129, 172, 0.08);
   --md-sys-color-on-primary-container: #4c566a;
@@ -113,7 +113,7 @@ html[data-theme="light-nord"] {
   --md-sys-color-outline-variant: #5e6a7e;
   --border-color: rgba(46, 52, 64, 0.09);
   --border-color-muted: rgba(46, 52, 64, 0.05);
-  --md-sys-color-error: #a94f59;
+  --md-sys-color-error: #9c4650;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #3f6a34;
   --md-sys-color-on-success: #2e3440;
@@ -124,7 +124,7 @@ html[data-theme="light-nord"] {
 
 /* Sakura Blossom Light Theme */
 html[data-theme="light-sakura"] {
-  --md-sys-color-primary: #b74a61;
+  --md-sys-color-primary: #a83f55;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: rgba(208, 90, 116, 0.06);
   --md-sys-color-on-primary-container: #8c354a;
@@ -144,7 +144,7 @@ html[data-theme="light-sakura"] {
   --md-sys-color-outline-variant: #94566a;
   --border-color: rgba(92, 42, 57, 0.08);
   --border-color-muted: rgba(92, 42, 57, 0.04);
-  --md-sys-color-error: #bf4545;
+  --md-sys-color-error: #b03b3b;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #256b45;
   --md-sys-color-on-success: #ffffff;
@@ -1816,7 +1816,7 @@ body {
 .m3-btn-error {
   background-color: rgba(244, 63, 94, 0.08);
   border: 1px solid rgba(244, 63, 94, 0.18);
-  color: #e11d48;
+  color: var(--md-sys-color-error);
   box-shadow: 0 2px 8px rgba(244, 63, 94, 0.05);
 }
 
@@ -4061,7 +4061,7 @@ html[data-theme="dark-liquid-glass"] {
 }
 
 html[data-theme="light-liquid-glass"] {
-  --md-sys-color-primary: #3f5dd9;
+  --md-sys-color-primary: #3a55c9;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: rgba(63, 93, 217, 0.10);
   --md-sys-color-on-primary-container: #1d2a63;
@@ -4081,7 +4081,7 @@ html[data-theme="light-liquid-glass"] {
   --md-sys-color-outline-variant: #66718a;
   --border-color: rgba(255, 255, 255, 0.75);
   --border-color-muted: rgba(26, 32, 51, 0.07);
-  --md-sys-color-error: #c33a4b;
+  --md-sys-color-error: #b53342;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #167a5c;
   --md-sys-color-on-success: #ffffff;

@@ -101,10 +101,10 @@ const StepCard = memo(function StepCard({ message }) {
         {message.ok === false
           ? <XCircle size={14} style={{ color: "var(--md-sys-color-error)", flexShrink: 0 }} />
           : <CheckCircle2 size={14} style={{ color: "var(--md-sys-color-primary)", flexShrink: 0 }} />}
-        <span style={{ flex: 1, fontSize: "0.74rem", opacity: 0.68, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ flex: 1, fontSize: "0.74rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {preview}
         </span>
-        <span style={{ fontSize: "0.7rem", opacity: 0.6 }}>{open ? "hide" : "show"}</span>
+        <span style={{ fontSize: "0.7rem", color: "var(--md-sys-color-on-surface-variant)" }}>{open ? "hide" : "show"}</span>
       </button>
       {open && (
         <pre
@@ -176,7 +176,7 @@ function ExecutionPanel({ messages, running }) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <strong>Exécution</strong>
-        <span style={{ opacity: 0.6 }}>{steps.length + " étape(s) · " + stateLabel}</span>
+        <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>{steps.length + " étape(s) · " + stateLabel}</span>
       </div>
       {steps.length ? (
         <ol style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -185,7 +185,7 @@ function ExecutionPanel({ messages, running }) {
             return (
               <li key={"plan-" + index}>
                 <span style={{ fontWeight: 600 }}>{label.name}</span>
-                <span style={{ opacity: 0.7 }}>{" — " + label.detail}</span>
+                <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>{" — " + label.detail}</span>
               </li>
             );
           })}
@@ -193,7 +193,7 @@ function ExecutionPanel({ messages, running }) {
       ) : null}
       {artifacts.length ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <span style={{ opacity: 0.7 }}>{"Artefacts (" + artifacts.length + ")"}</span>
+          <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>{"Artefacts (" + artifacts.length + ")"}</span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
             {artifacts.map((artifact) => (
               <a
@@ -611,7 +611,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
                       {capability.description}
                     </span>
                   </span>
-                  <span style={{ fontSize: "0.64rem", textTransform: "uppercase", letterSpacing: "0.04em", opacity: 0.6 }}>
+                  <span style={{ fontSize: "0.64rem", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--md-sys-color-on-surface-variant)" }}>
                     {capability.risk}
                   </span>
                 </label>
@@ -755,7 +755,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
             if (!visible) return null;
             return (
               <div key={`assistant-${index}`} style={{ alignSelf: "flex-start", maxWidth: "92%" }}>
-                <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px" }}>{t("agent.roleAgent")}</div>
+                <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-on-surface-variant)", marginBottom: "4px" }}>{t("agent.roleAgent")}</div>
                 {message.reasoning ? (
                   <details style={{ marginBottom: "6px", fontSize: "0.75rem", opacity: 0.85 }}>
                     <summary style={{ cursor: "pointer" }}>{t("agent.reasoning")}</summary>
@@ -768,6 +768,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
                   style={{
                     padding: "10px 14px", borderRadius: "var(--md-shape-corner-large)",
                     background: "var(--md-sys-color-surface-variant)", whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere", minWidth: 0,
                     fontSize: "0.85rem", lineHeight: 1.5,
                   }}
                 >
@@ -778,7 +779,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
           }
           return (
             <div key={`user-${index}`} style={{ alignSelf: "flex-end", maxWidth: "92%" }}>
-              <div style={{ fontSize: "0.7rem", opacity: 0.6, marginBottom: "4px", textAlign: "right" }}>{t("agent.roleYou")}</div>
+              <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-on-surface-variant)", marginBottom: "4px", textAlign: "right" }}>{t("agent.roleYou")}</div>
               <div
                 style={{
                   padding: "10px 14px", borderRadius: "var(--md-shape-corner-large)",
@@ -853,7 +854,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
         <div ref={bottomRef} />
       </div>
 
-      <div className="m3-card" style={{ flexShrink: 0 }}>
+      <div className="m3-card ca-composer" style={{ flexShrink: 0 }}>
         <div style={{ display: "flex", gap: "10px", alignItems: "flex-end" }}>
           <textarea
             className="m3-textarea"
@@ -890,13 +891,12 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
             </button>
           </div>
         </div>
-        <div style={{ display: "flex", gap: "12px", alignItems: "center", marginTop: "8px", fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
+        <div style={{ display: "flex", gap: "12px", rowGap: "6px", flexWrap: "wrap", alignItems: "center", marginTop: "8px", fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
           <span>{statusLabel[session?.status] || "Ready"}</span>
           {session && <span>· {session.steps?.length || 0} tool call{session.steps?.length === 1 ? "" : "s"}</span>}
-          {session && <span>· {session.workspace}</span>}
-          <span style={{ flex: 1 }} />
+          {session && <span className="ca-workspace" style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={session.workspace}>· {session.workspace}</span>}
           {session && (
-            <button type="button" className="m3-btn m3-btn-secondary" onClick={handleReset} style={{ fontSize: "0.72rem", height: "28px" }}>
+            <button type="button" className="m3-btn m3-btn-secondary" onClick={handleReset} style={{ fontSize: "0.72rem", height: "28px", marginLeft: "auto" }}>
               Clear transcript
             </button>
           )}
@@ -966,11 +966,11 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
                 >
                   {entry.type === "dir" ? <FolderOpen size={14} /> : <FileText size={14} />}
                   <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span>
-                  {entry.type === "dir" ? <ChevronRight size={13} /> : <span style={{ fontSize: "0.68rem", opacity: 0.6 }}>{formatSize(entry.size)}</span>}
+                  {entry.type === "dir" ? <ChevronRight size={13} /> : <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)" }}>{formatSize(entry.size)}</span>}
                 </button>
               ))}
               {browse?.truncated && (
-                <div style={{ fontSize: "0.72rem", opacity: 0.6, padding: "4px 8px" }}>Showing the first 500 entries.</div>
+                <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-on-surface-variant)", padding: "4px 8px" }}>Showing the first 500 entries.</div>
               )}
             </div>
 
@@ -994,7 +994,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <FileText size={16} />
               <strong style={{ fontSize: "0.86rem", wordBreak: "break-all" }}>{previewFile.name || previewFile.path}</strong>
-              {previewFile.size != null && <span style={{ fontSize: "0.72rem", opacity: 0.65 }}>{formatSize(previewFile.size)}</span>}
+              {previewFile.size != null && <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-on-surface-variant)" }}>{formatSize(previewFile.size)}</span>}
               {previewFile.truncated && <span style={{ fontSize: "0.7rem", color: "var(--md-sys-color-error)" }}>truncated preview</span>}
               <span style={{ flex: 1 }} />
               <button type="button" className="m3-btn m3-btn-secondary" style={{ height: "28px" }} onClick={() => askAboutFile(previewFile.path)}>

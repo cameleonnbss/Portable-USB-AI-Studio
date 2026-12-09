@@ -334,7 +334,7 @@ export default function ControlCenter({ showAlert = async () => {}, onOpenWizard
                       {model.quant && <span>{model.quant.label}</span>}
                       {model.vision && <span>vision</span>}
                       <span className={`sc-fit ${fitClass(model.verdict)}`}>{model.verdict.label}</span>
-                      {model.loaded && <span style={{ color: "#16a34a", fontWeight: 700 }}>loaded</span>}
+                      {model.loaded && <span style={{ color: "var(--md-sys-color-success)", fontWeight: 700 }}>loaded</span>}
                     </div>
                   </div>
                   {model.loaded ? (
@@ -357,7 +357,7 @@ export default function ControlCenter({ showAlert = async () => {}, onOpenWizard
           <p className="sc-sub">{wizard ? `${wizard.doneCount}/${wizard.stepCount} steps done — first launch ${wizard.completed ? "completed" : "not completed"}.` : "Loading setup…"}</p>
           {(wizard?.steps || []).map((step) => (
             <div key={step.id} className="sc-row">
-              {step.done ? <CheckCircle2 size={16} style={{ color: "#16a34a" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
+              {step.done ? <CheckCircle2 size={16} style={{ color: "var(--md-sys-color-success)" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
               <div className="sc-row-main">
                 <div className="sc-row-title">{step.label}{step.optional ? " (optional)" : ""}</div>
                 <div className="sc-row-meta"><span>{step.detail}</span></div>
@@ -442,8 +442,8 @@ export default function ControlCenter({ showAlert = async () => {}, onOpenWizard
                 <div className="sc-row-meta">
                   <span>{plan.target}</span>
                   {plan.freeBytes !== null && <span>{gb(plan.freeBytes / (1024 ** 3))} free</span>}
-                  {plan.enoughSpace === false && <span style={{ color: "#dc2626" }}>Not enough space</span>}
-                  {plan.willOverwrite && <span style={{ color: "#d97706" }}>Existing studio data will be replaced</span>}
+                  {plan.enoughSpace === false && <span style={{ color: "var(--md-sys-color-error)" }}>Not enough space</span>}
+                  {plan.willOverwrite && <span style={{ color: "color-mix(in srgb, #d97706 55%, var(--md-sys-color-on-surface))" }}>Existing studio data will be replaced</span>}
                 </div>
               </div>
               <button type="button" className="sc-btn primary" onClick={copyNow} disabled={plan.enoughSpace === false}>
@@ -462,7 +462,7 @@ export default function ControlCenter({ showAlert = async () => {}, onOpenWizard
                   <div className="sc-row-meta">
                     <span>{migration.percent || 0}%</span>
                     {migration.current && <span>{migration.current}</span>}
-                    {migration.summary?.failureCount > 0 && <span style={{ color: "#dc2626" }}>{migration.summary.failureCount} failures</span>}
+                    {migration.summary?.failureCount > 0 && <span style={{ color: "var(--md-sys-color-error)" }}>{migration.summary.failureCount} failures</span>}
                   </div>
                 </div>
                 {migration.active ? (
