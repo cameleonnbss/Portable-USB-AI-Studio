@@ -33,6 +33,7 @@ const { encodeGif } = require("./video-gif.cjs");
 const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
+const { downloadWithResume } = require("./resumable-download.cjs");
 const soundDesign = require("./sound-design.cjs");
 const { BackendInstaller } = require("./backend-install.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
@@ -6634,7 +6635,7 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
   return `HTTP ${statusCode}`;
 }
 
-function startModelDownload(url, overrideFilename = null, targetDir = MODELS, kind = "image", redirectCount = 0) {
+function startModelDownload(url, overrideFilename = null, targetDir = MODELS, kind = "image") {
   // An "active" state with no live handle (server restarted, stream died) must
   // never block every later download for the rest of the session.
   if (downloadState.active && !activeDownload) {
@@ -6698,7 +6699,6 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
 
   const destPath = path.join(targetDir, filename);
   const tempPath = `${destPath}.part`;
-  try { fs.unlinkSync(tempPath); } catch (_) {}
   downloadState = {
     active: true,
     filename: filename,
@@ -6707,189 +6707,95 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     eta: 0,
     totalBytes: 0,
     downloadedBytes: 0,
+    resumedFrom: 0,
+    retrying: 0,
+    retryMax: 0,
     error: null,
     kind,
   };
 
-  if (redirectCount > 0) {
-    console.log(`  [download] Continuing redirected download of ${filename}`);
-  } else {
-    console.log(`  [download] Starting download of ${filename} from ${url}`);
-  }
+  console.log(`  [download] Starting download of ${filename} from ${url}`);
 
   let downloadFinalized = false;
-  const failDownload = (message, err = null) => {
-    if (downloadFinalized) return;
-    downloadFinalized = true;
-    downloadState.active = false;
-    downloadState.error = message;
-    if (err) {
-      console.error("  [download]", message, err);
-    } else {
-      console.error("  [download] Failed:", message);
-    }
-    try { fileStream.close(); } catch (_) {}
-    try { fs.unlinkSync(tempPath); } catch (_) {}
-    activeDownload = null;
-  };
-
-  const fileStream = fs.createWriteStream(tempPath);
-  fileStream.on("error", (err) => {
-    failDownload(`Could not write ${filename}: ${err.message}`, err);
-  });
-  
-  const client = url.startsWith("https") ? https : http;
-  const request = client.get(url, {
+  const controller = downloadWithResume({
+    url,
+    destPath,
     headers: {
       "User-Agent": "Uncensored-AI-Studio/1.0 (+https://github.com/techjarves/Uncensored-AI-Studio)",
       "Accept": "application/octet-stream, application/x-safetensors, */*",
       "Referer": "https://huggingface.co/",
     },
-  }, (response) => {
-    activeDownload = { request, fileStream, destPath, tempPath };
-    // Handle redirects (HuggingFace resolve URLs redirect to Cloudfront/S3)
-    if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
-      const redirectUrl = response.headers.location ? new URL(response.headers.location, url).toString() : "";
-      if (!redirectUrl) {
-        failDownload("Redirect response did not include a Location header");
-        return;
+    describeHttpError: (status, headers) => describeDownloadHttpError(status, url, headers),
+    onHeaders: ({ totalBytes, resumedFrom }) => {
+      downloadState.totalBytes = totalBytes;
+      downloadState.downloadedBytes = resumedFrom;
+      downloadState.resumedFrom = resumedFrom;
+      if (resumedFrom > 0) {
+        downloadState.speed = "Resuming";
+        console.log(`  [download] Resuming ${filename} at ${formatBytes(resumedFrom)}`);
       }
-      if (redirectCount > 10) {
-        failDownload("Too many redirects");
-        return;
+      if (totalBytes > 0) {
+        const disk = freeDiskBytes();
+        const required = (totalBytes - resumedFrom) + 64 * 1024 * 1024; // rest of the file + headroom
+        if (disk && disk.free > 0 && disk.free < required) {
+          throw new Error(
+            `Not enough disk space for ${filename}: ${formatBytes(required)} needed (file plus headroom), only ${formatBytes(disk.free)} free.`
+          );
+        }
       }
-      console.log(`  [download] Following redirect for ${filename}`);
-      downloadState.speed = "Following redirect";
-      
-      // Clean up redirected request to avoid triggering error handlers later
-      request.removeAllListeners("error");
-      request.destroy();
-      response.resume();
-      
-      fileStream.close();
-      try { fs.unlinkSync(tempPath); } catch (_) {}
-      activeDownload = null;
-      startModelDownload(redirectUrl, filename, targetDir, kind, redirectCount + 1);
-      return;
-    }
-
-    if (response.statusCode !== 200) {
-      failDownload(describeDownloadHttpError(response.statusCode, url, response.headers));
-      return;
-    }
-
-    // A 200 response can still be a login page or an API error document.
-    const contentType = String(response.headers["content-type"] || "").toLowerCase();
-    if (/text\/html|application\/xhtml|application\/json|text\/plain/.test(contentType)) {
-      failDownload(
-        `The server returned a web page instead of the model file (HTTP 200, content-type "${contentType || "unknown"}"). ` +
-        `"${filename}" is probably not a direct download link, or the file was moved.`
-      );
-      return;
-    }
-
-    const totalBytes = parseInt(response.headers["content-length"], 10) || 0;
-    if (totalBytes > 0) {
-      const disk = freeDiskBytes();
-      const required = totalBytes + 64 * 1024 * 1024; // file + headroom for the final rename
-      if (disk && disk.free > 0 && disk.free < required) {
-        failDownload(
-          `Not enough disk space for ${filename}: ${formatBytes(required)} needed (file plus headroom), only ${formatBytes(disk.free)} free.`
-        );
-        return;
-      }
-    }
-    downloadState.totalBytes = totalBytes;
-    let downloadedBytes = 0;
-    let startTime = Date.now();
-    let lastTime = startTime;
-    let lastDownloaded = 0;
-
-    response.on("data", (chunk) => {
-      downloadedBytes += chunk.length;
+    },
+    onProgress: ({ downloadedBytes, totalBytes, bytesPerSecond }) => {
       downloadState.downloadedBytes = downloadedBytes;
-      fileStream.write(chunk);
-
-      const now = Date.now();
-      const elapsed = (now - lastTime) / 1000;
-      if (elapsed >= 0.5) {
-        const chunkSpeed = (downloadedBytes - lastDownloaded) / elapsed; // bytes/sec
-        lastDownloaded = downloadedBytes;
-        lastTime = now;
-
-        const speedMb = (chunkSpeed / (1024 * 1024)).toFixed(1);
-        downloadState.speed = `${speedMb} MB/s`;
-
-        if (totalBytes > 0) {
-          downloadState.progress = Math.round((downloadedBytes / totalBytes) * 100);
-          const remainingBytes = totalBytes - downloadedBytes;
-          downloadState.eta = Math.round(remainingBytes / chunkSpeed);
-        } else {
-          downloadState.progress = -1; // Indeterminate
-          downloadState.eta = -1;
-        }
+      downloadState.totalBytes = totalBytes;
+      if (downloadState.retrying) downloadState.retrying = 0;
+      if (bytesPerSecond > 0) downloadState.speed = `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+      if (totalBytes > 0) {
+        downloadState.progress = Math.min(99, Math.round((downloadedBytes / totalBytes) * 100));
+        downloadState.eta = bytesPerSecond > 0 ? Math.round((totalBytes - downloadedBytes) / bytesPerSecond) : 0;
+      } else {
+        downloadState.progress = -1; // Indeterminate: the server sent no length.
+        downloadState.eta = -1;
       }
-    });
+    },
+    onRetry: ({ error, attempt, maxRetries, delayMs }) => {
+      downloadState.speed = "Waiting to retry";
+      downloadState.retrying = attempt;
+      downloadState.retryMax = maxRetries;
+      console.warn(`  [download] ${filename}: ${error.message} — retry ${attempt}/${maxRetries} in ${delayMs} ms`);
+    },
+  });
+  activeDownload = { cancel: () => controller.cancel(), destPath, tempPath };
 
-    response.on("aborted", () => {
-      failDownload(`Download interrupted before ${filename} finished. Delete and retry the model download.`);
-    });
-
-    response.on("error", (err) => {
-      failDownload(`Download stream failed before ${filename} finished. Delete and retry the model download.`, err);
-    });
-
-    response.on("end", () => {
-      if (downloadFinalized) return;
-      if (totalBytes > 0 && downloadedBytes !== totalBytes) {
-        failDownload(`Download incomplete for ${filename}: received ${formatBytes(downloadedBytes)} of ${formatBytes(totalBytes)}. Delete and retry the model download.`);
-        return;
+  controller.promise.then(({ bytes, resumedFrom }) => {
+    if (destPath.toLowerCase().endsWith(".zip")) {
+      try {
+        const { execSync } = require("child_process");
+        execSync(`unzip -o "${destPath}" -d "${path.dirname(destPath)}"`, { stdio: "ignore" });
+        fs.unlinkSync(destPath);
+      } catch (err) {
+        console.error("Failed to unzip", err);
       }
-
-      fileStream.end(() => {
-        try {
-          if (totalBytes > 0) {
-            const writtenBytes = fs.statSync(tempPath).size;
-            if (writtenBytes !== totalBytes) {
-              failDownload(`Download incomplete for ${filename}: wrote ${formatBytes(writtenBytes)} of ${formatBytes(totalBytes)}. Delete and retry the model download.`);
-              return;
-            }
-          }
-          try { fs.unlinkSync(destPath); } catch (_) {}
-          fs.renameSync(tempPath, destPath);
-
-          if (destPath.toLowerCase().endsWith(".zip")) {
-            try {
-              const { execSync } = require("child_process");
-              execSync(`unzip -o "${destPath}" -d "${path.dirname(destPath)}"`, { stdio: "ignore" });
-              fs.unlinkSync(destPath);
-            } catch(err) {
-              console.error("Failed to unzip", err);
-            }
-          }
-
-          downloadState.active = false;
-          downloadFinalized = true;
-          downloadState.progress = 100;
-          downloadState.downloadedBytes = downloadedBytes;
-          downloadState.error = null;
-          activeDownload = null;
-          console.log(`  [download] Completed download of ${filename}`);
-        } catch (err) {
-          failDownload(`Could not finalize ${filename}: ${err.message}`);
-        }
-      });
-    });
+    }
+    downloadState.active = false;
+    downloadFinalized = true;
+    downloadState.progress = 100;
+    downloadState.downloadedBytes = bytes;
+    downloadState.error = null;
+    downloadState.speed = "Complete";
+    activeDownload = null;
+    console.log(`  [download] Completed download of ${filename}${resumedFrom > 0 ? ` (resumed at ${formatBytes(resumedFrom)})` : ""}`);
+  }).catch((err) => {
+    const cancelled = err?.cancelled === true;
+    if (cancelled) {
+      try { fs.unlinkSync(tempPath); } catch (_) {}
+    }
+    downloadState.active = false;
+    downloadState.error = cancelled ? "Download cancelled" : (err?.message || String(err));
+    downloadState.speed = "";
+    activeDownload = null;
+    downloadFinalized = true;
+    console.error(`  [download] ${downloadState.error}`);
   });
-
-  request.on("error", (err) => {
-    failDownload(err.message, err);
-  });
-  // A stalled connection used to leave the download "active" forever.
-  request.setTimeout(120000, () => {
-    request.destroy(new Error("Download timed out after 2 minutes without data"));
-  });
-  activeDownload = { request, fileStream, destPath, tempPath };
 }
 
 function cancelModelDownload() {
@@ -6902,8 +6808,10 @@ function cancelModelDownload() {
       try { activeDownload.process.kill("SIGTERM"); } catch (_) {}
       setTimeout(() => { try { activeDownload?.process?.kill("SIGKILL"); } catch (_) {} }, 1000);
     } else {
-      try { activeDownload.request.destroy(new Error("Download cancelled by user")); } catch (_) {}
-      try { activeDownload.fileStream.destroy(); } catch (_) {}
+      try { activeDownload.cancel?.(); } catch (_) {}
+      try { activeDownload.request?.destroy(new Error("Download cancelled by user")); } catch (_) {}
+      try { activeDownload.fileStream?.destroy(); } catch (_) {}
+      // Stop means stop: the partial file goes too, so the next run starts clean.
       try { fs.unlinkSync(activeDownload.tempPath || activeDownload.destPath); } catch (_) {}
     }
   } else if (filename) {
@@ -6964,141 +6872,80 @@ function startParallelItemDownload({ filename, url, kind }) {
 
     const state = { filename, url, kind, active:true, progress:0, speed:"0 MB/s", eta:0, totalBytes:0, downloadedBytes:0, error:null };
     parallelDownloads.set(filename, state);
-    let downloadFinalized = false;
 
-    const failDownload = (message, err = null) => {
-      if (downloadFinalized) return;
-      downloadFinalized = true;
-      state.active = false;
-      state.error = message;
-      state.speed = "";
-      const handle = parallelActive.get(filename);
-      if (handle) {
-        try { handle.request?.destroy(); } catch (_) {}
-        try { handle.fileStream?.close(); } catch (_) {}
-        try { fs.unlinkSync(handle.tempPath); } catch (_) {}
-      }
-      parallelActive.delete(filename);
-      if (message && !parallelBatchState.cancelled) parallelBatchState.failed++;
-      console.error("  [parallel-download]", message, err || "");
-      resolveItem();
-    };
-
-    let fileStream = fs.createWriteStream(tempPath);
-    // A write error (disk full, file removed mid-write) must fail this one
-    // download, never crash the whole studio server with an unhandled event.
-    const guardFileStream = (stream) => stream.on("error", (err) => {
-      failDownload(`Could not write ${filename}: ${err?.message || err}`, err);
-    });
-    guardFileStream(fileStream);
-
-    const begin = (currentUrl) => {
-      const currentClient = currentUrl.startsWith("https") ? https : http;
-      const request = currentClient.get(currentUrl, {
-        headers: {
-          "User-Agent": "Uncensored-AI-Studio/1.0 (+https://github.com/techjarves/Uncensored-AI-Studio)",
-          "Accept": "application/octet-stream, application/x-safetensors, */*",
-          "Referer": "https://huggingface.co/",
-        },
-        timeout: 60000,
-      }, (response) => {
-        if (downloadFinalized) { response.resume(); return; }
-        parallelActive.set(filename, { request, fileStream, tempPath, destPath });
-
-        if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
-          const nextUrl = response.headers.location ? new URL(response.headers.location, currentUrl).toString() : "";
-          if (!nextUrl) return failDownload("Redirect response did not include a Location header.");
-          state.speed = "Following redirect";
-          request.removeAllListeners("error");
-          request.destroy();
-          response.resume();
-          try { fileStream.close(); } catch (_) {}
-          try { fs.unlinkSync(tempPath); } catch (_) {}
-          fileStream = fs.createWriteStream(tempPath);
-          guardFileStream(fileStream);
-          parallelActive.delete(filename);
-          begin(nextUrl);
-          return;
-        }
-        if (response.statusCode !== 200) {
-          return failDownload(describeDownloadHttpError(response.statusCode, currentUrl, response.headers));
-        }
-
-        const totalBytes = parseInt(response.headers["content-length"], 10) || 0;
+    const controller = downloadWithResume({
+      url,
+      destPath,
+      headers: {
+        "User-Agent": "Uncensored-AI-Studio/1.0 (+https://github.com/techjarves/Uncensored-AI-Studio)",
+        "Accept": "application/octet-stream, application/x-safetensors, */*",
+        "Referer": "https://huggingface.co/",
+      },
+      describeHttpError: (status, headers, target) => describeDownloadHttpError(status, target || url, headers),
+      onHeaders: ({ totalBytes, resumedFrom }) => {
         state.totalBytes = totalBytes;
-        let downloadedBytes = 0;
-        let lastTime = Date.now();
-        let lastDownloaded = 0;
+        state.downloadedBytes = resumedFrom;
+        state.resumedFrom = resumedFrom;
+        if (resumedFrom > 0) {
+          console.log(`  [parallel-download] Resuming ${filename} at ${formatBytes(resumedFrom)}`);
+        }
+      },
+      onProgress: ({ downloadedBytes, totalBytes, bytesPerSecond }) => {
+        if (parallelBatchState.cancelled) return;
+        state.downloadedBytes = downloadedBytes;
+        state.totalBytes = totalBytes;
+        if (state.retrying) state.retrying = 0;
+        if (bytesPerSecond > 0) state.speed = `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+        if (totalBytes > 0) {
+          state.progress = Math.min(99, Math.round((downloadedBytes / totalBytes) * 100));
+          state.eta = bytesPerSecond > 0 ? Math.round((totalBytes - downloadedBytes) / bytesPerSecond) : 0;
+        } else {
+          state.progress = -1;
+          state.eta = -1;
+        }
+      },
+      onRetry: ({ error, attempt, maxRetries }) => {
+        if (parallelBatchState.cancelled) return;
+        state.speed = "Waiting to retry";
+        state.retrying = attempt;
+        state.retryMax = maxRetries;
+        console.warn(`  [parallel-download] ${filename}: ${error.message} — retry ${attempt}/${maxRetries}`);
+      },
+    });
 
-        response.on("data", (chunk) => {
-          if (downloadFinalized) return;
-          downloadedBytes += chunk.length;
-          state.downloadedBytes = downloadedBytes;
-          fileStream.write(chunk);
-          const now = Date.now();
-          const elapsed = (now - lastTime) / 1000;
-          if (elapsed >= 0.5) {
-            const chunkSpeed = (downloadedBytes - lastDownloaded) / elapsed;
-            lastDownloaded = downloadedBytes;
-            lastTime = now;
-            state.speed = `${(chunkSpeed / (1024 * 1024)).toFixed(1)} MB/s`;
-            if (totalBytes > 0) {
-              state.progress = Math.round((downloadedBytes / totalBytes) * 100);
-              state.eta = Math.round((totalBytes - downloadedBytes) / Math.max(1, chunkSpeed));
-            } else {
-              state.progress = -1;
-              state.eta = -1;
-            }
-          }
-        });
+    parallelActive.set(filename, { cancel: () => controller.cancel(), tempPath, destPath });
 
-        response.on("aborted", () => failDownload(`Download interrupted before ${filename} finished. Delete and retry the model download.`));
-        response.on("error", (err) => failDownload(`Download stream failed before ${filename} finished. Delete and retry the model download.`, err));
-        response.on("end", () => {
-          if (downloadFinalized) return;
-          if (totalBytes > 0 && downloadedBytes !== totalBytes) {
-            failDownload(`Download incomplete for ${filename}: received ${formatBytes(downloadedBytes)} of ${formatBytes(totalBytes)}.`);
-            return;
-          }
-          fileStream.end(() => {
-            try {
-              if (totalBytes > 0) {
-                const writtenBytes = fs.statSync(tempPath).size;
-                if (writtenBytes !== totalBytes) {
-                  failDownload(`Download incomplete for ${filename}: wrote ${formatBytes(writtenBytes)} of ${formatBytes(totalBytes)}.`);
-                  return;
-                }
-              }
-              try { fs.unlinkSync(destPath); } catch (_) {}
-              fs.renameSync(tempPath, destPath);
-              if (destPath.toLowerCase().endsWith(".zip")) {
-                try {
-                  const { execSync } = require("child_process");
-                  execSync(`unzip -o "${destPath}" -d "${path.dirname(destPath)}"`, { stdio: "ignore" });
-                  fs.unlinkSync(destPath);
-                } catch (err) { console.error("Failed to unzip", err); }
-              }
-              downloadFinalized = true;
-              state.active = false;
-              state.progress = 100;
-              state.speed = "Complete";
-              state.error = null;
-              parallelBatchState.completed++;
-              parallelActive.delete(filename);
-              console.log(`  [parallel-download] Completed ${filename}`);
-              resolveItem();
-            } catch (err) {
-              failDownload(`Could not finalize ${filename}: ${err.message}`);
-            }
-          });
-        });
-      });
-      request.on("error", (err) => failDownload(err?.message || String(err), err));
-      request.on("timeout", () => { try { request.destroy(new Error("Download timed out")); } catch (_) {} });
-      parallelActive.set(filename, { request, fileStream, tempPath, destPath });
-    };
-
-    begin(url);
+    controller.promise.then(({ bytes, resumedFrom }) => {
+      if (destPath.toLowerCase().endsWith(".zip")) {
+        try {
+          const { execSync } = require("child_process");
+          execSync(`unzip -o "${destPath}" -d "${path.dirname(destPath)}"`, { stdio: "ignore" });
+          fs.unlinkSync(destPath);
+        } catch (err) { console.error("Failed to unzip", err); }
+      }
+      state.active = false;
+      state.progress = 100;
+      state.downloadedBytes = bytes;
+      state.speed = "Complete";
+      state.error = null;
+      parallelBatchState.completed++;
+      parallelActive.delete(filename);
+      console.log(`  [parallel-download] Completed ${filename}${resumedFrom > 0 ? ` (resumed at ${formatBytes(resumedFrom)})` : ""}`);
+      resolveItem();
+    }).catch((err) => {
+      const cancelled = err?.cancelled === true || parallelBatchState.cancelled;
+      state.active = false;
+      state.error = cancelled ? "Download cancelled" : (err?.message || String(err));
+      state.speed = "";
+      parallelActive.delete(filename);
+      if (cancelled) {
+        try { fs.unlinkSync(tempPath); } catch (_) {}
+      } else {
+        parallelBatchState.failed++;
+      }
+      console.error("  [parallel-download]", state.error);
+      resolveItem();
+    });
   });
 }
 
@@ -7129,6 +6976,7 @@ function cancelParallelBatch() {
   parallelBatchState.cancelled = true;
   parallelBatchState.running = false;
   for (const [filename, handle] of parallelActive) {
+    try { handle.cancel?.(); } catch (_) {}
     try { handle.request?.destroy(new Error("Download cancelled by user")); } catch (_) {}
     try { handle.fileStream?.destroy(); } catch (_) {}
     try { fs.unlinkSync(handle.tempPath); } catch (_) {}
@@ -8744,50 +8592,25 @@ function videoModelStatus(model) {
 }
 
 function downloadToFile(url, destPath, onProgress, aborter = null) {
-  return new Promise((resolve, reject) => {
-    const request = (target, redirects = 0) => {
-      if (aborter?.aborted) return reject(new Error("cancelled"));
-      const mod = String(target).startsWith("https:") ? https : http;
-      const req = mod.get(target, { headers: { "User-Agent": "Uncensored-AI-Studio" }, timeout: 60000 }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 6) {
-          res.resume();
-          return request(new URL(res.headers.location, target).toString(), redirects + 1);
-        }
-        if (res.statusCode !== 200) {
-          res.resume();
-          return reject(new Error(`HTTP ${res.statusCode} for ${String(target).slice(0, 160)}`));
-        }
-        if (aborter) aborter.request = req;
-        const partial = `${destPath}.part`;
-        fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        const out = fs.createWriteStream(partial);
-        let received = 0;
-        res.on("data", (chunk) => {
-          received += chunk.length;
-          onProgress?.(chunk.length);
-        });
-        res.pipe(out);
-        out.on("finish", () => {
-          out.close(() => {
-            if (aborter?.aborted) {
-              try { fs.unlinkSync(partial); } catch (_) {}
-              return reject(new Error("cancelled"));
-            }
-            try {
-              fs.renameSync(partial, destPath);
-              resolve({ bytes: received });
-            } catch (err) {
-              reject(err);
-            }
-          });
-        });
-        out.on("error", reject);
-      });
-      req.on("timeout", () => req.destroy(new Error("Download timed out")));
-      req.on("error", reject);
-    };
-    request(url);
+  // The helper reports cumulative bytes, including the part already on disk.
+  // Start the delta counter there, or the resumed bytes would be counted twice.
+  let reported = (() => {
+    try { return fs.statSync(`${destPath}.part`).size; } catch (_) { return 0; }
+  })();
+  const controller = downloadWithResume({
+    url,
+    destPath,
+    headers: { "User-Agent": "Uncensored-AI-Studio" },
+    abortHandle: aborter,
+    shouldAbort: () => Boolean(aborter?.aborted),
+    onProgress: ({ downloadedBytes }) => {
+      if (aborter?.aborted) return;
+      const delta = Math.max(0, downloadedBytes - reported);
+      reported = downloadedBytes;
+      if (delta) onProgress?.(delta);
+    },
   });
+  return controller.promise;
 }
 
 /** Stop a running download; the next attempt starts from a clean slate. */

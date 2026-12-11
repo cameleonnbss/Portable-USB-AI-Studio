@@ -23,6 +23,31 @@ Every known error, its cause, and the fix. If your issue isn't listed, open an i
 
 ---
 
+## Model Downloads
+
+### The download stopped at 30 % and the model is not in the list
+- **Cause:** the connection dropped, the Wi-Fi slept, or the Hugging Face server
+  closed the transfer.
+- **Fix:** press **Download** again on the same model. The studio keeps a
+  `<file>.part` file and continues from the byte it reached — it does not start
+  at zero. It also retries three times by itself before it reports the error.
+- If the new attempt reports **Not enough disk space**, free space (or delete a
+  model you do not use) and press Download again. The partial file is kept.
+
+### The download says "Hugging Face rejected the download request"
+- **Cause:** the model is gated, or the link is a model page and not a file.
+- **Fix:** open the model page in a browser, accept its license, then use the
+  direct `resolve/main/...` link. A token can be set in the environment for
+  gated repositories.
+
+### A model download never moves past "Reconnecting"
+- **Cause:** the host is unreachable or blocks the studio.
+- **Fix:** check the internet connection, then press **Stop** and start the
+  download again. Stop removes the partial file; a retry after a plain failure
+  keeps it.
+
+---
+
 ## Image Generation
 
 ### "server is not responding or crashed"

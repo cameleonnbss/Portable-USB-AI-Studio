@@ -664,6 +664,21 @@ const getHardwareTier = (specs) => {
   }
 };
 
+// One line under a download: speed, resume offset, retry count and ETA.
+// A resumed download shows where it picked up instead of starting the numbers
+// at zero, and a dropped connection says it is reconnecting.
+function describeDownload(status) {
+  if (!status) return "";
+  if (Number(status.retrying) > 0) {
+    return `Reconnecting (${status.retrying}/${status.retryMax || 3}) • the partial file is kept`;
+  }
+  const parts = [];
+  if (status.speed) parts.push(status.speed);
+  if (Number(status.resumedFrom) > 0) parts.push(`resumed at ${formatBytes(status.resumedFrom)}`);
+  if (Number(status.eta) > 0) parts.push(`ETA ${status.eta}s`);
+  return parts.join(" • ");
+}
+
 function ModelManager({ 
   activeModel, 
   setActiveModel, 
@@ -1133,7 +1148,7 @@ function ModelManager({
         const status = await getDownloadProgress();
         if (status.active) {
           setDownloadProgress(status.progress === -1 ? 0 : status.progress);
-          setDownloadSpeed(`${status.speed} • ETA ${status.eta}s`);
+          setDownloadSpeed(describeDownload(status));
         } else {
           clearInterval(interval);
           setDownloadingModelId(null);
@@ -1434,7 +1449,7 @@ function ModelManager({
         if (status.active && status.filename === item.filename) {
           updateQueueItem(item.key, {
             progress: status.progress === -1 ? 0 : status.progress,
-            speed: `${status.speed} • ETA ${status.eta}s`,
+            speed: describeDownload(status),
           });
         } else if (!status.active || (status.active && status.filename !== item.filename)) {
           // Our download finished (idle) or the next queue item already started.
@@ -1546,7 +1561,7 @@ function ModelManager({
             ...item,
             status,
             progress: st.progress === -1 ? 0 : st.progress,
-            speed: status === "downloading" ? `${st.speed} • ETA ${st.eta}s` : (status === "done" ? "Complete" : ""),
+            speed: status === "downloading" ? describeDownload(st) : (status === "done" ? "Complete" : ""),
             error: status === "error" ? st.error : "",
           };
         }));

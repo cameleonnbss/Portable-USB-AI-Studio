@@ -41,7 +41,7 @@ test("backup endpoints are registered", () => {
   assert.match(server, /require\("\.\/backup\.cjs"\)/);
 });
 
-test("parallel download write streams never crash the server on error", () => {
+test("parallel downloads cannot crash the server on a write error", () => {
   const server = read("scripts/server/serve.cjs");
   const start = server.indexOf("function startParallelItemDownload(");
   assert.ok(start > -1, "parallel downloader must exist");
@@ -49,14 +49,15 @@ test("parallel download write streams never crash the server on error", () => {
   assert.ok(end > start, "parallel downloader must end before runParallelBatch");
   const downloader = server.slice(start, end);
 
-  const created = downloader.match(/createWriteStream\(tempPath\)/g) || [];
-  const guarded = downloader.match(/guardFileStream\(fileStream\)/g) || [];
-  assert.ok(created.length >= 2, "expected a stream for the initial request and for redirects");
-  assert.equal(
-    guarded.length,
-    created.length,
-    "every parallel download write stream needs an error handler so a cancel or disk error cannot kill the server",
-  );
+  // The file stream lives in the shared resumable helper now, so the server
+  // must delegate to it and handle its rejection.
+  assert.match(downloader, /downloadWithResume\(/, "the parallel downloader must use the shared helper");
+  assert.doesNotMatch(downloader, /createWriteStream\(tempPath\)/, "one place owns the write stream");
+  assert.match(downloader, /\.catch\(/, "a failed item must be caught, never an unhandled rejection");
+
+  const helper = read("scripts/server/resumable-download.cjs");
+  assert.match(helper, /pipeline\(response, out\)/, "pipeline closes the stream when the response or the disk fails");
+  assert.match(helper, /createWriteStream\(partPath/, "the helper writes the partial file");
 });
 
 test("the app is wrapped in the error boundary", () => {

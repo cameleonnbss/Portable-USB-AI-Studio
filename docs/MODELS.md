@@ -2,6 +2,26 @@
 
 All models are free, open-source weights from Hugging Face. Download them in the studio via **Model Manager** (one-click) or with the direct links below (then drag-and-drop into the right folder).
 
+## Interrupted downloads resume
+
+Model weights are large, so a dropped connection must not throw away an hour of
+downloading.
+
+- The studio writes to `<file>.part` while it downloads and keeps that file when
+the connection fails.
+- It retries three times on its own. Each retry asks the server only for the
+bytes that are still missing (an HTTP `Range` request).
+- If all four attempts fail, the partial file stays. Press **Download** again
+and the download continues where it stopped — it does not start at byte 0.
+- **Stop** deletes the partial file, so a stopped download starts clean later.
+- A server that does not support `Range` restarts from zero; the file is still
+correct, it is just downloaded again.
+
+This applies to the single model download, the parallel batch (up to three
+files at once) and the local video models, whose weights reach tens of
+gigabytes. The progress line shows **resumed at …** when bytes came from an
+earlier run and **Reconnecting (1/3)** while it waits to retry.
+
 ---
 
 ## 💬 Uncensored Text Models (GGUF — put in `app/llm-models/`)

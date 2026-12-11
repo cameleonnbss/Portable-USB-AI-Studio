@@ -4,6 +4,57 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.42.0] — 2026-12-11
+
+### Added
+
+- **Model downloads resume where they stopped.** A dropped connection used to
+delete the `.part` file and send the next attempt back to byte 0 — painful for
+a 4 GB GGUF and hours of wasted bandwidth for a 16 GB video model.
+  - `scripts/server/resumable-download.cjs` keeps the partial file, asks the
+  server for the missing bytes with an HTTP `Range` request, and retries a
+  dropped transfer three times on its own from the byte it reached.
+  - It covers the single download (image, text, speech, TTS), the parallel
+  batch (up to three files at once) and the local video models.
+  - Servers that ignore `Range` restart from zero instead of appending a second
+  copy, and a mismatched `Content-Range` also restarts cleanly.
+  - If all four attempts fail, the message says the partial file is kept and
+  that pressing **Download** again resumes it. Only **Stop** deletes it.
+- `scripts/dev/download-resume-e2e.cjs` (`npm run test:download-e2e`): 25
+checks against a real studio and a local origin that drops the first
+connection, then serves ranges. The saved model is compared by SHA-256.
+- `scripts/tests/resumable-download.test.cjs`: 8 tests for a clean download,
+resume after an abort, a server ignoring `Range`, an already complete `.part`,
+a 404, the retry budget and cancel.
+
+### Changed
+
+- The line under a download reports **resumed at …** when bytes came from an
+earlier run and **Reconnecting (1/3)** while it waits, instead of showing
+"0 MB/s • ETA 0s". The progress starts at the resumed offset.
+- The Video screen counts the bytes already on disk, so its percentage stays
+correct when a video model resumes.
+
+### Verified
+
+- `node --test scripts/tests/resumable-download.test.cjs`: 8/8.
+- `node scripts/dev/download-resume-e2e.cjs`: 25/25 — first attempt dropped at
+946 KB, the retry asked for `bytes=946008-`, the finished file matched the
+original SHA-256, a batch download resumed at 204 KB, and Stop removed the
+partial file.
+- `npm test`: 350/350. Frontend production build passes. Contrast audit: 270/270.
+- Live in the app: a 120 MB download from a local origin dropped its first
+connection at 20 MB. Model Manager showed “Reconnecting (1/3) • the partial
+file is kept”, then “7.8 MB/s • resumed at 20.0 MB”, and the finished file was
+120 MB with `resumedFrom: 20971520`.
+- Hover and disabled states were measured in the running app in all ten themes:
+nav hover 4.77–7.52:1 and the Studio Agent primary button hover 5.25–9.02:1.
+At 360 px, Video Generator, Code Agent and Studio Agent still scroll only
+vertically.
+- Not verified: no real Hugging Face download was repeated here. The video-model
+path uses the same helper but was not run against the network. The phone layout
+was checked at 360 px in a desktop browser, not on a real phone.
+
 ## [1.41.0] — 2026-12-09
 
 ### Fixed
