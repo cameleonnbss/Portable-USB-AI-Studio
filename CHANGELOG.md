@@ -4,6 +4,52 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.45.0] — 2026-12-11
+
+### Added
+
+- **Copy any chat message.** Every user and assistant message has a **Copy**
+  button under the bubble. It writes the message text (code blocks included)
+  to the clipboard, shows **Copied** for 1.6 s, and falls back to a hidden
+  textarea + `execCommand("copy")` when the async Clipboard API is unavailable
+  (plain HTTP on a LAN address, older browsers).
+- **Export the conversation as Markdown.** The chat header has an **Export .md**
+  button (icon only on a phone). It downloads `<conversation-title>-<date>.md`
+  with `## User` / `## Assistant` headings, fenced code blocks unchanged,
+  thinking in a collapsed `<details><summary>Thinking</summary>` block, and
+  sources as links. It is disabled while a reply streams or when the chat is
+  empty.
+- **Keyboard navigation in the sidebar.** The 18 workspace entries and the 3
+  saved-chat rows are now `role="button"` with `tabIndex={0}`: **Tab** reaches
+  them, **Enter** or **Space** opens them, `aria-current` marks the active
+  workspace, and focus draws a visible 2 px outline. The history arrow stays a
+  separate button with `aria-expanded`.
+- `scripts/tests/chat-export.test.cjs`: 5 tests for the Markdown builder
+  (roles, code fences, reasoning, sources, filename).
+
+### Changed
+
+- The chat header wraps on screens ≤ 640 px; the context gauge keeps only its
+  ring and Export keeps only its icon, so nothing overlaps.
+- `.sidebar-history-item` gets the same visible focus ring as the other
+  controls.
+
+### Verified
+
+- `npm test`: 380/380 (the 375 existing tests + the 5 new ones).
+- `npm --prefix app/frontend run build`: passes.
+- `node scripts/dev/theme-contrast.cjs`: 310/310 pairs meet WCAG AA.
+- Browser: Copy changes to **Copied**; the exported file contains both roles,
+  the ```js block and the Thinking block; Tab reaches a sidebar entry, Enter
+  and Space switch tabs, and the focus outline is visible.
+
+### Not verified
+
+- Reading the clipboard back was blocked in the preview browser. Copy was
+  checked through the **Copied** state, which is set only after `writeText`
+  resolves, not by reading the clipboard contents.
+- Safari, Firefox and a real screen reader were not run.
+
 ## [1.44.0] — 2026-12-11
 
 ### Added

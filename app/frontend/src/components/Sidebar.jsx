@@ -44,6 +44,23 @@ function Sidebar({
 }) {
   const videoEnabled = plugins?.videoGeneration?.enabled !== false;
 
+  // A nav row is a div with role="button"; Enter and Space must act like a
+  // click. A key on the nested history arrow must not activate the row.
+  const activateNavKey = (event, tab) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setActiveTab(tab);
+    }
+  };
+  const activateHistoryKey = (event, action) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      action();
+    }
+  };
+
   // The build version is shown in the footer; it also makes support requests
   // and bug reports unambiguous. A Tauri build without the local server simply
   // leaves the label empty.
@@ -69,11 +86,15 @@ function Sidebar({
         </div>
 
         {/* Sidebar Navigation Links (Material 3 style) */}
-        <div className="nav-list">
+        <nav className="nav-list" aria-label="Main navigation">
           {plugins?.imageGeneration?.enabled !== false && (
           <div
             className={`nav-item ${activeTab === "generator" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "generator" ? "page" : undefined}
             onClick={() => setActiveTab("generator")}
+            onKeyDown={(event) => activateNavKey(event, "generator")}
           >
             <Image size={20} />
             <span>{t("nav.image")}</span>
@@ -84,7 +105,11 @@ function Sidebar({
           <div className="nav-item-wrapper" style={{ display: "flex", flexDirection: "column" }}>
             <div
               className={`nav-item ${activeTab === "chat" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "chat" ? "page" : undefined}
               onClick={() => setActiveTab("chat")}
+              onKeyDown={(event) => activateNavKey(event, "chat")}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -110,6 +135,8 @@ function Sidebar({
                   transition: "background-color 0.2s"
                 }}
                 className="history-toggle-arrow"
+                aria-label={showHistory ? "Hide chat history" : "Show chat history"}
+                aria-expanded={showHistory}
                 title={showHistory ? "Hide Chat History" : "Show Chat History"}
               >
                 {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -147,6 +174,10 @@ function Sidebar({
                           setActiveConversationId(conv.id);
                           setActiveTab("chat");
                         }}
+                        onKeyDown={(event) => activateHistoryKey(event, () => {
+                          setActiveConversationId(conv.id);
+                          setActiveTab("chat");
+                        })}
                         style={{
                           display: "flex",
                           alignItems: "center",
@@ -161,6 +192,9 @@ function Sidebar({
                           transition: "background 0.2s"
                         }}
                         className="sidebar-history-item"
+                        role="button"
+                        tabIndex={0}
+                        aria-current={isActive ? "page" : undefined}
                         title={conv.title}
                       >
                         <span style={{
@@ -204,7 +238,11 @@ function Sidebar({
           {plugins?.coaching?.enabled !== false && (
             <div
               className={`nav-item ${activeTab === "coach" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "coach" ? "page" : undefined}
               onClick={() => setActiveTab("coach")}
+              onKeyDown={(event) => activateNavKey(event, "coach")}
             >
               <Target size={20} />
               <span>{t("nav.coach")}</span>
@@ -215,7 +253,11 @@ function Sidebar({
           <div className="nav-item-wrapper" style={{ display: "flex", flexDirection: "column" }}>
             <div
               className={`nav-item ${activeTab === "speech" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "speech" ? "page" : undefined}
               onClick={() => setActiveTab("speech")}
+              onKeyDown={(event) => activateNavKey(event, "speech")}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -241,6 +283,8 @@ function Sidebar({
                   transition: "background-color 0.2s"
                 }}
                 className="history-toggle-arrow"
+                aria-label={showSpeechHistory ? "Hide transcriptions" : "Show transcriptions"}
+                aria-expanded={showSpeechHistory}
                 title={showSpeechHistory ? "Hide Transcriptions" : "Show Transcriptions"}
               >
                 {showSpeechHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -280,6 +324,10 @@ function Sidebar({
                           setSelectedSpeechTranscript(item);
                           setActiveTab("speech");
                         }}
+                        onKeyDown={(event) => activateHistoryKey(event, () => {
+                          setSelectedSpeechTranscript(item);
+                          setActiveTab("speech");
+                        })}
                         style={{
                           display: "flex",
                           flexDirection: "row",
@@ -295,6 +343,9 @@ function Sidebar({
                           transition: "background 0.2s"
                         }}
                         className="sidebar-history-item"
+                        role="button"
+                        tabIndex={0}
+                        aria-current={isActive ? "page" : undefined}
                         title={title}
                       >
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
@@ -340,7 +391,11 @@ function Sidebar({
           <div className="nav-item-wrapper" style={{ display: "flex", flexDirection: "column" }}>
             <div
               className={`nav-item ${activeTab === "tts" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "tts" ? "page" : undefined}
               onClick={() => setActiveTab("tts")}
+              onKeyDown={(event) => activateNavKey(event, "tts")}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -366,6 +421,8 @@ function Sidebar({
                   transition: "background-color 0.2s"
                 }}
                 className="history-toggle-arrow"
+                aria-label={showTtsHistory ? "Hide TTS outputs" : "Show TTS outputs"}
+                aria-expanded={showTtsHistory}
                 title={showTtsHistory ? "Hide TTS Outputs" : "Show TTS Outputs"}
               >
                 {showTtsHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -405,6 +462,10 @@ function Sidebar({
                           setSelectedTtsOutput(item);
                           setActiveTab("tts");
                         }}
+                        onKeyDown={(event) => activateHistoryKey(event, () => {
+                          setSelectedTtsOutput(item);
+                          setActiveTab("tts");
+                        })}
                         style={{
                           display: "flex",
                           flexDirection: "row",
@@ -420,6 +481,9 @@ function Sidebar({
                           transition: "background 0.2s"
                         }}
                         className="sidebar-history-item"
+                        role="button"
+                        tabIndex={0}
+                        aria-current={isActive ? "page" : undefined}
                         title={title}
                       >
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
@@ -464,7 +528,11 @@ function Sidebar({
           {videoEnabled && (
             <div
               className={`nav-item ${activeTab === "video" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "video" ? "page" : undefined}
               onClick={() => setActiveTab("video")}
+              onKeyDown={(event) => activateNavKey(event, "video")}
             >
               <Clapperboard size={20} />
               <span>{t("nav.video")}</span>
@@ -474,7 +542,11 @@ function Sidebar({
           {plugins?.musicGeneration?.enabled !== false && (
             <div
               className={`nav-item ${activeTab === "music" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "music" ? "page" : undefined}
               onClick={() => setActiveTab("music")}
+              onKeyDown={(event) => activateNavKey(event, "music")}
             >
               <Music size={20} />
               <span>{t("nav.music")}</span>
@@ -483,7 +555,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "gallery" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "gallery" ? "page" : undefined}
             onClick={() => setActiveTab("gallery")}
+            onKeyDown={(event) => activateNavKey(event, "gallery")}
           >
             <Images size={20} />
             <span>{t("nav.gallery")}</span>
@@ -492,7 +568,11 @@ function Sidebar({
           {plugins?.studioControl?.enabled !== false && (
           <div
             className={`nav-item ${activeTab === "control" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "control" ? "page" : undefined}
             onClick={() => setActiveTab("control")}
+            onKeyDown={(event) => activateNavKey(event, "control")}
           >
             <Gauge size={20} />
             <span>{t("nav.control")}</span>
@@ -501,7 +581,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "models" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "models" ? "page" : undefined}
             onClick={() => setActiveTab("models")}
+            onKeyDown={(event) => activateNavKey(event, "models")}
           >
             <FolderDown size={20} />
             <span>{t("nav.models")}</span>
@@ -509,7 +593,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "server" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "server" ? "page" : undefined}
             onClick={() => setActiveTab("server")}
+            onKeyDown={(event) => activateNavKey(event, "server")}
           >
             <Server size={20} />
             <span>{t("nav.server")}</span>
@@ -517,7 +605,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "terminal" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "terminal" ? "page" : undefined}
             onClick={() => setActiveTab("terminal")}
+            onKeyDown={(event) => activateNavKey(event, "terminal")}
           >
             <Terminal size={20} />
             <span>{t("nav.terminal")}</span>
@@ -525,7 +617,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "install" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "install" ? "page" : undefined}
             onClick={() => setActiveTab("install")}
+            onKeyDown={(event) => activateNavKey(event, "install")}
           >
             <PackageCheck size={20} />
             <span>{t("nav.install")}</span>
@@ -533,7 +629,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "plugins" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "plugins" ? "page" : undefined}
             onClick={() => setActiveTab("plugins")}
+            onKeyDown={(event) => activateNavKey(event, "plugins")}
           >
             <Puzzle size={20} />
             <span>{t("nav.plugins")}</span>
@@ -541,7 +641,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "code" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "code" ? "page" : undefined}
             onClick={() => setActiveTab("code")}
+            onKeyDown={(event) => activateNavKey(event, "code")}
           >
             <Code2 size={20} />
             <span>{t("nav.code")}</span>
@@ -550,7 +654,11 @@ function Sidebar({
           {plugins?.agents?.enabled !== false && (
             <div
               className={`nav-item ${activeTab === "agents" ? "active" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activeTab === "agents" ? "page" : undefined}
               onClick={() => setActiveTab("agents")}
+              onKeyDown={(event) => activateNavKey(event, "agents")}
             >
               <Bot size={20} />
               <span>{t("nav.agents")}</span>
@@ -559,7 +667,11 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "agent-studio" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "agent-studio" ? "page" : undefined}
             onClick={() => setActiveTab("agent-studio")}
+            onKeyDown={(event) => activateNavKey(event, "agent-studio")}
           >
             <BrainCircuit size={20} />
             <span>{t("nav.studioAgent")}</span>
@@ -567,12 +679,16 @@ function Sidebar({
 
           <div
             className={`nav-item ${activeTab === "settings" ? "active" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-current={activeTab === "settings" ? "page" : undefined}
             onClick={() => setActiveTab("settings")}
+            onKeyDown={(event) => activateNavKey(event, "settings")}
           >
             <Settings size={20} />
             <span>{t("nav.settings")}</span>
           </div>
-        </div>
+        </nav>
       </div>
 
       {/* Sidebar Footer with Host Telemetry System Specs */}

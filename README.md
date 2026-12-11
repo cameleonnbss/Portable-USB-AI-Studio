@@ -60,7 +60,7 @@ It unifies four major local AI capabilities into one high-performance desktop in
 *   **Auto-Configured Acceleration:** Auto-detects hardware specs to load CUDA (Nvidia), ROCm (AMD), Vulkan (Intel/AMD/NVIDIA), Metal (macOS), or OpenVINO (Intel NPU) backends.
 *   **Integrated Model Manager:** Paste any Hugging Face **model-page or direct-file link** (the studio resolves it to the right file and folder automatically), drag-and-drop local weights to import them, or **batch-download** any number of library models in one go — image and text models download **in parallel (up to 3 at once)** for maximum speed, with live per-model progress. **An interrupted download resumes from the byte it reached** instead of starting again. The built-in catalog includes uncensored and vision models.
 *   **Smart Hugging Face Import:** Paste any `huggingface.co/.../resolve/main/...` URL — the studio detects the model type from the file extension (GGUF → chat, safetensors → image, bin → speech) and saves it into the right folder automatically.
-*   **📡 Global Activity Centre:** A button in the top bar follows every long job from any screen — model downloads (single and parallel), video renders, backend installs and the USB copy — with live progress, speed and ETA. When a job finishes or fails, a toast offers **View** to jump to the screen that owns it, and the tab title shows the running count. The last 8 results stay for 30 minutes. See [docs/TUTORIAL.md](docs/TUTORIAL.md#10-activity-centre).
+*   **📡 Global Activity Centre:** A button in the top bar follows every long job from any screen — model downloads (single and parallel), video renders, backend installs and the USB copy — with live progress, speed and ETA. When a job finishes or fails, a toast offers **View** to jump to the screen that owns it, and the tab title shows the running count. The last 8 results stay for 30 minutes. See [docs/TUTORIAL.md](docs/TUTORIAL.md#11-activity-centre).
 *   **Live Performance Monitor:** Track CPU, RAM, GPU, and VRAM utilization in real-time directly inside the web UI.
 *   **🎨 Image Style Presets:** 12 one-click looks (portrait, cinematic, anime, concept art, product shot, landscape, dark fantasy, watercolour, pixel art, 3D render, cyberpunk, line art) that add style words and matching steps/CFG/size without overwriting your prompt.
 *   **🍎 Mac Executables:** releases ship `PortableAIStudio-macos-arm64` (Apple Silicon) and `PortableAIStudio-macos-x64` alongside the Windows and Linux builds — no Node.js install.
@@ -81,7 +81,7 @@ It unifies four major local AI capabilities into one high-performance desktop in
 *   **🌐 Web Search in Chat:** Optional live web search (DuckDuckGo) so local models can answer with up-to-date sources.
 *   **🧩 Core Features + Real External Plugins:** Every built-in feature (image/text/voice generation, chat, model downloads, history…) is a **core system capability** — always installed, always on, never a toggleable plugin. Optional third-party plugins live in the `plugins/` folder (see `plugins/README.md`): drop a folder with a `plugin.json` (+ optional `run.cjs` script), refresh the Plugins tab, and enable/disable or even **run** them from the UI. Plugins can now be **installed from the internet** (git repository or npm package, cloned straight into `plugins/`), **declare named actions** with their own command and payload schema, and run with a timeout, captured output and parsed JSON — each action gets its own button.
 *   **🌗 Appearance Themes:** Switch the whole UI between light, dark, high-contrast and AMOLED looks.
-*   **⌨️ Keyboard-first:** press **Ctrl/Cmd + K** for a command palette that jumps to any tab or action, **Ctrl/Cmd + B** to toggle the sidebar and **Ctrl/Cmd + Shift + L** to switch light/dark. The last tab you used is restored on reload.
+*   **⌨️ Keyboard-first:** press **Ctrl/Cmd + K** for a command palette that jumps to any tab or action, **Ctrl/Cmd + B** to toggle the sidebar and **Ctrl/Cmd + Shift + L** to switch light/dark. Every sidebar entry is a tab stop: press **Tab** to reach it, then **Enter** or **Space** to open it. The last tab you used is restored on reload.
 *   **💾 Backup & Restore:** export your settings, plugins, histories and generated media as one portable `.tar.gz` and restore it on any machine (Settings → Backup & Restore). Model weights and backends are never included, so archives stay small; restores are previewed first and sandboxed to the workspace data folders.
 *   **🖥️ Desktop Launcher:** One click creates a launcher shortcut on your desktop.
 *   **🗃️ Model Load History:** See every model you've loaded in Text/Image/Speech/TTS with timestamps.
@@ -327,7 +327,7 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 | **Video Generator** | Five providers: **Offline motion renderer** (real MP4 drawn on the CPU, no model, no GPU, no key), **real local video models** (Wan, LTX-Video, CogVideoX, HunyuanVideo, Mochi, SVD, AnimateDiff — with GPU fit, parallel weight download, MP4 + soundtrack), **Local animated GIF** (offline still-image animation), **MiniMax Hailuo 02/H3**, or any compatible endpoint. Tasks are tracked and videos land in `app/videos/`. |
 | **Terminal & system** | Persistent shell on the real machine, home-folder jump, open the folder in your file manager or a native terminal window, plus the detected agent terminals (Claude Code, Codex, Qwen, OpenCode, Aider…). |
 | **Plugins** | A **33-plugin library** in 5 categories (Generation, Conversation & Agents, Internet & Models, Hardware & Backends, Interface & UX) — including Batch Model Downloads, One-Click Agent Install and Connect Local Server to Agents. Disabling a gated plugin hides its feature from the UI. |
-| **Text Chat extras** | 🌐 Web search toggle, 🎤 voice input (10+ languages), 🔊 spoken replies (voice-chat mode), DeepThink reasoning. |
+| **Text Chat extras** | 🌐 Web search toggle, 🎤 voice input (10+ languages), 🔊 spoken replies (voice-chat mode), DeepThink reasoning, 📋 Copy on every message, ⬇️ full Markdown export. |
 | **TTS** | 50+ Kokoro voices across 9 languages (incl. French Siwis) + one-click system-voice playback for many more languages. |
 
 > **Voice Chat:** In the Text Chat tab, press the 🎤 **Voice** button, pick a language (FR, EN, ES, DE…), and speak. Your words are transcribed, answered by the local LLM, and the reply is read aloud automatically when **Talk** mode is on.
@@ -359,6 +359,7 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 | `Ctrl/Cmd + Shift + L` | Switch light / dark theme |
 | `↑` `↓` `Enter` | Move through and run a palette entry |
 | `Esc` | Close the palette, a lightbox or a dialog |
+| `Tab`, then `Enter` / `Space` | Move through the sidebar and open the focused entry |
 
 > Backups live in **Settings → Backup & Restore**: choose *Settings only* for a
 > tiny archive of your configuration and histories, or *Settings + generated

@@ -1163,3 +1163,62 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   width: 1px;
   height: 1px;
 }
+
+/* Copy action under a chat message: quiet until hovered, visible on focus. */
+.chat-message-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 1px;
+}
+
+.chat-message-row.user .chat-message-actions {
+  justify-content: flex-end;
+}
+
+.chat-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.chat-copy-btn:hover {
+  color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface-variant);
+}
+
+.chat-copy-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* The sidebar history rows are divs with role="button": show the tab stop. */
+.sidebar-history-item:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+  border-radius: var(--md-shape-corner-small);
+}
+
+/* The chat header has a model picker, a context gauge, Export and Clear. On a
+   phone the groups wrap, and Export keeps only its icon. */
+@media (max-width: 640px) {
+  .text-chat-header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .chat-export-btn span {
+    display: none;
+  }
+
+  .chat-context-labels {
+    display: none !important;
+  }
+}

@@ -122,6 +122,14 @@ Every known error, its cause, and the fix. If your issue isn't listed, open an i
 ### Web search doesn't return results
 - **Fix:** DuckDuckGo needs internet. Also verify the **External APIs & Internet** plugin is enabled.
 
+### The Copy button does not copy
+- **Cause:** browsers allow the async clipboard only on HTTPS or `localhost`. On a LAN address (`http://192.168.x.x:1420`) the studio tries the older `execCommand` path, and some browsers still block it.
+- **Fix:** use `http://localhost:1420` on the machine that runs the studio, or select the text and copy it manually. The button shows **Copied** only when the write succeeded.
+
+### Export .md is disabled
+- **Cause:** the chat is empty, or a reply is still streaming.
+- **Fix:** wait for the reply to finish. The file is named after the conversation and goes to your browser's Downloads folder.
+
 ---
 
 ## Speech-to-Text (Whisper)

@@ -89,6 +89,7 @@ Uncensored-AI-Studio/
 - **Web search toggle** — model answers with live DuckDuckGo sources.
 - **Voice chat** — mic button (10+ languages), spoken replies (Talk mode).
 - Conversations persist in `app/chat-history/` and the sidebar history.
+- **Copy & export** — a **Copy** button under every message, and **Export .md** downloads the whole conversation with roles, code blocks, thinking and sources.
 
 ### 🎙️ Speech-to-Text
 - Record or upload audio → Whisper transcription.

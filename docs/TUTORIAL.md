@@ -110,7 +110,30 @@ The **AI Agents** tab lets you run real terminal coding agents from the web UI:
 
 ---
 
-## 9. Plugins & Appearance
+## 9. Chat: Copy & Export
+
+- **Copy one message:** press **Copy** under any bubble. The label changes to
+  **Copied** for a moment. Code blocks are copied exactly as shown.
+- **Export the whole conversation:** press **Export .md** in the chat header
+  (the download icon on a phone). The browser downloads a file named after the
+  conversation, e.g. `My-Chat-2026-12-11.md`.
+- The file uses `## User` and `## Assistant` headings, keeps fenced code blocks,
+  puts the model's thinking in a collapsed **Thinking** block, and lists web
+  sources as links. It opens in any Markdown editor.
+- Copy and Export are disabled while a reply is streaming, so a file never
+  contains a half-written answer.
+
+### Keyboard on the sidebar
+
+- Press **Tab** to move through the sidebar: every entry takes focus and shows
+  a visible outline.
+- Press **Enter** or **Space** to open the focused entry.
+- The active tab is marked with `aria-current`. Saved chats under **Text Chat**
+  work the same way; the arrow next to the name opens or closes the list.
+
+---
+
+## 10. Plugins & Appearance
 
 - **Plugins tab:** browse the **33-plugin library** grouped in 5 categories (Generation, Conversation & Agents, Internet & Models, Hardware & Backends, Interface & UX), toggle each with its checkbox, and press **Save Changes**. Disabling a gated plugin hides that feature from the interface.
 - **Appearance:** use the theme switcher in the Settings tab to flip between Light / Dark / High-contrast / AMOLED looks.
@@ -119,7 +142,7 @@ The **AI Agents** tab lets you run real terminal coding agents from the web UI:
 
 ---
 
-## 10. Activity Centre
+## 11. Activity Centre
 
 The **Activity** button in the top bar follows the long jobs from any screen:
 model downloads (single and the parallel batch), video renders, backend
@@ -142,7 +165,7 @@ installs and the USB copy.
 
 ---
 
-## 11. Where Are My Files?
+## 12. Where Are My Files?
 
 | Content | Folder |
 |---|---|
@@ -161,7 +184,7 @@ installs and the USB copy.
 
 ---
 
-## 12. Gallery & Thumbnails
+## 13. Gallery & Thumbnails
 
 The **Gallery** tab shows every image the studio saved in `app/outputs`.
 
@@ -179,14 +202,14 @@ The **Gallery** tab shows every image the studio saved in `app/outputs`.
 
 ---
 
-## 13. Update / Re-setup
+## 14. Update / Re-setup
 
 - Rerun the platform launcher (`windows.bat` / `linux.sh` / `mac.sh`) — it repairs missing components without deleting your models.
 - To reset everything except your models, delete `app/backend/`, `app/llm-backend/`, `app/speech-backend/`, `app/tts-runtime/`, and `app/tools/`, then rerun the launcher.
 
 ---
 
-## 14. FAQ
+## 15. FAQ
 
 **Q: The web UI doesn't open?**  
 A: Check the terminal. Port 1420 may be busy — close other instances or free the port.

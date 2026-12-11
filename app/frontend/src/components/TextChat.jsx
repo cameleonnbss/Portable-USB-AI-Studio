@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2 } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   getDownloadProgress,
@@ -15,6 +15,7 @@ import {
   startLlm,
   stopLlm,
 } from "../services/api";
+import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -111,6 +112,54 @@ const messageContainsImage = (message) => (
   Array.isArray(message?.content) &&
   message.content.some((item) => item?.type === "image_url" && item?.image_url?.url)
 );
+
+/** Small Clipboard button under a message. The label confirms the copy. */
+function CopyMessageButton({ text, onError }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const copy = async () => {
+    const value = String(text || "");
+    if (!value) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        // Older browsers and plain-HTTP LAN pages have no async clipboard.
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        if (!ok) throw new Error("The browser refused the copy command.");
+      }
+      setCopied(true);
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1600);
+    } catch (err) {
+      onError?.(err);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="chat-copy-btn"
+      onClick={copy}
+      title={copied ? "Copied" : "Copy this message"}
+      aria-label={copied ? "Copied" : "Copy this message"}
+    >
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+      <span>{copied ? "Copied" : "Copy"}</span>
+    </button>
+  );
+}
 
 function TextChat({ 
   specs, 
@@ -221,6 +270,23 @@ function TextChat({
     ? status.settings?.enableThinking === true
     : textSettings?.enableThinking === true;
   const visionStatus = status.settings?.visionStatus || "Image input requires a matching mmproj projector file.";
+
+  // The answer as the screen shows it: thinking tags stripped, attachments noted.
+  const messageText = useCallback((message) => {
+    if (Array.isArray(message?.content)) {
+      return message.content
+        .map((item) => {
+          if (item?.type === "text") return item.text || "";
+          if (item?.type === "image_url") return "[Attached image]";
+          return "";
+        })
+        .filter(Boolean)
+        .join("\n\n")
+        .trim();
+    }
+    const processed = processMessageContent(message?.content || "", message?.reasoning || "", deepThinkEnabled);
+    return (processed.content || message?.error || "").trim();
+  }, [deepThinkEnabled]);
 
   const resizeComposerInput = useCallback(() => {
     const textarea = textareaRef.current;
@@ -891,6 +957,30 @@ function TextChat({
     }
   };
 
+  const exportMarkdown = useCallback(() => {
+    if (messages.length === 0) return;
+    const title = conversations.find((conversation) => conversation.id === activeConversationId)?.title || "Conversation";
+    const markdown = buildConversationMarkdown(messages, {
+      title,
+      process: (message) => processMessageContent(
+        Array.isArray(message.content) ? "" : (message.content || ""),
+        message.reasoning || "",
+        deepThinkEnabled
+      ),
+    });
+    const filename = conversationFilename(title);
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showAlert?.({ title: "Conversation exported", message: filename });
+  }, [messages, conversations, activeConversationId, deepThinkEnabled, showAlert]);
+
   const handleClearChat = () => {
     setMessages([]);
     setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
@@ -1009,7 +1099,7 @@ function TextChat({
               const used = tokenUsage.total_tokens || 0;
               const percent = Math.min(100, Math.round((used / maxTokens) * 100));
               return (
-                <div style={{ display: "flex", alignItems: "center", gap: "7px" }} title={`Context Used: ${used} / ${maxTokens} tokens`}>
+                <div className="chat-context-gauge" style={{ display: "flex", alignItems: "center", gap: "7px", flexShrink: 0 }} title={`Context Used: ${used} / ${maxTokens} tokens`}>
                   <div style={{ position: "relative", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     <svg width="32" height="32" viewBox="0 0 40 40">
                       <circle cx="20" cy="20" r="16" stroke="var(--border-color)" strokeWidth="3" fill="transparent" />
@@ -1024,7 +1114,7 @@ function TextChat({
                       <span style={{ fontSize: "0.58rem", fontWeight: "700", lineHeight: 1 }}>{percent}%</span>
                     </div>
                   </div>
-                  <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
+                  <div className="chat-context-labels" style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
                     <span style={{ fontSize: "0.6rem", color: "var(--md-sys-color-outline)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Context</span>
                     <span style={{ fontSize: "0.76rem", fontWeight: "600", color: "var(--md-sys-color-on-surface)" }}>{used} / {maxTokens}</span>
                   </div>
@@ -1032,6 +1122,17 @@ function TextChat({
               );
             })()}
 
+            <button
+              className="m3-btn m3-btn-outlined chat-export-btn"
+              style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
+              onClick={exportMarkdown}
+              disabled={messages.length === 0 || isBusy}
+              aria-label="Export this conversation as Markdown"
+              title="Export this conversation as Markdown"
+            >
+              <Download size={14} />
+              <span>Export .md</span>
+            </button>
             <button
               className="m3-btn m3-btn-outlined"
               style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
@@ -1208,6 +1309,14 @@ function TextChat({
                           )}
                           </div>
                         </>
+                      )}
+                      {hasDisplayContent && !(message.role === "assistant" && message.generationStats?.status === "streaming") && (
+                        <div className="chat-message-actions">
+                          <CopyMessageButton
+                            text={messageText(message)}
+                            onError={(err) => showAlert?.({ title: "Copy failed", message: err.message || String(err), danger: true })}
+                          />
+                        </div>
                       )}
                     </div>
                   </div>
