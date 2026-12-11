@@ -1231,14 +1231,24 @@ export async function listGeneratedOutputs() {
   }
 }
 
-export async function saveGeneratedOutput(image, metadata) {
+export async function saveGeneratedOutput(image, metadata, thumbnail = "") {
   const res = await fetch("/api/save-output", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image, metadata }),
+    body: JSON.stringify({ image, metadata, thumbnail }),
   });
   const data = await readJsonResponse(res, "The local server returned an invalid save response.");
   return data.output;
+}
+
+/** Cache a canvas-made thumbnail for an image that has none yet. */
+export async function saveOutputThumbnail(filename, image) {
+  const res = await fetch("/api/output-thumb", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename, image }),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid thumbnail response.");
 }
 
 export async function deleteGeneratedOutputs(outputs) {

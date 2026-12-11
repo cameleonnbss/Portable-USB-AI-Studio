@@ -157,17 +157,36 @@ installs and the USB copy.
 | Chat history | `app/chat-history/` |
 | Config (plugins, video key…) | `app/config/` |
 | Agent installs | `app/agents/` |
+| Gallery thumbnails | `app/cache/thumbnails/` (safe to delete) |
 
 ---
 
-## 12. Update / Re-setup
+## 12. Gallery & Thumbnails
+
+The **Gallery** tab shows every image the studio saved in `app/outputs`.
+
+- The grid loads a **400 px JPEG thumbnail** for each card, not the full image.
+  Click a card to open the lightbox: that view and the **Download** button use
+  the full-size file.
+- New images get a thumbnail when they are saved. Older images get one from
+  ffmpeg if it is installed; without ffmpeg, the browser makes one the first
+  time you view the image and caches it in `app/cache/thumbnails/`.
+- The grid renders 48 cards at a time. Scroll down and the next page loads by
+  itself; the **Load more** button does the same. An image is requested only
+  when its card is near the screen.
+- Deleting an image also deletes its thumbnail. You can delete the whole
+  `app/cache/thumbnails/` folder at any time; it is rebuilt on demand.
+
+---
+
+## 13. Update / Re-setup
 
 - Rerun the platform launcher (`windows.bat` / `linux.sh` / `mac.sh`) — it repairs missing components without deleting your models.
 - To reset everything except your models, delete `app/backend/`, `app/llm-backend/`, `app/speech-backend/`, `app/tts-runtime/`, and `app/tools/`, then rerun the launcher.
 
 ---
 
-## 13. FAQ
+## 14. FAQ
 
 **Q: The web UI doesn't open?**  
 A: Check the terminal. Port 1420 may be busy — close other instances or free the port.

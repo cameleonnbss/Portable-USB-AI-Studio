@@ -129,6 +129,8 @@ const PAIRS = [
   ["Activity panel text", "--md-sys-color-on-surface", "--md-sys-color-background", MIN_TEXT],
   ["Activity meta text", "--md-sys-color-on-surface-variant", "--md-sys-color-background", MIN_TEXT],
   ["Activity row title", "--md-sys-color-on-surface", "--md-sys-color-surface-variant", MIN_TEXT],
+  // Gallery cards: the caption and the model/seed line sit on the variant surface.
+  ["Gallery caption", "--md-sys-color-on-surface-variant", "--md-sys-color-surface-variant", MIN_TEXT],
 ];
 
 // Interaction states. Each entry returns the colours the stylesheet paints:

@@ -48,6 +48,24 @@ Every known error, its cause, and the fix. If your issue isn't listed, open an i
 
 ---
 
+## Gallery
+
+### The grid still downloads full-size images
+- **Cause:** the image has no cached thumbnail yet, and ffmpeg is not installed.
+- **Fix:** open the gallery once. Each visible image is downscaled in the
+  browser and cached in `app/cache/thumbnails/`, so the next visit loads the
+  small file. Install ffmpeg to let the server make thumbnails for every image
+  automatically.
+- **Note:** the lightbox and Download always use the full file; only the grid
+  uses thumbnails.
+
+### A thumbnail is missing after I deleted the cache
+- **Fix:** open the image once. The browser makes a new thumbnail, or ffmpeg
+  does it if it is installed. Deleting `app/cache/thumbnails/` never deletes an
+  image.
+
+---
+
 ## Activity Centre
 
 ### The alert disappeared before I could read it

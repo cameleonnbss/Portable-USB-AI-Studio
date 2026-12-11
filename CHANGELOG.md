@@ -4,6 +4,52 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.44.0] — 2026-12-11
+
+### Added
+
+- **Gallery thumbnails and lazy loading.** The grid used to download every
+  full-size PNG; a folder with hundreds of images was slow to open and heavy
+  on the USB stick's bandwidth.
+  - Each card now loads a 400 px JPEG from `GET /api/output-thumb`. The
+    lightbox and the Download button still use the full file.
+  - New images get their thumbnail from the browser's canvas at save time, so
+    no server image library is needed. Older images use ffmpeg when it is
+    installed; without it, the browser makes one on first view and uploads it
+    once (`POST /api/output-thumb`), so the next visit is fast.
+  - Thumbnails live in `app/cache/thumbnails` (a cache, not a backup) and are
+    deleted with their image.
+  - The grid renders 48 cards at a time and adds the next page when the
+    sentinel reaches the viewport. Each image is requested only when its card
+    is near the screen (IntersectionObserver + `loading="lazy"`).
+- `scripts/tests/thumbnails.test.cjs`: 12 tests for the cache name, the data
+  URL validation, the size limit, the ffmpeg queue and the partial-file cleanup.
+- `scripts/dev/gallery-thumbs-e2e.cjs` (`npm run test:gallery-e2e`): 18 checks
+  against a real studio — a save with a thumbnail, the fallback for an old
+  image, the client upload, a path traversal, a non-image payload and deletion.
+
+### Changed
+
+- `GET /api/outputs` now returns `filename` and `thumbUrl` for each image.
+- The Generator's recent-images strip uses the thumbnail when it has one.
+- The gallery caption and model line use the variant surface, which is defined
+  in every theme (the old `surface-container-low` token was missing).
+
+### Verified
+
+- `node --test scripts/tests/thumbnails.test.cjs`: 12/12.
+- `node scripts/dev/gallery-thumbs-e2e.cjs`: 18/18.
+- `npm test`: 375/375. Frontend production build passes. Contrast audit:
+  310/310 (one new pair for the gallery caption).
+- Live at 1280 px and 360 px: 60 test images, 48 cards at first, 60 after
+  scrolling; a reload made 0 full-image requests and only thumbnail requests;
+  the lightbox loaded `/api/output-file`; the client fallback cached a 1.6 KB
+  JPEG for an image that had none.
+- Not verified: a real ffmpeg run (ffmpeg is not installed in this VM), so the
+  server-side thumbnail path is covered by a fake runner in the unit tests, not
+  by a real binary. The phone layout was checked at 360 px in a desktop
+  browser, not on a real phone.
+
 ## [1.43.0] — 2026-12-11
 
 ### Added

@@ -4,10 +4,101 @@
  * Licensed under the MIT License — see the LICENSE file for details.
  */
 
-import React, { memo, useState, useEffect, useCallback } from "react";
-import { Images, RefreshCw, Trash2, Search, X, Download, LoaderCircle } from "lucide-react";
-import { listGeneratedOutputs, deleteGeneratedOutputs } from "../services/api";
+import React, { memo, useState, useEffect, useCallback, useRef } from "react";
+import { Images, RefreshCw, Trash2, Search, X, Download, LoaderCircle, ImageOff } from "lucide-react";
+import { listGeneratedOutputs, deleteGeneratedOutputs, saveOutputThumbnail } from "../services/api";
+import { makeThumbnailDataUrl } from "../utils/thumbnail";
 import { tr, useLanguage } from "../i18n";
+
+// The grid renders in pages, so a folder with 800 images does not create 800
+// cards at once. The sentinel at the bottom asks for the next page on scroll.
+const PAGE = 48;
+// One canvas upload per image per session, even if the card remounts.
+const attemptedThumbs = new Set();
+
+function LazyImage({ item, onOpen }) {
+  const holderRef = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [src, setSrc] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  // Only set a src when the card is near the viewport. `loading="lazy"` alone
+  // still lets the browser start many requests on a long grid.
+  useEffect(() => {
+    const node = holderRef.current;
+    if (!node) return undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "300px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (visible) setSrc(item.thumbUrl || item.url);
+  }, [visible, item.thumbUrl, item.url]);
+
+  const handleError = () => {
+    if (src !== item.url) {
+      setSrc(item.url);
+      return;
+    }
+    setFailed(true);
+  };
+
+  const handleLoad = () => {
+    setLoaded(true);
+    // No cached thumbnail (ffmpeg missing, or an image from an older version):
+    // the full image is on screen now, so make a small one and cache it. The
+    // next visit loads the thumbnail instead.
+    if (src === item.url && item.thumbUrl && item.filename && !attemptedThumbs.has(item.filename)) {
+      attemptedThumbs.add(item.filename);
+      makeThumbnailDataUrl(item.url)
+        .then((dataUrl) => (dataUrl ? saveOutputThumbnail(item.filename, dataUrl) : null))
+        .then((result) => {
+          if (result?.ok) setSrc(`${item.thumbUrl}&v=${Date.now()}`);
+        })
+        .catch(() => {});
+    }
+  };
+
+  return (
+    <div className="gallery-thumb-frame" ref={holderRef}>
+      {!loaded && !failed && <span className="gallery-thumb-skeleton" aria-hidden="true" />}
+      {failed ? (
+        <span className="gallery-thumb-failed"><ImageOff size={18} /> No preview</span>
+      ) : (
+        <img
+          src={src || undefined}
+          alt={item.prompt || "generated image"}
+          loading="lazy"
+          decoding="async"
+          className={`gallery-thumb-img ${loaded ? "loaded" : ""}`}
+          onClick={onOpen}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onOpen();
+            }
+          }}
+          onLoad={handleLoad}
+          onError={handleError}
+          role="button"
+          tabIndex={0}
+          aria-label={`Open ${item.prompt || "generated image"} full size`}
+        />
+      )}
+    </div>
+  );
+}
 
 function Gallery({ showAlert = async () => {} }) {
   // Subscribes to the interface language, so these labels switch instantly.
@@ -20,6 +111,8 @@ function Gallery({ showAlert = async () => {} }) {
   const [lightbox, setLightbox] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const sentinelRef = useRef(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -63,6 +156,23 @@ function Gallery({ showAlert = async () => {} }) {
     }
     return true;
   });
+
+  // A new search or a refresh starts at the first page again.
+  useEffect(() => { setLimit(PAGE); }, [query, modelFilter, items.length]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || limit >= filtered.length || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setLimit((current) => Math.min(current + PAGE, filtered.length));
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [limit, filtered.length]);
+
+  const shown = filtered.slice(0, limit);
 
   const toggleSelect = (url) => {
     setSelected((prev) => {
@@ -158,41 +268,42 @@ function Gallery({ showAlert = async () => {} }) {
             {items.length === 0 ? tr("No images yet — generate some in the Image tab first.") : tr("Nothing matches your search.")}
           </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 10 }}>
-            {filtered.map((item) => {
-              const isSel = selected.has(item.url);
-              return (
-                <div key={item.url} style={{ position: "relative", borderRadius: 12, overflow: "hidden", border: isSel ? "2px solid var(--md-sys-color-primary)" : "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface-container-low)", cursor: "pointer" }}>
-                  <img
-                    src={item.url}
-                    alt={item.prompt || "generated image"}
-                    loading="lazy"
-                    onClick={() => setLightbox(item)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setLightbox(item);
-                      }
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Open ${item.prompt || "generated image"} full size`}
-                    style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block", cursor: "zoom-in" }}
-                  />
-                  <label style={{ position: "absolute", top: 6, left: 6, background: "rgba(0,0,0,0.55)", borderRadius: 6, padding: 2, display: "flex", cursor: "pointer" }}>
-                    <input type="checkbox" checked={isSel} onChange={() => toggleSelect(item.url)} style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }} />
-                  </label>
-                  <div style={{ padding: "6px 8px", fontSize: 11, color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {item.prompt || "no prompt"}
+          <>
+            <div className="gallery-page-grid">
+              {shown.map((item) => {
+                const isSel = selected.has(item.url);
+                return (
+                  <div key={item.url} className={`gallery-card ${isSel ? "selected" : ""}`}>
+                    <LazyImage item={item} onOpen={() => setLightbox(item)} />
+                    <label className="gallery-check">
+                      <input type="checkbox" checked={isSel} onChange={() => toggleSelect(item.url)} style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }} />
+                    </label>
+                    <div className="gallery-caption">
+                      {item.prompt || "no prompt"}
+                    </div>
+                    <div className="gallery-meta">
+                      <span>{item.model || "—"}</span>
+                      {item.seed != null && <span>seed {item.seed}</span>}
+                    </div>
                   </div>
-                  <div style={{ padding: "0 8px 6px", fontSize: 10, color: "var(--md-sys-color-outline)", display: "flex", gap: 8 }}>
-                    <span>{item.model || "—"}</span>
-                    {item.seed != null && <span>seed {item.seed}</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+            {limit < filtered.length && (
+              <div className="gallery-more">
+                <span>Showing {shown.length} of {filtered.length}</span>
+                <button
+                  type="button"
+                  className="m3-btn m3-btn-outlined"
+                  onClick={() => setLimit((current) => Math.min(current + PAGE, filtered.length))}
+                  style={{ height: 30, fontSize: 12 }}
+                >
+                  Load more
+                </button>
+                <div ref={sentinelRef} className="gallery-sentinel" aria-hidden="true" />
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -209,7 +320,7 @@ function Gallery({ showAlert = async () => {} }) {
             onClick={(event) => event.stopPropagation()}
             style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: "92%" }}
           >
-            <img src={lightbox.url} alt={lightbox.prompt || "generated image"} style={{ maxWidth: "100%", maxHeight: "78vh", borderRadius: 10, objectFit: "contain" }} />
+            <img src={lightbox.url} alt={lightbox.prompt || "generated image"} decoding="async" style={{ maxWidth: "100%", maxHeight: "78vh", borderRadius: 10, objectFit: "contain" }} />
             <div style={{ maxWidth: 640, color: "#ccc", fontSize: 13, textAlign: "center" }}>{lightbox.prompt || "—"}</div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "center", fontSize: 12, color: "#999" }}>
               {lightbox.model && <span>Model: {lightbox.model}</span>}

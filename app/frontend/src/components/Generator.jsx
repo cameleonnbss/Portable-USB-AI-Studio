@@ -9,6 +9,7 @@ import { Sparkles, Download, Copy, RefreshCw, Check, Sliders, Trash2, ImagePlus 
 import ImagePresets from "./ImagePresets";
 import { tr, useLanguage } from "../i18n";
 import { buildPresetPrompt, buildPresetNegative } from "../data/imagePresets";
+import { makeThumbnailDataUrl } from "../utils/thumbnail";
 import { 
   generateImage, 
   startServer, 
@@ -34,7 +35,20 @@ const GalleryItem = memo(({ img, idx, isSelected, onClick }) => {
       onClick={handleClick}
       title={`Prompt: ${img.prompt}\nSeed: ${img.seed}${img.duration_sec ? `\nTime: ${img.duration_sec.toFixed(1)}s` : ""}`}
     >
-      <img src={img.url} className="gallery-thumb" alt="Thumbnail" loading="lazy" decoding="async" />
+      <img
+        src={img.thumbUrl || img.url}
+        className="gallery-thumb"
+        alt="Thumbnail"
+        loading="lazy"
+        decoding="async"
+        onError={(event) => {
+          // Fall back to the full image once; do not loop if that also fails.
+          if (img.thumbUrl && !event.currentTarget.dataset.fallback) {
+            event.currentTarget.dataset.fallback = "1";
+            event.currentTarget.src = img.url;
+          }
+        }}
+      />
       {isSelected && (
         <div className="gallery-select-badge">
           <Check size={14} />
@@ -468,7 +482,9 @@ function Generator({
       let savedOutput = null;
       let savedUrl = null;
       try {
-        savedOutput = await saveGeneratedOutput(result.image, metadata);
+        // The grid only needs a 400 px JPEG; the full image stays on disk.
+        const thumbnail = await makeThumbnailDataUrl(result.image);
+        savedOutput = await saveGeneratedOutput(result.image, metadata, thumbnail);
         savedUrl = savedOutput.url;
         if (!savedUrl) {
           throw new Error("The local server saved the image but did not return a file URL.");

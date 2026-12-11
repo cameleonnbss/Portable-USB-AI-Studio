@@ -1044,3 +1044,122 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
     width: auto;
   }
 }
+
+/* Gallery grid: small thumbnails, a skeleton while one loads, and pages of 48
+   cards so a folder with hundreds of images stays light. */
+.gallery-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.gallery-card {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-variant);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
+}
+
+.gallery-card.selected {
+  border: 2px solid var(--md-sys-color-primary);
+}
+
+.gallery-thumb-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--md-sys-color-surface-variant);
+}
+
+.gallery-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  cursor: zoom-in;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.gallery-thumb-img.loaded {
+  opacity: 1;
+}
+
+.gallery-thumb-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,
+    var(--md-sys-color-surface-variant) 30%,
+    var(--md-sys-color-surface) 50%,
+    var(--md-sys-color-surface-variant) 70%);
+  background-size: 200% 100%;
+  animation: gallery-shimmer 1.4s linear infinite;
+}
+
+@keyframes gallery-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-thumb-skeleton { animation: none; }
+}
+
+.gallery-thumb-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.gallery-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  padding: 2px;
+  display: flex;
+  cursor: pointer;
+}
+
+.gallery-caption {
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gallery-meta {
+  padding: 0 8px 6px;
+  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+  display: flex;
+  gap: 8px;
+}
+
+.gallery-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 0 4px;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.gallery-sentinel {
+  width: 1px;
+  height: 1px;
+}

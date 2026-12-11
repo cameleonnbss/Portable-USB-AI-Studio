@@ -35,6 +35,7 @@ const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
 const activityLib = require("./activity.cjs");
+const thumbnailLib = require("./thumbnails.cjs");
 const soundDesign = require("./sound-design.cjs");
 const { BackendInstaller } = require("./backend-install.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
@@ -369,6 +370,12 @@ if (!fs.existsSync(OPENVINO_MODELS)) {
 const OUTPUTS = path.join(ROOT, "app", "outputs");
 if (!fs.existsSync(OUTPUTS)) {
   fs.mkdirSync(OUTPUTS, { recursive: true });
+}
+// Small JPEGs for the gallery grid. They are a cache, not user data, so they
+// live outside app/outputs and are not part of a backup.
+const THUMBS = path.join(ROOT, "app", "cache", "thumbnails");
+if (!fs.existsSync(THUMBS)) {
+  fs.mkdirSync(THUMBS, { recursive: true });
 }
 
 const OPENVINO_NPU_MODELS = [
@@ -7405,7 +7412,7 @@ function deleteChatConversation(id) {
   return false;
 }
 
-function saveGeneratedOutput(imageDataUrl, metadata = {}) {
+function saveGeneratedOutput(imageDataUrl, metadata = {}, thumbnailDataUrl = "") {
   const match = String(imageDataUrl || "").match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
   if (!match) {
     throw new Error("Expected a real base64 PNG, JPEG, or WebP image data URL");
@@ -7454,8 +7461,25 @@ function saveGeneratedOutput(imageDataUrl, metadata = {}) {
     metadata: metadataFilename,
   };
   fs.writeFileSync(metadataPath, JSON.stringify(savedMetadata, null, 2), "utf8");
+  ensureOutputThumbnail(imageFilename, imagePath, thumbnailDataUrl);
   console.log(`  [api] Saved generated output: ${imageFilename}`);
   return savedMetadata;
+}
+
+/** Store the browser-made thumbnail, or ask ffmpeg for one in the background. */
+function ensureOutputThumbnail(imageFilename, imagePath, dataUrl = "") {
+  if (dataUrl) {
+    try {
+      const { buffer } = thumbnailLib.parseThumbnailDataUrl(dataUrl);
+      thumbnailLib.writeThumbnail(THUMBS, imageFilename, buffer);
+      return;
+    } catch (err) {
+      console.error(`  [thumb] Browser thumbnail rejected for ${imageFilename}: ${err.message}`);
+    }
+  }
+  outputThumbnailer.ensure(imageFilename, imagePath).catch((err) => {
+    console.error(`  [thumb] Could not make a thumbnail for ${imageFilename}: ${err.message}`);
+  });
 }
 
 function listGeneratedOutputs() {
@@ -7465,9 +7489,12 @@ function listGeneratedOutputs() {
       .map(file => {
         try {
           const metadata = JSON.parse(fs.readFileSync(path.join(OUTPUTS, file), "utf8"));
+          const image = String(metadata.image || "");
           return {
             ...metadata,
-            url: `/api/output-file?filename=${encodeURIComponent(metadata.image)}`,
+            filename: image,
+            url: `/api/output-file?filename=${encodeURIComponent(image)}`,
+            thumbUrl: image ? `/api/output-thumb?filename=${encodeURIComponent(image)}` : "",
           };
         } catch (_) {
           return null;
@@ -7503,6 +7530,7 @@ function deleteGeneratedOutputs(outputs = []) {
         deleted.push(filename);
       }
     }
+    if (imageFilename) thumbnailLib.deleteThumbnail(THUMBS, imageFilename);
   }
   return deleted;
 }
@@ -7581,6 +7609,19 @@ function json(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
   res.end(body);
+}
+
+function sendThumbnail(res, filePath) {
+  const stat = fs.statSync(filePath);
+  res.writeHead(200, {
+    "Content-Type": "image/jpeg",
+    "Content-Length": stat.size,
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "Access-Control-Allow-Origin": "*",
+  });
+  const stream = fs.createReadStream(filePath);
+  stream.on("error", () => { try { res.destroy(); } catch (_) {} });
+  stream.pipe(res);
 }
 
 // ── HTTP Server ───────────────────────────────────────────────────────────────
@@ -8303,6 +8344,12 @@ function findFfmpeg({ refresh = false } = {}) {
   FFMPEG_CACHE = { available: false, path: "", version: "", hint: videoRender.installHint() };
   return FFMPEG_CACHE;
 }
+
+// Two ffmpeg jobs at a time: enough to fill the cache, light on the CPU.
+const outputThumbnailer = thumbnailLib.createThumbnailer({
+  dir: THUMBS,
+  findFfmpeg: () => findFfmpeg(),
+});
 
 // The one-click backend installer builds this venv; probing it first means an
 // installed torch wins over a system Python that has none.
@@ -11183,6 +11230,52 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return json(res, 200, { outputs: listGeneratedOutputs() });
   }
 
+  // GET /api/output-thumb?filename=... — a small JPEG for the gallery grid.
+  // The browser sends one with the save; ffmpeg fills the cache for older
+  // images. When neither is available the client gets `fallback: true` and
+  // uses the full image once, then uploads a thumbnail.
+  if (req.url.startsWith("/api/output-thumb") && req.method === "GET") {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const filename = path.basename(parsed.searchParams.get("filename") || "");
+    const imagePath = path.join(OUTPUTS, filename);
+    if (!filename || !pathInside(imagePath, OUTPUTS) || !fs.existsSync(imagePath)) {
+      return json(res, 404, { ok: false, error: "Output file not found" });
+    }
+    const cached = thumbnailLib.thumbnailPath(THUMBS, filename);
+    if (cached && fs.existsSync(cached)) return sendThumbnail(res, cached);
+    try {
+      const made = await outputThumbnailer.ensure(filename, imagePath);
+      if (made && fs.existsSync(made)) return sendThumbnail(res, made);
+    } catch (err) {
+      console.error(`  [thumb] ffmpeg failed for ${filename}: ${err.message}`);
+    }
+    // Do not let the browser cache the miss: the client uploads a thumbnail
+    // right after it loads the full image.
+    res.setHeader("Cache-Control", "no-store");
+    return json(res, 404, { ok: false, fallback: true, error: "No thumbnail yet" });
+  }
+
+  // POST /api/output-thumb — the browser's canvas fallback for an old image.
+  if (req.url === "/api/output-thumb" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const filename = path.basename(String(body.filename || ""));
+      const imagePath = path.join(OUTPUTS, filename);
+      if (!filename || !pathInside(imagePath, OUTPUTS) || !fs.existsSync(imagePath)) {
+        return json(res, 404, { ok: false, error: "Output file not found" });
+      }
+      const { buffer } = thumbnailLib.parseThumbnailDataUrl(body.image);
+      thumbnailLib.writeThumbnail(THUMBS, filename, buffer);
+      return json(res, 200, {
+        ok: true,
+        thumbUrl: `/api/output-thumb?filename=${encodeURIComponent(filename)}`,
+      });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+  }
+
   // GET /api/output-file?filename=...
   if (req.url.startsWith("/api/output-file") && req.method === "GET") {
     const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -11268,8 +11361,16 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     try {
       const body = await readJsonBody(req, res);
       if (!body) return;
-      const saved = saveGeneratedOutput(body.image, body.metadata || {});
-      return json(res, 200, { ok: true, output: { ...saved, url: `/api/output-file?filename=${encodeURIComponent(saved.image)}` } });
+      const saved = saveGeneratedOutput(body.image, body.metadata || {}, body.thumbnail || "");
+      return json(res, 200, {
+        ok: true,
+        output: {
+          ...saved,
+          filename: saved.image,
+          url: `/api/output-file?filename=${encodeURIComponent(saved.image)}`,
+          thumbUrl: `/api/output-thumb?filename=${encodeURIComponent(saved.image)}`,
+        },
+      });
     } catch (err) {
       console.error("  [api] Failed to save output:", err);
       return json(res, 500, { ok: false, error: err.message });
