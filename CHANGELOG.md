@@ -4,6 +4,58 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.43.0] — 2026-12-11
+
+### Added
+
+- **A global activity centre in the top bar.** Downloads, video renders,
+  backend installs and the USB copy are now visible from every screen, with an
+  alert when a job finishes or fails.
+  - `GET /api/activity` aggregates the single download, the parallel batch, the
+    backend installers, the video-model downloads, the video tasks and the USB
+    migration into `{ok, active, recent}`. `scripts/server/activity.cjs` holds
+    the normalisation and a tracker that keeps the last 8 results for 30 min.
+  - The top-bar button shows a spinner and a count while something runs. Its
+    panel lists **Running** with progress, speed and ETA, and **Finished** with
+    the result. A row opens the screen that owns the job (Model Manager, Video,
+    Install, Control).
+  - A finished job raises a toast in the bottom-right with **View** and
+    **Dismiss**, and the tab title carries `(n)` while jobs run. Results that
+    were already there when the app opened are shown in the panel but do not
+    replay an alert; the seen keys live in `localStorage`.
+  - A job that starts and finishes between two polls (a short motion render) is
+    still reported, because the tracker keeps fresh finished items it never saw
+    running.
+- `scripts/tests/activity.test.cjs`: 13 tests for the normalisation, the
+  running → done/failed/cancelled transitions, the 8-result cap, the 30-minute
+  window and the fresh short job.
+- `scripts/dev/activity-e2e.cjs` (`npm run test:activity-e2e`): 16 checks
+  against a real studio — a slow download, a motion render, both results, a
+  cancelled download and no duplicate on a repeated poll.
+
+### Changed
+
+- Downloads and batch items now record `startedAt` and `finishedAt`, so the
+  activity centre can time a result.
+- The activity panel uses the opaque background token instead of the
+  translucent surface, and its mobile layout is pinned to the bar: at 360 px it
+  spans the screen instead of hanging off the left edge.
+
+### Verified
+
+- `node --test scripts/tests/activity.test.cjs`: 13/13.
+- `node scripts/dev/activity-e2e.cjs`: 16/16.
+- `npm test`: 363/363. Frontend production build passes. Contrast audit:
+  300/300 (10 new pairs for the panel, its meta text and its hovered row).
+- Live in the app at 360 px and 1280 px: badge `1`, title `(1) …`, panel
+  “RUNNING (1) … 8% • 3.1 MB/s • ETA 18s”, then “FINISHED … Downloaded” and the
+  toast “Download · Finished” with View; View switched to Model Manager. A
+  motion render appeared as `VIDEO · Finished` with its prompt.
+- Not verified: a real backend install and a real USB migration were not run
+  through the panel; their rows come from the same normalisation and are
+  covered by unit tests only. The phone layout was checked at 360 px in a
+  desktop browser, not on a real phone.
+
 ## [1.42.0] — 2026-12-11
 
 ### Added

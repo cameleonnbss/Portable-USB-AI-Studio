@@ -49,3 +49,6 @@ dist-release/
 
 # Agent runtime data (memory notes, transcripts)
 app/agent/
+
+# Local screenshots from UI checks
+shots/

@@ -1,0 +1,243 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * The top-bar activity centre: one place to see model downloads, video
+ * renders, backend installs and the USB copy from any screen. It polls
+ * /api/activity, shows a badge while something runs, and raises a small alert
+ * when a job finishes or fails.
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Activity, AlertTriangle, CheckCircle2, Clapperboard, DatabaseBackup,
+  Download, LoaderCircle, PackageCheck, X,
+} from "lucide-react";
+
+const POLL_MS = 2000;
+const SEEN_KEY = "studio.activity.seen";
+const TOAST_MS = 9000;
+
+const STATUS_LABELS = {
+  running: "Running",
+  queued: "Waiting",
+  done: "Finished",
+  failed: "Failed",
+  cancelled: "Stopped",
+};
+
+function KindIcon({ kind }) {
+  if (kind === "video") return <Clapperboard size={12} />;
+  if (kind === "install") return <PackageCheck size={12} />;
+  if (kind === "migration") return <DatabaseBackup size={12} />;
+  return <Download size={12} />;
+}
+
+function ActivityRow({ item, onOpen }) {
+  const running = item.status === "running";
+  const showBar = running || item.status === "queued";
+  return (
+    <button
+      type="button"
+      className={`activity-row ${item.status}`}
+      onClick={() => onOpen(item.tab)}
+      title={`Open ${item.title}`}
+    >
+      <span className="activity-row-top">
+        <span className="activity-kind"><KindIcon kind={item.kind} />{item.kindLabel}</span>
+        <span className="activity-title">{item.title}</span>
+        <span className="activity-pct">
+          {running && item.progress != null ? `${item.progress}%` : STATUS_LABELS[item.status] || ""}
+        </span>
+      </span>
+      {showBar && (
+        <span className={`activity-bar ${item.progress == null ? "indeterminate" : ""}`}>
+          <span style={item.progress == null ? undefined : { width: `${item.progress}%` }} />
+        </span>
+      )}
+      {item.detail && <span className="activity-detail">{item.detail}</span>}
+    </button>
+  );
+}
+
+export default function ActivityCenter({ onNavigate = null }) {
+  const [state, setState] = useState({ active: [], recent: [] });
+  const [open, setOpen] = useState(false);
+  const [toasts, setToasts] = useState([]);
+  const seenRef = useRef(new Set());
+  const firstLoadRef = useRef(true);
+  const rootRef = useRef(null);
+
+  // Remember which results were already announced, so a reload does not replay
+  // every alert and a second poll does not repeat one.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]");
+      seenRef.current = new Set(Array.isArray(saved) ? saved : []);
+    } catch (_) {
+      seenRef.current = new Set();
+    }
+  }, []);
+
+  const remember = useCallback((keys) => {
+    for (const key of keys) seenRef.current.add(key);
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...seenRef.current].slice(-80)));
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/activity", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (stopped || !data?.ok) return;
+        const active = Array.isArray(data.active) ? data.active : [];
+        const recent = Array.isArray(data.recent) ? data.recent : [];
+        setState({ active, recent });
+
+        const keys = recent.map((item) => `${item.id}|${item.finishedAt}`);
+        if (firstLoadRef.current) {
+          // Results that were already there when the app opened are history,
+          // not news: show them in the panel, but do not raise an alert.
+          firstLoadRef.current = false;
+          remember(keys);
+          return;
+        }
+        const fresh = recent.filter((item) => !seenRef.current.has(`${item.id}|${item.finishedAt}`));
+        if (fresh.length === 0) return;
+        remember(fresh.map((item) => `${item.id}|${item.finishedAt}`));
+        setToasts((current) => [
+          ...fresh.slice(0, 3).map((item) => ({ ...item, key: `${item.id}|${item.finishedAt}` })),
+          ...current,
+        ].slice(0, 3));
+      } catch (_) {}
+    };
+    poll();
+    const timer = setInterval(poll, POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [remember]);
+
+  // Alerts dismiss themselves; a click on View or the close button removes one.
+  useEffect(() => {
+    if (toasts.length === 0) return undefined;
+    const timers = toasts.map((toast) => setTimeout(() => {
+      setToasts((current) => current.filter((item) => item.key !== toast.key));
+    }, TOAST_MS));
+    return () => timers.forEach(clearTimeout);
+  }, [toasts]);
+
+  // The tab title carries the count, so a job is visible even when the studio
+  // is in a background tab.
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\)\s*/, "");
+    document.title = state.active.length > 0 ? `(${state.active.length}) ${base}` : base;
+  }, [state.active.length]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const openTab = useCallback((tab) => {
+    if (tab && onNavigate) onNavigate(tab);
+    setOpen(false);
+  }, [onNavigate]);
+
+  const dismiss = useCallback((key) => {
+    setToasts((current) => current.filter((item) => item.key !== key));
+  }, []);
+
+  const running = state.active.length;
+
+  return (
+    <div className="activity-center" ref={rootRef}>
+      <button
+        type="button"
+        className={`activity-btn ${running > 0 ? "busy" : ""}`}
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={running > 0 ? `${running} jobs running` : "Activity"}
+        title={running > 0 ? `${running} jobs running` : "Activity"}
+      >
+        {running > 0 ? <LoaderCircle size={18} className="progress-spinner" /> : <Activity size={18} />}
+        {running > 0 && <span className="activity-badge">{running}</span>}
+      </button>
+
+      {open && (
+        <div className="activity-popover" role="dialog" aria-label="Activity">
+          <div className="activity-head">
+            <strong>Activity</strong>
+            <button type="button" className="activity-close" onClick={() => setOpen(false)} aria-label="Close activity">
+              <X size={14} />
+            </button>
+          </div>
+
+          {running === 0 && state.recent.length === 0 && (
+            <p className="activity-empty">Nothing is running. Downloads, video renders and installs appear here.</p>
+          )}
+
+          {running > 0 && (
+            <>
+              <div className="activity-section">Running ({running})</div>
+              {state.active.map((item) => (
+                <ActivityRow key={item.id} item={item} onOpen={openTab} />
+              ))}
+            </>
+          )}
+
+          {state.recent.length > 0 && (
+            <>
+              <div className="activity-section">Finished</div>
+              {state.recent.map((item) => (
+                <ActivityRow key={`${item.id}|${item.finishedAt}`} item={item} onOpen={openTab} />
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="activity-toasts" aria-live="polite">
+        {toasts.map((toast) => (
+          <div key={toast.key} className={`activity-toast ${toast.status}`} role="status">
+            <span className="activity-toast-icon">
+              {toast.status === "failed"
+                ? <AlertTriangle size={16} />
+                : toast.status === "cancelled"
+                  ? <X size={16} />
+                  : <CheckCircle2 size={16} />}
+            </span>
+            <div className="activity-toast-body">
+              <span className="activity-toast-title">{toast.title}</span>
+              <span className="activity-toast-meta">{toast.kindLabel} · {STATUS_LABELS[toast.status] || "Finished"}</span>
+            </div>
+            <div className="activity-toast-actions">
+              <button type="button" className="activity-toast-btn" onClick={() => openTab(toast.tab)}>View</button>
+              <button type="button" className="activity-toast-close" onClick={() => dismiss(toast.key)} aria-label="Dismiss">
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

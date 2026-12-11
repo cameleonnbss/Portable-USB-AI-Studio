@@ -119,7 +119,30 @@ The **AI Agents** tab lets you run real terminal coding agents from the web UI:
 
 ---
 
-## 10. Where Are My Files?
+## 10. Activity Centre
+
+The **Activity** button in the top bar follows the long jobs from any screen:
+model downloads (single and the parallel batch), video renders, backend
+installs and the USB copy.
+
+- While a job runs, the button shows a spinner and a count, and the browser tab
+  title starts with `(n)`. Open the panel to see **Running** with progress,
+  speed and ETA.
+- Click a row to open the screen that owns the job: Model Manager, Video,
+  Install or Control.
+- When a job finishes, fails or is stopped, a toast appears in the bottom-right
+  with **View** and **Dismiss**. The last 8 results stay in the panel for
+  30 minutes.
+- Results that were already there when the app opened are listed under
+  **Finished** but do not raise an alert again. The studio remembers what it
+  announced in the browser's `localStorage`.
+- The tracker lives in the server process: after a restart, a job that is still
+  running reappears on the next poll, but a result from before the restart is
+  not kept.
+
+---
+
+## 11. Where Are My Files?
 
 | Content | Folder |
 |---|---|
@@ -137,14 +160,14 @@ The **AI Agents** tab lets you run real terminal coding agents from the web UI:
 
 ---
 
-## 11. Update / Re-setup
+## 12. Update / Re-setup
 
 - Rerun the platform launcher (`windows.bat` / `linux.sh` / `mac.sh`) — it repairs missing components without deleting your models.
 - To reset everything except your models, delete `app/backend/`, `app/llm-backend/`, `app/speech-backend/`, `app/tts-runtime/`, and `app/tools/`, then rerun the launcher.
 
 ---
 
-## 12. FAQ
+## 13. FAQ
 
 **Q: The web UI doesn't open?**  
 A: Check the terminal. Port 1420 may be busy — close other instances or free the port.

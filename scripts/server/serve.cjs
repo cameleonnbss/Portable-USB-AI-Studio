@@ -34,6 +34,7 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
+const activityLib = require("./activity.cjs");
 const soundDesign = require("./sound-design.cjs");
 const { BackendInstaller } = require("./backend-install.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
@@ -504,6 +505,9 @@ const RECOMMENDED_LANGUAGE = (process.env.STUDIO_LANG || (String(process.env.LAN
 
 let studioOrchestrator = null;
 let migrationJob = { active: false, phase: "idle", percent: 0 };
+// One list of long jobs for the top bar. It remembers what just finished so the
+// UI can raise an alert even when the user is on another screen.
+const activityTracker = new activityLib.ActivityTracker();
 let migrationCancelRequested = false;
 let studioTelegramBot = null;
 let setupDownloadQueue = [];
@@ -6712,6 +6716,8 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     retryMax: 0,
     error: null,
     kind,
+    startedAt: new Date().toISOString(),
+    finishedAt: "",
   };
 
   console.log(`  [download] Starting download of ${filename} from ${url}`);
@@ -6782,6 +6788,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     downloadState.downloadedBytes = bytes;
     downloadState.error = null;
     downloadState.speed = "Complete";
+    downloadState.finishedAt = new Date().toISOString();
     activeDownload = null;
     console.log(`  [download] Completed download of ${filename}${resumedFrom > 0 ? ` (resumed at ${formatBytes(resumedFrom)})` : ""}`);
   }).catch((err) => {
@@ -6792,6 +6799,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     downloadState.active = false;
     downloadState.error = cancelled ? "Download cancelled" : (err?.message || String(err));
     downloadState.speed = "";
+    downloadState.finishedAt = new Date().toISOString();
     activeDownload = null;
     downloadFinalized = true;
     console.error(`  [download] ${downloadState.error}`);
@@ -6835,6 +6843,8 @@ function cancelModelDownload() {
     downloadedBytes: 0,
     error: "Download cancelled",
     kind: downloadState.kind || "image",
+    startedAt: downloadState.startedAt || "",
+    finishedAt: new Date().toISOString(),
   };
   console.log(`  [download] Cancelled download of ${filename}`);
   return true;
@@ -6864,13 +6874,13 @@ function startParallelItemDownload({ filename, url, kind }) {
     const destPath = path.join(targetDir, filename);
     const tempPath = `${destPath}.part`;
     if (fs.existsSync(destPath)) {
-      parallelDownloads.set(filename, { filename, url, kind, active:false, progress:100, speed:"Complete", eta:0, totalBytes:0, downloadedBytes:0, error:null });
+      parallelDownloads.set(filename, { filename, url, kind, active:false, progress:100, speed:"Complete", eta:0, totalBytes:0, downloadedBytes:0, error:null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString() });
       parallelBatchState.completed++;
       resolveItem();
       return;
     }
 
-    const state = { filename, url, kind, active:true, progress:0, speed:"0 MB/s", eta:0, totalBytes:0, downloadedBytes:0, error:null };
+    const state = { filename, url, kind, active:true, progress:0, speed:"0 MB/s", eta:0, totalBytes:0, downloadedBytes:0, error:null, startedAt: new Date().toISOString(), finishedAt:"" };
     parallelDownloads.set(filename, state);
 
     const controller = downloadWithResume({
@@ -6928,6 +6938,7 @@ function startParallelItemDownload({ filename, url, kind }) {
       state.downloadedBytes = bytes;
       state.speed = "Complete";
       state.error = null;
+      state.finishedAt = new Date().toISOString();
       parallelBatchState.completed++;
       parallelActive.delete(filename);
       console.log(`  [parallel-download] Completed ${filename}${resumedFrom > 0 ? ` (resumed at ${formatBytes(resumedFrom)})` : ""}`);
@@ -6937,6 +6948,7 @@ function startParallelItemDownload({ filename, url, kind }) {
       state.active = false;
       state.error = cancelled ? "Download cancelled" : (err?.message || String(err));
       state.speed = "";
+      state.finishedAt = new Date().toISOString();
       parallelActive.delete(filename);
       if (cancelled) {
         try { fs.unlinkSync(tempPath); } catch (_) {}
@@ -11984,6 +11996,22 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/video/tasks — live task states
   if (req.url === "/api/video/tasks" && req.method === "GET") {
     return json(res, 200, { ok: true, tasks: [...VIDEO_TASKS.values()] });
+  }
+
+  // GET /api/activity — every long job in one list, plus the last results.
+  // The top bar polls this from any screen; a job that was running and is now
+  // done, failed or gone appears once in `recent`.
+  if (req.url === "/api/activity" && req.method === "GET") {
+    const items = activityLib.collectActivity({
+      download: downloadState,
+      batch: getParallelBatchProgress(),
+      backend: backendInstaller.snapshot(),
+      videoBackend: videoBackendInstallState(),
+      videoTasks: [...VIDEO_TASKS.values()],
+      videoModels: [...VIDEO_MODEL_DOWNLOADS.values()],
+      migration: migrationJob,
+    });
+    return json(res, 200, { ok: true, ...activityTracker.update(items) });
   }
 
   // GET /api/video/history — saved videos

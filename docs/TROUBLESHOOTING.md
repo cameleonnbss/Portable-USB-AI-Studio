@@ -48,6 +48,28 @@ Every known error, its cause, and the fix. If your issue isn't listed, open an i
 
 ---
 
+## Activity Centre
+
+### The alert disappeared before I could read it
+- **Fix:** open the **Activity** button in the top bar. The last 8 results stay
+  under **Finished** for 30 minutes, and a click on the row opens the screen
+  that owns the job.
+
+### A finished job is not in the activity panel
+- **Cause:** the panel tracks model downloads, video renders, backend installs
+  and the USB copy only. A result older than 30 minutes, or one from before a
+  server restart, is not kept.
+- **Fix:** the job's own screen still has its result (Model Manager, Video,
+  Install or Control).
+
+### The badge shows a job but the panel is empty
+- **Cause:** the server was restarted while the job was running, or the browser
+  is still polling an old tab.
+- **Fix:** reload the page. A job that is still running reappears on the next
+  poll; a job that finished during the restart is gone from the panel.
+
+---
+
 ## Image Generation
 
 ### "server is not responding or crashed"

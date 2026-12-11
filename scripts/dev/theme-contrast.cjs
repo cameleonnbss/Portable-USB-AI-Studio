@@ -124,6 +124,11 @@ const PAIRS = [
   ["Outlined button label", "--md-sys-color-primary", "--md-sys-color-surface", MIN_TEXT],
   ["Error text", "--md-sys-color-error", "--md-sys-color-surface", MIN_TEXT],
   ["Success text", "--md-sys-color-success", "--md-sys-color-surface-variant", MIN_TEXT],
+  // The activity panel is opaque over page content, and its rows sit on the
+  // variant surface when hovered.
+  ["Activity panel text", "--md-sys-color-on-surface", "--md-sys-color-background", MIN_TEXT],
+  ["Activity meta text", "--md-sys-color-on-surface-variant", "--md-sys-color-background", MIN_TEXT],
+  ["Activity row title", "--md-sys-color-on-surface", "--md-sys-color-surface-variant", MIN_TEXT],
 ];
 
 // Interaction states. Each entry returns the colours the stylesheet paints:

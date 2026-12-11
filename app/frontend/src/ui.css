@@ -696,3 +696,351 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
     display: none;
   }
 }
+
+/* ── Activity centre ─────────────────────────────────────────────────────── */
+/* One list of long jobs in the top bar. Every colour is a theme token, so the
+   panel follows the ten themes like the rest of the shell. */
+
+.activity-center {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.activity-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--md-shape-corner-medium);
+  border: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: all var(--md-transition-duration) var(--md-transition-easing);
+}
+
+.activity-btn:hover,
+.activity-btn[aria-expanded="true"] {
+  color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary-container);
+}
+
+.activity-btn.busy {
+  color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+}
+
+.activity-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(70vh, 540px);
+  overflow-y: auto;
+  /* The surface token is translucent in the glass themes; a floating panel over
+     page content needs an opaque base to stay readable. */
+  background: var(--md-sys-color-background);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  padding: 10px;
+  z-index: 9999;
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 8px;
+}
+
+.activity-head strong {
+  font-size: 0.9rem;
+  color: var(--md-sys-color-on-surface);
+}
+
+.activity-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+
+.activity-close:hover {
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+}
+
+.activity-section {
+  padding: 8px 6px 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--md-sys-color-outline);
+}
+
+.activity-empty {
+  margin: 0;
+  padding: 12px 8px 16px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.activity-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-row:hover {
+  background: var(--md-sys-color-surface-variant);
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.activity-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.activity-kind {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-sys-color-primary);
+}
+
+.activity-row.done .activity-kind {
+  color: var(--md-sys-color-success);
+}
+
+.activity-row.failed .activity-kind {
+  color: var(--md-sys-color-error);
+}
+
+.activity-row.cancelled .activity-kind {
+  color: var(--md-sys-color-outline);
+}
+
+.activity-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.activity-pct {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.activity-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-variant);
+  overflow: hidden;
+}
+
+.activity-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary);
+  transition: width 0.3s ease;
+}
+
+.activity-bar.indeterminate > span {
+  width: 35%;
+  animation: activity-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes activity-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+.activity-detail {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.activity-row.failed .activity-detail {
+  color: var(--md-sys-color-error);
+}
+
+.activity-toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 84px;
+  width: min(340px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 1200;
+}
+
+.activity-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--md-sys-color-background);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+}
+
+.activity-toast.failed {
+  border-color: var(--md-sys-color-error);
+}
+
+.activity-toast-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--md-sys-color-success);
+}
+
+.activity-toast.failed .activity-toast-icon {
+  color: var(--md-sys-color-error);
+}
+
+.activity-toast.cancelled .activity-toast-icon {
+  color: var(--md-sys-color-outline);
+}
+
+.activity-toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.activity-toast-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-toast-meta {
+  font-size: 0.7rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.activity-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.activity-toast-btn {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--md-sys-color-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.activity-toast-btn:hover {
+  background: var(--md-sys-color-primary-container);
+}
+
+.activity-toast-close {
+  display: flex;
+  align-items: center;
+  border: none;
+  background: none;
+  padding: 2px;
+  color: var(--md-sys-color-outline);
+  cursor: pointer;
+}
+
+.activity-toast-close:hover {
+  color: var(--md-sys-color-on-surface);
+}
+
+/* The activity panel is anchored to the top bar. On a phone it takes the width
+   of the screen, and the alerts sit above the Jarvis button. This block is in
+   ui.css on purpose: mobile.css is imported first, so a rule there would lose
+   to the base .activity-popover rule above. */
+@media (max-width: 640px) {
+  .telemetry-group {
+    overflow: visible;
+  }
+
+  .activity-popover {
+    position: fixed;
+    top: 66px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: 62vh;
+  }
+
+  .activity-toasts {
+    right: 10px;
+    left: 10px;
+    bottom: 64px;
+    width: auto;
+  }
+}

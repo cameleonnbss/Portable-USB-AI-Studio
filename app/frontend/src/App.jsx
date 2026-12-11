@@ -139,6 +139,11 @@ function App() {
     if (finished) setActiveTab((current) => current || "generator");
   }, []);
 
+  // Stable callback so the memoised top bar does not re-render on every poll.
+  const navigateToTab = useCallback((tab) => {
+    if (tab) setActiveTab(tab);
+  }, []);
+
   // Ctrl/Cmd+J opens Jarvis from anywhere.
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -932,6 +937,7 @@ function App() {
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
           onOpenPalette={() => setPaletteOpen(true)}
           showTheme={plugins?.appearance?.enabled !== false}
+          onNavigate={navigateToTab}
         />
 
         {/* Dynamic Workspace Container */}

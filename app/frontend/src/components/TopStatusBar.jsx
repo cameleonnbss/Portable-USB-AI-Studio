@@ -7,6 +7,7 @@
 import React, { memo, useState, useRef, useEffect } from "react";
 import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft, Search } from "lucide-react";
 import { THEMES } from "../themes";
+import ActivityCenter from "./ActivityCenter";
 
 const truncateModelName = (name) => {
   if (!name || typeof name !== "string") return "";
@@ -33,7 +34,8 @@ function TopStatusBar({
   sidebarVisible,
   onToggleSidebar,
   onOpenPalette = null,
-  showTheme = true
+  showTheme = true,
+  onNavigate = null
 }) {
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const menuRef = useRef(null);
@@ -113,6 +115,8 @@ function TopStatusBar({
       </div>
 
       <div className="telemetry-group" style={{ position: "relative" }}>
+        <ActivityCenter onNavigate={onNavigate} />
+
         {showTheme && (
         <>
         <button
