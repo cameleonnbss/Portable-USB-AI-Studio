@@ -40,7 +40,7 @@ the project uses [Semantic Versioning](https://semver.org/).
 - `npm --prefix app/frontend run build`: passes.
 - `node scripts/dev/theme-contrast.cjs`: 310/310 pairs meet WCAG AA.
 - Browser: Copy changes to **Copied**; the exported file contains both roles,
-  the ```js block and the Thinking block; Tab reaches a sidebar entry, Enter
+  the `js` code block and the Thinking block; Tab reaches a sidebar entry, Enter
   and Space switch tabs, and the focus outline is visible.
 
 ### Not verified
