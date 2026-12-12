@@ -10,7 +10,7 @@ import {
   ChevronDown, Image, Type, Settings2, Gauge, Brain, Sparkles,
   Monitor, HardDrive, MemoryStick, Thermometer, Hash, Layers,
   ChevronRight, Box, Wand2, Lightbulb, RotateCcw, Check, Palette, Volume2,
-  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck, Globe
+  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck, Globe, Wifi
 } from "lucide-react";
 import {
   stopServer,
@@ -32,6 +32,9 @@ import {
   checkForUpdates,
   applyUpdate,
   installStagedUpdate,
+  getNetworkAccess,
+  setNetworkAccess,
+  rotateNetworkCode,
 } from "../services/api";
 import { THEMES } from "../themes";
 import { LANGUAGES, setLanguage as applyLanguage, t as translate, tr } from "../i18n";
@@ -324,6 +327,7 @@ function Settings({
       speech: localStorage.getItem("settings_section_speech") === "true",
       tts: localStorage.getItem("settings_section_tts") === "true",
       backup: localStorage.getItem("settings_section_backup") === "true",
+      network: localStorage.getItem("settings_section_network") === "true",
       update: localStorage.getItem("settings_section_update") === "true",
     };
   });
@@ -342,6 +346,69 @@ function Settings({
   const [restoreFile, setRestoreFile] = useState(null);
   const [restorePreview, setRestorePreview] = useState(null);
   const [restoreResult, setRestoreResult] = useState(null);
+
+  // ─── Phone & network access ───
+  const [networkInfo, setNetworkInfo] = useState(null);
+  const [networkBusy, setNetworkBusy] = useState(false);
+  const [networkError, setNetworkError] = useState("");
+
+  useEffect(() => {
+    if (!expandedSections.network) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const info = await getNetworkAccess();
+        if (!cancelled) { setNetworkInfo(info); setNetworkError(""); }
+      } catch (err) {
+        if (!cancelled) setNetworkError(err.message || "Could not read the network status.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [expandedSections.network]);
+
+  const handleToggleNetwork = async () => {
+    if (!networkInfo || networkBusy) return;
+    const enabled = !networkInfo.enabled;
+    const ok = await showConfirm({
+      title: enabled ? "Allow access from your network?" : "Turn off phone access?",
+      message: enabled
+        ? "The studio will accept connections from this Wi-Fi. A 6-digit code is required, and remote devices cannot open a terminal, install plugins or export backups."
+        : "Phones and tablets will lose access immediately. This computer keeps working.",
+      confirmLabel: enabled ? "Allow" : "Turn off",
+      danger: !enabled,
+    });
+    if (!ok) return;
+    setNetworkBusy(true);
+    setNetworkError("");
+    try {
+      const info = await setNetworkAccess(enabled);
+      setNetworkInfo(info);
+    } catch (err) {
+      setNetworkError(err.message || "Could not change the network access.");
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
+
+  const handleRotateNetworkCode = async () => {
+    if (networkBusy) return;
+    const ok = await showConfirm({
+      title: "Create a new access code?",
+      message: "Every phone or tablet signed in with the old code will be signed out.",
+      confirmLabel: "New code",
+      danger: true,
+    });
+    if (!ok) return;
+    setNetworkBusy(true);
+    setNetworkError("");
+    try {
+      setNetworkInfo(await rotateNetworkCode());
+    } catch (err) {
+      setNetworkError(err.message || "Could not create a new code.");
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
 
   // ─── Updates & version ───
   const [updateInfo, setUpdateInfo] = useState(null);
@@ -1801,6 +1868,98 @@ function Settings({
     );
   };
 
+  // ─── Phone & Network Access ───
+  const renderNetworkSettings = () => (
+    <>
+      <SectionHeader
+        icon={Wifi}
+        title="Phone & Network Access"
+        count={2}
+        color="#14b8a6"
+        isExpanded={expandedSections.network}
+        onToggle={() => toggleSection("network")}
+      />
+
+      {expandedSections.network && (
+        <div className="settings-expanded-content">
+          <div className="settings-two-column">
+            <div className="settings-column">
+              <div className="settings-subsection">
+                <div className="settings-subsection-title">
+                  <Wifi size={16} />
+                  Local network
+                </div>
+                <p className="settings-option-desc" style={{ marginTop: "10px" }}>
+                  Off by default: the studio answers only on this computer. Turn it on to open the studio from a phone or tablet on the same Wi-Fi.
+                </p>
+                <div className="network-status-row">
+                  <span className={`network-dot ${networkInfo?.enabled ? "on" : ""}`} aria-hidden="true" />
+                  <strong>{networkInfo ? (networkInfo.enabled ? "On" : "Off") : "Reading…"}</strong>
+                  {networkInfo?.enabled && networkInfo?.url && (
+                    <span className="settings-value-badge">{networkInfo.url}</span>
+                  )}
+                </div>
+                {networkInfo?.remote ? (
+                  <p className="settings-option-desc" style={{ marginTop: "14px" }}>
+                    This device is connected from the network. Change phone access and read the code on the computer that runs the studio.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    className={networkInfo?.enabled ? "m3-btn m3-btn-outlined" : "m3-btn m3-btn-filled"}
+                    disabled={!networkInfo || networkBusy}
+                    onClick={handleToggleNetwork}
+                    style={{ marginTop: "14px" }}
+                  >
+                    {networkBusy ? "Working…" : networkInfo?.enabled ? "Turn off phone access" : "Turn on phone access"}
+                  </button>
+                )}
+                {networkError && <div className="network-error" role="alert">{networkError}</div>}
+                {!networkInfo?.remote && networkInfo?.enabled && (
+                  <>
+                    <div className="network-code-box">
+                      <span>Access code</span>
+                      <strong aria-label="Access code">{networkInfo.code || "Open this page on the host to see the code"}</strong>
+                    </div>
+                    <p className="settings-option-desc" style={{ marginTop: "10px" }}>
+                      On your phone, open <code>{networkInfo.url || networkInfo.localUrl}</code>, then enter this code. A session lasts 30 days.
+                    </p>
+                    <button
+                      type="button"
+                      className="m3-btn m3-btn-outlined"
+                      disabled={networkBusy}
+                      onClick={handleRotateNetworkCode}
+                      style={{ marginTop: "4px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                    >
+                      <RefreshCw size={14} />
+                      New code
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="settings-column">
+              <div className="settings-subsection">
+                <div className="settings-subsection-title">
+                  <ShieldCheck size={16} />
+                  Safe by default
+                </div>
+                <ul className="network-rules">
+                  <li>The server starts on <code>127.0.0.1</code>. No other device can connect until you turn access on.</li>
+                  <li>Every phone session needs the 6-digit code and an <code>HttpOnly</code> cookie. A new code signs out all devices.</li>
+                  <li>Remote devices cannot open a terminal, run agents or plugins, export a backup, install an update, or read the API keys.</li>
+                  <li>Requests from other websites are rejected, and the browser gets a strict Content Security Policy.</li>
+                  <li>Config files are written with owner-only permissions where the disk supports it.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   // ─── Updates & Version ───
   const renderUpdatesSettings = () => (
     <>
@@ -2173,6 +2332,9 @@ function Settings({
 
       {/* Backup & Restore Section */}
       {renderBackupSettings()}
+
+      {/* Phone & Network Access Section */}
+      {renderNetworkSettings()}
 
       {/* Updates & Version Section */}
       {renderUpdatesSettings()}

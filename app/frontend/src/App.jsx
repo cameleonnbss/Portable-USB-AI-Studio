@@ -53,14 +53,20 @@ function App() {
     if (resolver) resolver(value);
   }, []);
 
-  const showConfirm = useCallback(({ title = "Confirm Action", message, confirmLabel = "OK", cancelLabel = "Cancel", danger = false }) => {
+  const showConfirm = useCallback((options = {}) => {
+    const { title = "Confirm Action", message, confirmLabel = "OK", cancelLabel = "Cancel", danger = false } =
+      typeof options === "string" ? { message: options } : options;
     return new Promise((resolve) => {
       dialogResolverRef.current = resolve;
       setDialog({ type: "confirm", title, message, confirmLabel, cancelLabel, danger });
     });
   }, []);
 
-  const showAlert = useCallback(({ title = "Notice", message, confirmLabel = "OK", danger = false }) => {
+  const showAlert = useCallback((options = {}) => {
+    // Older call sites passed a bare string. Treat it as the message instead
+    // of opening an empty "Notice" dialog.
+    const { title = "Notice", message, confirmLabel = "OK", danger = false } =
+      typeof options === "string" ? { message: options } : options;
     return new Promise((resolve) => {
       dialogResolverRef.current = resolve;
       setDialog({ type: "alert", title, message, confirmLabel, danger });

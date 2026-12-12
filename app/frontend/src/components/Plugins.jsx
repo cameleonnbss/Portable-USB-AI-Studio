@@ -402,7 +402,7 @@ function Plugins({ showAlert = async () => {}, onPluginsChange = null }) {
 
       <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
         <b>Note:</b> Every built-in feature is a <b>core</b> capability of the studio — image/text/voice generation, chat, model downloads, history… they are always installed and cannot be turned off, so they don't clutter this tab.<br />
-        The listed plugins are real external plugins from the <code>plugins/</code> folder (see plugins/README.md). Their on/off state is saved to app/config/plugins.json. LAN access is always served on 0.0.0.0 — check the launch terminal for your network URL.
+        The listed plugins are real external plugins from the <code>plugins/</code> folder (see plugins/README.md). Their on/off state is saved to app/config/plugins.json. Phone access is off by default; turn it on in Settings → Phone & Network Access to get the URL and a 6-digit code.
       </div>
     </div>
   );

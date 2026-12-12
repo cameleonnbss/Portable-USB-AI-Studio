@@ -133,16 +133,40 @@ The **AI Agents** tab lets you run real terminal coding agents from the web UI:
 
 ---
 
-## 10. Plugins & Appearance
+## 10. Phone & Network Access
+
+By default the studio answers only on the computer that runs it
+(`http://localhost:1420`). No other device can connect.
+
+1. Open **Settings → Phone & Network Access**.
+2. Press **Turn on phone access**. The card shows the Wi-Fi URL and a 6-digit
+   access code.
+3. On the phone or tablet, open that URL (same Wi-Fi) and enter the code.
+4. The session lasts 30 days. Press **New code** to sign out every device.
+5. Press **Turn off phone access** to close the network port immediately.
+
+A remote device can chat, generate images, use speech and read the history. It
+cannot open a terminal, run agents or plugins, drive the desktop, export a
+backup, install an update, or read the access code. The code is shown only on
+the host.
+
+The page uses HTTP on the local network, not HTTPS. Use it only on a Wi-Fi you
+trust. If the phone shows **Phone access is off**, turn it on on the host. If it
+cannot connect, check the same Wi-Fi, the URL from the card (not `localhost`),
+and the computer firewall for the studio port.
+
+---
+
+## 11. Plugins & Appearance
 
 - **Plugins tab:** browse the **33-plugin library** grouped in 5 categories (Generation, Conversation & Agents, Internet & Models, Hardware & Backends, Interface & UX), toggle each with its checkbox, and press **Save Changes**. Disabling a gated plugin hides that feature from the interface.
 - **Appearance:** use the theme switcher in the Settings tab to flip between Light / Dark / High-contrast / AMOLED looks.
 - **Desktop launcher:** press the *Create desktop launcher* button to drop a shortcut on your desktop.
-- **LAN access:** your terminal prints a `Network: http://<your-ip>:1420` line — open it from any phone/PC on the same WiFi.
+- **Phone access:** off by default. Turn it on in **Settings → Phone & Network Access**; see section 10.
 
 ---
 
-## 11. Activity Centre
+## 12. Activity Centre
 
 The **Activity** button in the top bar follows the long jobs from any screen:
 model downloads (single and the parallel batch), video renders, backend
@@ -165,7 +189,7 @@ installs and the USB copy.
 
 ---
 
-## 12. Where Are My Files?
+## 13. Where Are My Files?
 
 | Content | Folder |
 |---|---|
@@ -184,7 +208,7 @@ installs and the USB copy.
 
 ---
 
-## 13. Gallery & Thumbnails
+## 14. Gallery & Thumbnails
 
 The **Gallery** tab shows every image the studio saved in `app/outputs`.
 
@@ -202,14 +226,14 @@ The **Gallery** tab shows every image the studio saved in `app/outputs`.
 
 ---
 
-## 14. Update / Re-setup
+## 15. Update / Re-setup
 
 - Rerun the platform launcher (`windows.bat` / `linux.sh` / `mac.sh`) — it repairs missing components without deleting your models.
 - To reset everything except your models, delete `app/backend/`, `app/llm-backend/`, `app/speech-backend/`, `app/tts-runtime/`, and `app/tools/`, then rerun the launcher.
 
 ---
 
-## 15. FAQ
+## 16. FAQ
 
 **Q: The web UI doesn't open?**  
 A: Check the terminal. Port 1420 may be busy — close other instances or free the port.

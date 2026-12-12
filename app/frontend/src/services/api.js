@@ -1958,6 +1958,18 @@ export async function getSetupWizard() {
   return studioJson("/api/setup/wizard");
 }
 
+export async function getNetworkAccess() {
+  return studioJson("/api/network");
+}
+
+export async function setNetworkAccess(enabled) {
+  return studioJson("/api/network", { method: "POST", body: JSON.stringify({ enabled: Boolean(enabled) }) });
+}
+
+export async function rotateNetworkCode() {
+  return studioJson("/api/network/code", { method: "POST" });
+}
+
 export async function completeSetupWizard(step = "done") {
   return studioJson("/api/setup/wizard/complete", { method: "POST", body: JSON.stringify({ completed: true, step }) });
 }

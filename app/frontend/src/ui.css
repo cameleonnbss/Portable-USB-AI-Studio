@@ -1222,3 +1222,69 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
     display: none !important;
   }
 }
+
+/* Settings → Phone & Network Access */
+.network-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.network-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--md-sys-color-outline);
+  flex-shrink: 0;
+}
+
+.network-dot.on {
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+}
+
+.network-code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px dashed var(--border-color);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.network-code-box span {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: 700;
+}
+
+.network-code-box strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.55rem;
+  letter-spacing: 0.28em;
+  color: var(--md-sys-color-on-surface);
+}
+
+.network-rules {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.network-rules li {
+  margin-bottom: 8px;
+}
+
+.network-error {
+  margin-top: 12px;
+  color: var(--md-sys-color-error);
+  font-size: 0.82rem;
+}

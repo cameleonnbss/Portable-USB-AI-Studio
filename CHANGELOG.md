@@ -4,6 +4,83 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.46.0] — 2026-12-12
+
+### Security
+
+- **The studio now listens on `127.0.0.1` only.** Before this release every
+  network interface was reachable without a password, and the terminal API was
+  open to the local network. Phone and tablet access is now opt-in in
+  **Settings → Phone & Network Access** and protected by a 6-digit code.
+- **Directory traversal fixed.** A crafted path such as
+  `/../config/studio-prefs.json` could read `app/config` (API keys, Telegram
+  token, chat history) without authentication. Static paths are now resolved
+  under `app/dist` and rejected when they escape it.
+- **Remote sessions are limited.** A phone can chat and generate, but cannot
+  open a terminal; run agents, plugins or the desktop; export a backup; install
+  an update; change network or server settings; read the access code; migrate
+  the drive; or use the USB/product tools. These endpoints answer only on the
+  host.
+- **Sessions and code.** The code is shown only on the host. Sessions are
+  HMAC-signed, `HttpOnly`, `SameSite=Lax` cookies valid for 30 days. Eight wrong
+  codes from one address in five minutes are refused. **New code** rotates the
+  secret and signs out every device.
+- **Origin checks and no CORS wildcard.** Requests from another website are
+  rejected (`Origin`, `Sec-Fetch-Site`, host check). CORS `*` headers were
+  removed. `STUDIO_ALLOWED_ORIGINS` supports a reverse proxy.
+- **Security headers on every response:** Content Security Policy,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, and a microphone-only Permissions Policy.
+- **No third-party font request.** Outfit is bundled as local WOFF2 files, so
+  the UI no longer waits for Google Fonts and no IP leaves the machine.
+- Config files are written with mode `0600` where the filesystem supports it.
+
+### Added
+
+- Settings → **Phone & Network Access**: on/off, Wi-Fi URL, access code, **New
+  code**, and a short list of what stays on the host.
+- A no-JavaScript lock page at `/lan` for remote devices.
+- [docs/SECURITY.md](docs/SECURITY.md): local threat model, remote limits, known
+  limits, and the reporting path.
+- `scripts/tests/network-security.test.cjs` (9 unit tests) and
+  `scripts/tests/lan-security.test.cjs` (1 end-to-end test with a real server,
+  code login, blocked remote endpoints and traversal check).
+
+### Changed
+
+- The startup banner prints `Network: off` unless phone access is on.
+- Static assets get gzip and `Cache-Control: immutable` under `/assets`; the
+  main JavaScript file drops from 849,716 to 224,735 bytes on the wire.
+- The Agents tab shows an inline message instead of a blank modal when a remote
+  device opens a host-only feature.
+- README, TUTORIAL, DOCUMENTATION and TROUBLESHOOTING explain the new default.
+
+### Fixed
+
+- An empty **Notice** dialog appeared when a caller passed a bare string to
+  `showAlert`. Strings are now treated as the message.
+- Directory traversal in the static file server.
+
+### Verified
+
+- `npm test`: 390/390.
+- Frontend build: passes.
+- Contrast audit: 310/310 (new text uses existing audited tokens).
+- Real server: loopback bind; `/../config/...` returns 404; foreign `Origin`
+  returns 403; lock page 200; wrong code 401; right code 303 with a signed
+  cookie; remote `/api/network` without the code; terminal, plugins and backup
+  403 from a remote session; gzip size above.
+- Browser: enabled phone access, logged in with the code, opened Settings; the
+  remote card shows On, the URL and the host-only note. The host card was
+  checked with a mocked status response.
+
+### Not verified
+
+- A real phone or tablet, Safari/Firefox, and a screen reader were not run.
+- The host card layout was checked with a mocked `/api/network` response; the
+  endpoint itself was tested with curl and the end-to-end test.
+- FAT/exFAT ignores file modes.
+
 ## [1.45.0] — 2026-12-11
 
 ### Added

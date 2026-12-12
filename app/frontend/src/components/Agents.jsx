@@ -26,12 +26,14 @@ function Agents({ showAlert, plugins = null }) {
   const [expanded, setExpanded] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [showInstall, setShowInstall] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [agenticMode, setAgenticMode] = useState(false);
   const [reasoningMode, setReasoningMode] = useState(false);
   const llmReadyRef = useRef(false);
   const autoConnectedRef = useRef(false);
 
   const refresh = useCallback(async () => {
+    setLoadError("");
     try {
       const res = await getAgents();
       setAgents(res.agents || []);
@@ -39,11 +41,14 @@ function Agents({ showAlert, plugins = null }) {
       setLlm(res.llm || { ready: false, model: "", baseUrl: "" });
       setLocalServer(res.localServer || null);
     } catch (err) {
-      showAlert?.(err.message || "Failed to load agents");
+      // The Agents tab is mounted even when the user is on another screen, and
+      // a phone cannot reach host-only endpoints. Keep the message inline, not
+      // a modal on every page load.
+      setLoadError(err.message || "Failed to load agents. Open this tab on the computer that runs the studio.");
     } finally {
       setLoading(false);
     }
-  }, [showAlert]);
+  }, []);
 
   useEffect(() => {
     refresh();
@@ -228,6 +233,8 @@ function Agents({ showAlert, plugins = null }) {
           {tr("Install and run real coding agents locally — Qwen Code, Aider, OpenCode, Claude Code, Codex. They talk to your local models or cloud APIs and can edit files in the studio's workspace.")}
         </p>
       </div>
+
+      {loadError && <div className="network-error" role="alert" style={{ margin: 0 }}>{loadError}</div>}
 
       <CliAgentsPanel showAlert={showAlert} />
 

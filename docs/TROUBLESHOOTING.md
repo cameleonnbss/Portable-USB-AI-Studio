@@ -188,13 +188,24 @@ Every known error, its cause, and the fix. If your issue isn't listed, open an i
 
 ---
 
-## Network / LAN
+## Phone & Network Access
 
 ### Phone can't open the studio
-- **Fix:** both devices must be on the **same WiFi**. Use the `Network: http://<ip>:1420` URL printed in the terminal (shown in the startup banner). Some routers isolate clients — disable AP isolation.
+- **Cause:** phone access is **off by default**; the server listens on `127.0.0.1` only.
+- **Fix:** on the host, open **Settings → Phone & Network Access** → **Turn on phone access**. Use the URL shown there (not `localhost`), on the same Wi-Fi. If it still fails, allow the studio port in the computer firewall and disable AP/client isolation on the router.
+
+### The phone shows "Phone access is locked"
+- **Fix:** enter the 6-digit code shown on the host. If you lost it, press **New code** on the host (this signs out every device), or turn phone access off and on again.
+
+### "This action is available only on the computer that runs the studio"
+- **Cause:** by design. A remote device cannot open a terminal, run agents or plugins, export a backup, install an update, or read the access code. Use the host for those actions.
+
+### The phone lost access after a new code
+- **Cause:** **New code** rotates the signing secret and invalidates every session.
+- **Fix:** open the studio URL again and enter the new code.
 
 ### API key visible on the network
-- **Fix:** the video key is masked in every API response (only `••••` + last 4 shown). Keys are stored only on your drive.
+- **Fix:** no API key is sent to a remote device, and responses mask them (only `••••` + last 4 shown). Keys are stored only on your drive.
 
 ---
 

@@ -15,6 +15,8 @@ const fs       = require("fs");
 const net      = require("net");
 const os       = require("os");
 const path     = require("path");
+const crypto   = require("crypto");
+const zlib     = require("zlib");
 const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
@@ -34,6 +36,7 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
+const networkSecurity = require("./network-security.cjs");
 const activityLib = require("./activity.cjs");
 const thumbnailLib = require("./thumbnails.cjs");
 const soundDesign = require("./sound-design.cjs");
@@ -97,6 +100,15 @@ let PORT_SPEECH = PREFERRED_SPEECH_PORT;
 let PORT_TTS = PREFERRED_TTS_PORT;
 const MAX_JSON_BODY_BYTES = 64 * 1024 * 1024;
 const SERVER_BUILD = "text-image-v1";
+// Reverse-proxy deployments (a public HTTPS front end) can name their exact
+// origin. Unset by default: a normal local or LAN install needs no entry.
+const ALLOWED_ORIGINS = String(process.env.STUDIO_ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean);
+// 127.0.0.1 by default. Settings → Phone & Network Access can rebind this to
+// 0.0.0.0 for phones and tablets, with a code-protected session.
+let serverHost = "127.0.0.1";
 // Packaged as a single executable, the server code and the built frontend live
 // inside the binary, while everything the user downloads (models, outputs,
 // chats, settings) must stay next to the .exe so the studio remains portable.
@@ -197,7 +209,9 @@ const LLM_BACKEND_PATHS = {
   macArm64: path.join(ROOT, "app", "llm-backend", "mac", "arm64", "llama-server"),
   macX64: path.join(ROOT, "app", "llm-backend", "mac", "x64", "llama-server"),
 };
-const LLM_CONFIG_DIR = path.join(ROOT, "app", "config");
+const LLM_CONFIG_DIR = process.env.STUDIO_CONFIG_DIR
+  ? path.resolve(process.env.STUDIO_CONFIG_DIR)
+  : path.join(ROOT, "app", "config");
 const LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
 const LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
 if (!fs.existsSync(LLM_CONFIG_DIR)) {
@@ -503,6 +517,7 @@ const REPO_URL = "https://github.com/cameleonnbss/Portable-USB-AI-Studio";
 const AGENT_MEMORY_PATH = path.join(ROOT, "app", "agent", "memory", "notes.json");
 const CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
 const STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
+const NETWORK_ACCESS_PATH = path.join(LLM_CONFIG_DIR, "network-access.json");
 const API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
 const CLUSTER_PATH = path.join(LLM_CONFIG_DIR, "gpu-cluster.json");
 const DEVICES_PATH = path.join(LLM_CONFIG_DIR, "devices.json");
@@ -531,8 +546,11 @@ function readJsonFile(file, fallback) {
 function writeJsonFile(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  fs.writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   fs.renameSync(temp, file);
+  // Best effort: FAT/exFAT ignores modes, but on a real disk the config (API
+  // keys, Telegram token, LAN code) is readable only by the current user.
+  try { fs.chmodSync(file, 0o600); } catch (_) {}
   return value;
 }
 
@@ -567,6 +585,195 @@ function writeStudioPrefs(patch = {}) {
 function publicPrefs() {
   const prefs = readStudioPrefs();
   return { ...prefs, telegram: { ...prefs.telegram, botToken: prefs.telegram.botToken ? "••••set" : "" } };
+}
+
+// ── Phone & network access ──────────────────────────────────────────────────
+// Off by default. When it is on, the listener moves to 0.0.0.0 and every
+// non-loopback request needs a signed cookie obtained with the 6-digit code.
+// The code and the signing secret live in one local file with mode 0600.
+function readNetworkAccess() {
+  const saved = readJsonFile(NETWORK_ACCESS_PATH, {});
+  const code = typeof saved.code === "string" && /^\d{6}$/.test(saved.code) ? saved.code : "";
+  const secret = typeof saved.secret === "string" && saved.secret.length >= 32 ? saved.secret : "";
+  return {
+    enabled: saved.enabled === true,
+    code,
+    secret,
+    createdAt: Number(saved.createdAt) || 0,
+  };
+}
+
+function writeNetworkAccess(value) {
+  return writeJsonFile(NETWORK_ACCESS_PATH, {
+    enabled: value.enabled === true,
+    code: value.code,
+    secret: value.secret,
+    createdAt: value.createdAt || Date.now(),
+  });
+}
+
+function ensureNetworkAccess() {
+  const current = readNetworkAccess();
+  if (current.code && current.secret) return current;
+  return writeNetworkAccess({
+    ...current,
+    code: networkSecurity.createAccessCode(),
+    secret: crypto.randomBytes(32).toString("hex"),
+    createdAt: Date.now(),
+  });
+}
+
+function isLoopbackRequest(req) {
+  return networkSecurity.isLoopbackAddress(req.socket?.remoteAddress);
+}
+
+function getNetworkStatus(req) {
+  const access = readNetworkAccess();
+  const lanIp = getLanIp();
+  const local = isLoopbackRequest(req);
+  return {
+    ok: true,
+    enabled: access.enabled,
+    host: serverHost,
+    port: PORT_FRONTEND,
+    localUrl: `http://localhost:${PORT_FRONTEND}`,
+    lanIp,
+    url: lanIp ? `http://${lanIp}:${PORT_FRONTEND}` : "",
+    code: local ? access.code : undefined,
+    remote: !local,
+  };
+}
+
+function remoteSessionValid(req, access) {
+  if (!access?.secret) return false;
+  const cookies = networkSecurity.parseCookies(req.headers.cookie);
+  return networkSecurity.verifySessionToken(cookies[networkSecurity.SESSION_COOKIE], access.secret);
+}
+
+const loginAttempts = new Map();
+
+function isLoginRateLimited(ip) {
+  const entry = loginAttempts.get(ip);
+  if (!entry) return false;
+  if (Date.now() > entry.resetAt) { loginAttempts.delete(ip); return false; }
+  return entry.count >= networkSecurity.LOGIN_MAX_ATTEMPTS;
+}
+
+function registerLoginFailure(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + networkSecurity.LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(ip) {
+  loginAttempts.delete(ip);
+}
+
+function readFormBody(req, limit = 4096) {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) { resolve(""); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", () => resolve(""));
+  });
+}
+
+function lanLoginPage({ error = false, blocked = "" } = {}) {
+  const message = blocked || (error
+    ? "Wrong code. Check the six digits and try again."
+    : "Enter the 6-digit access code shown on the computer that runs the studio.");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Uncensored AI Studio — Locked</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: radial-gradient(circle at 20% 10%, #1e1b4b, #09090b 60%); color: #f4f4f5; }
+  main { width: 100%; max-width: 420px; padding: 32px; border-radius: 20px;
+         background: #18181b; border: 1px solid #27272a; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  .badge { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+           background: #312e81; color: #c7d2fe; font-size: 22px; margin-bottom: 18px; }
+  h1 { font-size: 1.25rem; margin: 0 0 8px; }
+  p { margin: 0 0 20px; color: #a1a1aa; font-size: .9rem; line-height: 1.5; }
+  label { display: block; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em;
+          color: #a1a1aa; margin-bottom: 8px; }
+  input { width: 100%; padding: 14px 16px; font-size: 1.4rem; letter-spacing: .35em; text-align: center;
+          border-radius: 12px; border: 1px solid #3f3f46; background: #09090b; color: #f4f4f5; }
+  input:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
+  button { width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 12px;
+           background: #818cf8; color: #111827; font-weight: 700; font-size: .95rem; cursor: pointer; }
+  .hint { margin: 18px 0 0; font-size: .78rem; color: #71717a; }
+  .error { color: #fca5a5; margin: 0 0 18px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="badge" aria-hidden="true">&#128274;</div>
+  <h1>Phone access is locked</h1>
+  <p${error ? ' class="error"' : ''}>${message}</p>
+  <form method="post" action="/api/network/login">
+    <label for="code">Access code</label>
+    <input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+           autocomplete="one-time-code" required autofocus>
+    <button type="submit">Unlock the studio</button>
+  </form>
+  <p class="hint">The code is in <strong>Settings → Phone &amp; Network Access</strong> on the host. This page stays on your network.</p>
+</main>
+</body>
+</html>`;
+}
+
+function serveLanLogin(res, { error = false, status = 200, blocked = "" } = {}) {
+  res.writeHead(status, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  });
+  res.end(lanLoginPage({ error, blocked }));
+}
+
+async function handleLanLogin(req, res, remote) {
+  if (!remote) {
+    res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
+    return res.end();
+  }
+  const access = readNetworkAccess();
+  if (!access.enabled) {
+    return serveLanLogin(res, { status: 403, blocked: "Phone access is off. Turn it on in Settings → Phone & Network Access on the host." });
+  }
+  const ip = req.socket.remoteAddress || "unknown";
+  if (isLoginRateLimited(ip)) {
+    return serveLanLogin(res, { status: 429, blocked: "Too many attempts. Wait five minutes, then try again." });
+  }
+  const raw = await readFormBody(req, 2048);
+  const code = String(new URLSearchParams(raw).get("code") || "").trim();
+  if (!access.code || code !== access.code) {
+    registerLoginFailure(ip);
+    return serveLanLogin(res, { status: 401, error: true });
+  }
+  clearLoginFailures(ip);
+  const token = networkSecurity.createSessionToken(access.secret);
+  res.writeHead(303, {
+    "Set-Cookie": `${networkSecurity.SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(networkSecurity.SESSION_MAX_AGE_MS / 1000)}`,
+    Location: "/",
+    "Cache-Control": "no-store",
+  });
+  res.end();
 }
 
 function readApiKeys() {
@@ -2879,7 +3086,11 @@ function readJsonFile(filePath, fallback) {
 
 function writeJsonFile(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(value, null, 2) + "\n", "utf8");
+  const temp = `${filePath}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  fs.renameSync(temp, filePath);
+  try { fs.chmodSync(filePath, 0o600); } catch (_) {}
+  return value;
 }
 
 function getPersistedLlmModelSettings() {
@@ -5013,10 +5224,9 @@ function proxyImageBackendRequest(req, res) {
     // minutes on low-memory systems. Let the browser/user control cancellation.
     timeout: 0,
   }, (proxyRes) => {
-    res.writeHead(proxyRes.statusCode || 502, {
-      ...proxyRes.headers,
-      "Access-Control-Allow-Origin": "*",
-    });
+    const proxyHeaders = { ...proxyRes.headers };
+    delete proxyHeaders["access-control-allow-origin"];
+    res.writeHead(proxyRes.statusCode || 502, proxyHeaders);
     proxyRes.pipe(res);
   });
 
@@ -7605,9 +7815,11 @@ function streamModelUpload(req, filename, targetDir = MODELS, mode = "image") {
   });
 }
 
+const staticGzipCache = new Map();
+
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
-  res.writeHead(code, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+  res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(body);
 }
 
@@ -7617,7 +7829,6 @@ function sendThumbnail(res, filePath) {
     "Content-Type": "image/jpeg",
     "Content-Length": stat.size,
     "Cache-Control": "public, max-age=31536000, immutable",
-    "Access-Control-Allow-Origin": "*",
   });
   const stream = fs.createReadStream(filePath);
   stream.on("error", () => { try { res.destroy(); } catch (_) {} });
@@ -7642,8 +7853,9 @@ function writeJsonFileSafe(filePath, data) {
   try {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const tmp = filePath + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
     fs.renameSync(tmp, filePath);
+    try { fs.chmodSync(filePath, 0o600); } catch (_) {}
     return true;
   } catch (_) {
     return false;
@@ -7729,7 +7941,7 @@ const DEFAULT_PLUGINS = {
   // ── Hardware & Backends ──
   openvino:          { enabled: true, label: "OpenVINO NPU Acceleration", description: "Run models on Intel NPU / GPU for faster local generation.", category: "Hardware & Backends" },
   coreml:            { enabled: true, label: "CoreML (Apple Silicon)",    description: "Native CoreML models on Mac — fast image generation.", category: "Hardware & Backends" },
-  lanAccess:         { enabled: true, label: "LAN / Mobile Access",       description: "Reach the studio from other devices on your network.", category: "Hardware & Backends" },
+  lanAccess:         { enabled: true, label: "LAN / Mobile Access",       description: "Reach the studio from other devices after enabling Phone & Network Access in Settings.", category: "Hardware & Backends" },
   systemVoices:      { enabled: true, label: "System Browser Voices",      description: "Extra TTS languages using the browser's built-in voices.", category: "Hardware & Backends" },
   speechRecognition: { enabled: true, label: "Speech-to-Text",             description: "Transcribe audio & voice notes locally into text.", category: "Hardware & Backends" },
 
@@ -9790,10 +10002,55 @@ function createDesktopLauncher() {
 }
 
 async function handleRequest(req, res) {
-  // CORS preflight
+  for (const [name, value] of Object.entries(networkSecurity.securityHeaders())) {
+    res.setHeader(name, value);
+  }
+
+  const requestPath = String(req.url || "/").split("?")[0];
+  const remote = !isLoopbackRequest(req);
+
+  // A page from another site must not drive the studio, even from localhost.
+  if (networkSecurity.isCrossSiteRequest(req.headers) || !networkSecurity.isAllowedOrigin(req.headers.origin, req.headers.host, ALLOWED_ORIGINS)) {
+    return json(res, 403, { ok: false, error: "This request comes from another site. Open the studio directly." });
+  }
+
+  // Same-origin requests never need CORS, and no other origin is allowed.
   if (req.method === "OPTIONS") {
-    res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "GET,POST" });
-    res.end(); return;
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  // The lock screen and the code exchange are the only remote entry points.
+  if (requestPath === "/lan" && req.method === "GET") {
+    if (!remote) {
+      res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
+      return res.end();
+    }
+    return serveLanLogin(res);
+  }
+  if (requestPath === "/api/network/login" && req.method === "POST") {
+    return handleLanLogin(req, res, remote);
+  }
+
+  if (remote) {
+    const access = readNetworkAccess();
+    if (!access.enabled) {
+      if (String(req.headers.accept || "").includes("text/html")) {
+        return serveLanLogin(res, { status: 403, blocked: "Phone access is off. Turn it on in Settings → Phone & Network Access on the host." });
+      }
+      return json(res, 403, { ok: false, error: "Phone access is off. Turn it on in Settings on the host." });
+    }
+    if (!remoteSessionValid(req, access)) {
+      if (req.method === "GET" && !requestPath.startsWith("/api/") && String(req.headers.accept || "").includes("text/html")) {
+        res.writeHead(302, { Location: "/lan", "Cache-Control": "no-store" });
+        return res.end();
+      }
+      return json(res, 401, { ok: false, error: "This studio is locked. Open /lan and enter the access code shown on the host." });
+    }
+    if (networkSecurity.isRemoteBlockedPath(requestPath)) {
+      return json(res, 403, { ok: false, error: "This action is available only on the computer that runs the studio." });
+    }
   }
 
   if ((req.url.startsWith("/v1/") || req.url.startsWith("/sdapi/")) && ["GET", "POST"].includes(req.method)) {
@@ -9803,6 +10060,50 @@ async function handleRequest(req, res) {
   // GET /api/health
   if (req.url === "/api/health" && req.method === "GET") {
     return json(res, 200, await getHealth());
+  }
+
+  // ── Phone & network access (host only) ─────────────────────────────────────
+  if (requestPath === "/api/network" && req.method === "GET") {
+    // Status is useful on the phone; the access code is only returned to the
+    // loopback request, so a remote device never learns it.
+    return json(res, 200, getNetworkStatus(req));
+  }
+
+  if (requestPath === "/api/network" && req.method === "POST") {
+    if (!isLoopbackRequest(req)) {
+      return json(res, 403, { ok: false, error: "Network settings are available only on the host." });
+    }
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (typeof body.enabled !== "boolean") {
+      return json(res, 400, { ok: false, error: "Send { enabled: true } or { enabled: false }." });
+    }
+    const access = ensureNetworkAccess();
+    access.enabled = body.enabled;
+    writeNetworkAccess(access);
+    console.log(`  [api] Phone access ${access.enabled ? "ON" : "OFF"}`);
+    if (access.enabled) {
+      console.log(`  [api] Access code: ${access.code} (shown in Settings → Phone & Network Access)`);
+    }
+    // Answer first, then move the listener: closing the server would cut this
+    // response and the browser would show a network error.
+    setTimeout(() => rebindServer(access.enabled), 700);
+    return json(res, 200, getNetworkStatus(req));
+  }
+
+  if (requestPath === "/api/network/code" && req.method === "POST") {
+    if (!isLoopbackRequest(req)) {
+      return json(res, 403, { ok: false, error: "Network settings are available only on the host." });
+    }
+    const access = ensureNetworkAccess();
+    writeNetworkAccess({
+      ...access,
+      code: networkSecurity.createAccessCode(),
+      secret: crypto.randomBytes(32).toString("hex"),
+      createdAt: Date.now(),
+    });
+    console.log("  [api] LAN access code rotated; all remote sessions were signed out.");
+    return json(res, 200, getNetworkStatus(req));
   }
 
   // GET /api/version — build information for the updater panel and the CLI
@@ -11287,7 +11588,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const ext = path.extname(filePath).toLowerCase();
     fs.readFile(filePath, (err, data) => {
       if (err) return json(res, 500, { error: err.message });
-      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Access-Control-Allow-Origin": "*" });
+      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
       res.end(data);
     });
     return;
@@ -11311,7 +11612,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         res.writeHead(416, {
           "Content-Range": `bytes */${stat.size}`,
           "Accept-Ranges": "bytes",
-          "Access-Control-Allow-Origin": "*",
         });
         res.end();
         return;
@@ -11329,7 +11629,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         res.writeHead(416, {
           "Content-Range": `bytes */${stat.size}`,
           "Accept-Ranges": "bytes",
-          "Access-Control-Allow-Origin": "*",
         });
         res.end();
         return;
@@ -11340,7 +11639,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         "Content-Length": end - start + 1,
         "Content-Range": `bytes ${start}-${end}/${stat.size}`,
         "Accept-Ranges": "bytes",
-        "Access-Control-Allow-Origin": "*",
       });
       fs.createReadStream(filePath, { start, end }).pipe(res);
       return;
@@ -11350,7 +11648,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       "Content-Type": contentType,
       "Content-Length": stat.size,
       "Accept-Ranges": "bytes",
-      "Access-Control-Allow-Origin": "*",
     });
     fs.createReadStream(filePath).pipe(res);
     return;
@@ -11491,7 +11788,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         "Content-Length": archive.buffer.length,
         "Content-Disposition": `attachment; filename="${archive.filename}"`,
         "Cache-Control": "no-store",
-        "Access-Control-Allow-Origin": "*",
       });
       return res.end(archive.buffer);
     } catch (err) {
@@ -11793,7 +12089,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         "Content-Type": "image/png",
         "Content-Length": png.length,
         "Cache-Control": "no-store",
-        "Access-Control-Allow-Origin": "*",
         "X-Motion-Scene": plan.sceneId,
       });
       res.end(png);
@@ -12088,7 +12383,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       "Content-Type": MIME[path.extname(filePath).toLowerCase()] || "audio/wav",
       "Content-Length": stat.size,
       "Cache-Control": "no-cache",
-      "Access-Control-Allow-Origin": "*",
     });
     fs.createReadStream(filePath).pipe(res);
     return;
@@ -13188,7 +13482,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (range) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(range);
       if (!match) {
-        res.writeHead(416, { "Content-Range": `bytes */${stat.size}`, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" });
+        res.writeHead(416, { "Content-Range": `bytes */${stat.size}`, "Accept-Ranges": "bytes" });
         res.end();
         return;
       }
@@ -13200,7 +13494,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         end = stat.size - 1;
       }
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end >= stat.size || start > end) {
-        res.writeHead(416, { "Content-Range": `bytes */${stat.size}`, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" });
+        res.writeHead(416, { "Content-Range": `bytes */${stat.size}`, "Accept-Ranges": "bytes" });
         res.end();
         return;
       }
@@ -13209,7 +13503,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         "Content-Length": end - start + 1,
         "Content-Range": `bytes ${start}-${end}/${stat.size}`,
         "Accept-Ranges": "bytes",
-        "Access-Control-Allow-Origin": "*",
       });
       fs.createReadStream(filePath, { start, end }).pipe(res);
       return;
@@ -13218,7 +13511,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       "Content-Type": contentType,
       "Content-Length": stat.size,
       "Accept-Ranges": "bytes",
-      "Access-Control-Allow-Origin": "*",
     });
     fs.createReadStream(filePath).pipe(res);
     return;
@@ -13229,19 +13521,58 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   // ── Static frontend files ─────────────────────────────────────────────────
-  let filePath = path.join(DIST, req.url === "/" ? "index.html" : req.url);
-  filePath = filePath.split("?")[0];
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(DIST, "index.html");
+  const resolved = networkSecurity.resolveStaticRequest(DIST, req.url);
+  if (!resolved) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Not found");
   }
 
-  const ext  = path.extname(filePath).toLowerCase();
+  let filePath = resolved.filePath;
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    // Single-page routes get index.html; a missing asset stays a 404.
+    if (resolved.hasExtension) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("Not found");
+    }
+    filePath = path.join(DIST, "index.html");
+    if (!fs.existsSync(filePath)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("The frontend is not built yet.");
+    }
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
   const mime = MIME[ext] || "application/octet-stream";
+  const isHashedAsset = resolved.pathname.startsWith("/assets/");
 
   fs.readFile(filePath, (err, data) => {
     if (err) { res.writeHead(404); res.end("Not found"); return; }
-    res.writeHead(200, { "Content-Type": mime, "Access-Control-Allow-Origin": "*" });
-    res.end(data);
+    const headers = {
+      "Content-Type": mime,
+      "Cache-Control": isHashedAsset ? "public, max-age=31536000, immutable" : "no-cache",
+    };
+    let body = data;
+    const compressible = /^(text\/|application\/(javascript|json|xml|manifest\+json)|image\/svg\+xml)/i.test(mime);
+    if (compressible && data.length > 1024 && /\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""))) {
+      try {
+        const stat = fs.statSync(filePath);
+        const cached = staticGzipCache.get(filePath);
+        if (cached && cached.mtimeMs === stat.mtimeMs) {
+          body = cached.body;
+        } else {
+          body = zlib.gzipSync(data);
+          staticGzipCache.set(filePath, { mtimeMs: stat.mtimeMs, body });
+          if (staticGzipCache.size > 32) {
+            staticGzipCache.delete(staticGzipCache.keys().next().value);
+          }
+        }
+        headers["Content-Encoding"] = "gzip";
+        headers["Vary"] = "Accept-Encoding";
+      } catch (_) {}
+    }
+    headers["Content-Length"] = body.length;
+    res.writeHead(200, headers);
+    res.end(body);
   });
 }
 
@@ -13265,15 +13596,24 @@ const server = http.createServer((req, res) => {
 
 server.timeout = 0; // Disable socket timeout for large model uploads/downloads
 
-server.listen(PORT_FRONTEND, "0.0.0.0", () => {
+server.on("error", (err) => {
+  console.error("  [server] HTTP server error:", err.message || err);
+  if (err.code === "EADDRINUSE") process.exit(1);
+});
+
+function logListening() {
   const lanIp = getLanIp();
   console.log("");
   console.log("  ============================================================");
   console.log("   UNCENSORED AI STUDIO      |  Running");
   console.log("   Server Build: " + SERVER_BUILD);
   console.log("   Frontend : http://localhost:" + PORT_FRONTEND);
-  if (lanIp) {
-    console.log("   Network  : http://" + lanIp + ":" + PORT_FRONTEND + "  <-- Use this on phone/other PC (same WiFi)");
+  if (serverHost !== "127.0.0.1") {
+    if (lanIp) console.log("   Network  : http://" + lanIp + ":" + PORT_FRONTEND + "  (access code required)");
+    const access = readNetworkAccess();
+    if (access.code) console.log("   Phone code: " + access.code);
+  } else {
+    console.log("   Network  : off (Settings → Phone & Network Access)");
   }
   console.log("   Image API: http://127.0.0.1:" + PORT_BACKEND);
   console.log("   Text API : starts on http://127.0.0.1:" + PREFERRED_LLM_PORT);
@@ -13281,12 +13621,42 @@ server.listen(PORT_FRONTEND, "0.0.0.0", () => {
   console.log("   TTS      : Kokoro ONNX managed locally, API on frontend port");
   console.log("  ============================================================");
   console.log("");
+}
+
+function rebindServer(enabled) {
+  const nextHost = enabled ? "0.0.0.0" : "127.0.0.1";
+  if (nextHost === serverHost) return;
+  serverHost = nextHost;
+  try {
+    server.close((err) => {
+      if (err && err.code !== "ERR_SERVER_NOT_RUNNING") {
+        console.error("  [api] Could not close the network listener:", err.message);
+      }
+      server.listen(PORT_FRONTEND, serverHost, () => {
+        logListening();
+        console.log(`  [api] Network listener moved to ${serverHost}:${PORT_FRONTEND}.`);
+      });
+    });
+    // Drop keep-alive sockets so the new bind is immediate.
+    if (typeof server.closeAllConnections === "function") server.closeAllConnections();
+  } catch (err) {
+    console.error("  [api] Could not move the network listener:", err.message);
+  }
+}
+
+const startupNetwork = readNetworkAccess();
+serverHost = process.env.STUDIO_HOST || (startupNetwork.enabled ? "0.0.0.0" : "127.0.0.1");
+server.listen(PORT_FRONTEND, serverHost, () => {
+  logListening();
 
   // Do not auto-start backend; wait for selection from the Web UI
   console.log("  [backend] Ready. Waiting for model load request from the webapp...");
 
   // Pre-warm the TTS model in the background (first run downloads it).
-  setTimeout(() => { prewarmTts().catch(() => {}); }, 1500);
+  // Tests set STUDIO_NO_PREWARM=1 so they never download a voice model.
+  if (process.env.STUDIO_NO_PREWARM !== "1") {
+    setTimeout(() => { prewarmTts().catch(() => {}); }, 1500);
+  }
 });
 
 // Graceful shutdown

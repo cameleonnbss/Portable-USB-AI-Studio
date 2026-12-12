@@ -68,12 +68,12 @@ Uncensored-AI-Studio/
 
 `scripts/server/serve.cjs` is a single-file Node HTTP server. It:
 
-1. **Serves the static frontend** from `app/dist/` on `http://localhost:1420` (and `0.0.0.0` for LAN access).
+1. **Serves the static frontend** from `app/dist/` on `http://localhost:1420`. It listens on `127.0.0.1` by default; **Settings → Phone & Network Access** can bind it to `0.0.0.0` behind a 6-digit code.
 2. **Manages backend processes** — spawns/kills stable-diffusion.cpp, llama.cpp (llama-server), whisper.cpp, and the Kokoro worker with correct flags.
 3. **Provides ~60 REST endpoints** — see section 5.
 4. **Auto-detects hardware** (CUDA, ROCm, Vulkan, Metal, OpenVINO NPU, Apple NPU) and picks the right backend binary.
 5. **Stores user state** in `app/config/` (JSON files): plugin toggles, video API key, model load history.
-6. **Prints a startup banner** with local + LAN URLs.
+6. **Prints a startup banner** with the local URL, and the Wi-Fi URL plus access code only while phone access is on.
 
 ---
 
@@ -127,7 +127,7 @@ in the Plugins tab; disabling a gated plugin hides its feature from the interfac
 
 **Internet & Models** — `externalApis` (web search + external API access), `hfImport` (smart HF URL import), `hfSearch` (Hugging Face search box), `modelDownloader` (direct GGUF downloads with progress).
 
-**Hardware & Backends** — `openvino` (OpenVINO NPU models), `coreml` (CoreML models on Mac), `lanAccess` (network serving on 0.0.0.0), `systemVoices` (browser system-voice TTS buttons), `speechRecognition` (Speech tab).
+**Hardware & Backends** — `openvino` (OpenVINO NPU models), `coreml` (CoreML models on Mac), `lanAccess` (phone access after the opt-in code), `systemVoices` (browser system-voice TTS buttons), `speechRecognition` (Speech tab).
 
 **Interface & UX** — `appearance` (theme switcher), `multiLanguage` (FR/EN/ES UI + models), `desktopLauncher` (desktop shortcut creator), `backup` (backup/restore), `modelHistory` (Recently Loaded Models in Install), `chatHistory`, `speechHistory`, `ttsHistory` (sidebar history panels), `videoHistory` (Video history list).
 
@@ -304,7 +304,7 @@ Text generation uses llama-server with GPU offload when available. You can const
 
 - Everything runs locally; nothing is uploaded except **optional** web search and cloud agents (only when you enable them).
 - Chats, outputs, and settings live in `app/` on your drive.
-- The LAN banner prints your network URL — anyone on the same WiFi can open the studio (no authentication). Only enable LAN sharing on trusted networks.
+- The studio listens on `127.0.0.1` by default. Phone access is opt-in in **Settings → Phone & Network Access** and requires a 6-digit code; remote devices cannot use host-control features. The Wi-Fi link is HTTP, so use it only on a trusted network. See [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 

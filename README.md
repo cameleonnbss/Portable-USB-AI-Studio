@@ -55,12 +55,13 @@ It unifies four major local AI capabilities into one high-performance desktop in
 
 ## <a id="key-features"></a>🌟 Key Features
 
-*   **100% Offline & Private:** Run inferences locally. No internet, telemetry, cloud logging, or API keys required.
+*   **100% Offline & Private:** Run inferences locally. No internet, telemetry, cloud logging, or API keys required. Fonts are bundled, so the UI makes no third-party request.
 *   **Zero-Install Portability:** Entire runtime (Node.js, models, GPU backends) is self-contained. Zero global system environment changes.
+*   **🔒 Safe by default:** the studio listens on `127.0.0.1` only. Phone/tablet access is opt-in in **Settings → Phone & Network Access**, protected by a 6-digit code and a 30-day session. Remote devices cannot open a terminal, run agents or plugins, export a backup, install an update, or read the code. Foreign origins are rejected and every response carries a strict Content Security Policy. See [docs/SECURITY.md](docs/SECURITY.md).
 *   **Auto-Configured Acceleration:** Auto-detects hardware specs to load CUDA (Nvidia), ROCm (AMD), Vulkan (Intel/AMD/NVIDIA), Metal (macOS), or OpenVINO (Intel NPU) backends.
 *   **Integrated Model Manager:** Paste any Hugging Face **model-page or direct-file link** (the studio resolves it to the right file and folder automatically), drag-and-drop local weights to import them, or **batch-download** any number of library models in one go — image and text models download **in parallel (up to 3 at once)** for maximum speed, with live per-model progress. **An interrupted download resumes from the byte it reached** instead of starting again. The built-in catalog includes uncensored and vision models.
 *   **Smart Hugging Face Import:** Paste any `huggingface.co/.../resolve/main/...` URL — the studio detects the model type from the file extension (GGUF → chat, safetensors → image, bin → speech) and saves it into the right folder automatically.
-*   **📡 Global Activity Centre:** A button in the top bar follows every long job from any screen — model downloads (single and parallel), video renders, backend installs and the USB copy — with live progress, speed and ETA. When a job finishes or fails, a toast offers **View** to jump to the screen that owns it, and the tab title shows the running count. The last 8 results stay for 30 minutes. See [docs/TUTORIAL.md](docs/TUTORIAL.md#11-activity-centre).
+*   **📡 Global Activity Centre:** A button in the top bar follows every long job from any screen — model downloads (single and parallel), video renders, backend installs and the USB copy — with live progress, speed and ETA. When a job finishes or fails, a toast offers **View** to jump to the screen that owns it, and the tab title shows the running count. The last 8 results stay for 30 minutes. See [docs/TUTORIAL.md](docs/TUTORIAL.md#12-activity-centre).
 *   **Live Performance Monitor:** Track CPU, RAM, GPU, and VRAM utilization in real-time directly inside the web UI.
 *   **🎨 Image Style Presets:** 12 one-click looks (portrait, cinematic, anime, concept art, product shot, landscape, dark fantasy, watercolour, pixel art, 3D render, cyberpunk, line art) that add style words and matching steps/CFG/size without overwriting your prompt.
 *   **🍎 Mac Executables:** releases ship `PortableAIStudio-macos-arm64` (Apple Silicon) and `PortableAIStudio-macos-x64` alongside the Windows and Linux builds — no Node.js install.
@@ -340,13 +341,26 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 
 > **Setup, language and models:** The wizard now starts with a language (10 choices) that drives the suggested chat models, voice and Jarvis; then it shows a curated shelf — chat, code, **uncensored**, **MoE** (Qwen3 30B-A3B, Mixtral, DeepSeek V2 Lite), vision, SDXL/FLUX, Whisper and video — filtered by your RAM/VRAM, with **Download everything recommended** queued one file at a time. Every agent permission is granted by default so long tasks are not interrupted, and optional cloud API keys can be pasted there.
 
-> **Android:** The repo now has an `android/` companion app — a WebView for the studio running on your computer with microphone support. CI builds `PortableAIStudio-android.apk` on every `v*` tag and attaches it to the release (`.github/workflows/android.yml`); see [android/README.md](android/README.md).
+> **Android:** The repo now has an `android/` companion app — a WebView for the studio running on your computer with microphone support. Turn on **Settings → Phone & Network Access** on the host first, then open the Wi-Fi URL in the app. CI builds `PortableAIStudio-android.apk` on every `v*` tag and attaches it to the release (`.github/workflows/android.yml`); see [android/README.md](android/README.md).
 
 > **AI Agents:** Open the **AI Agents** tab → pick an agent (e.g. Qwen Code) → press **⚡ Auto-install** (or follow the one-line install command in a terminal) → press **Refresh** → optionally press **Connect local** to run it against your loaded local model → write a prompt and press **Run**. Output streams into the on-screen console. The **Installed on this computer** panel scans your real PATH: press **Open terminal** on any detected agent to get a live session with it, or **Install** the ones you are missing.
 
 > **Real video models:** In **Video Generator** → *Provider Settings* → **🎬 Local video model**, pick a model (the studio recommends one that fits your VRAM), press **Download weights**, then **Generate Video**. Add a soundtrack in the *Soundtrack* card. Local generation needs Python 3.10+, `pip install torch diffusers transformers accelerate imageio[ffmpeg] pillow` and **ffmpeg** for MP4 (`winget install Gyan.FFmpeg`, `brew install ffmpeg`, or drop the binary in `tools/ffmpeg/bin`). Without ffmpeg the studio still renders an animated GIF and keeps the WAV separately — it never reports a video it did not make.
 
 > **HF URL Import:** In the Model Manager, paste any `https://huggingface.co/<org>/<repo>` model **page** link (or a direct `/resolve/...` file link) — the studio resolves it to the best downloadable file, detects the model kind from the extension, and downloads it into the correct folder automatically. Tick several library models and press **Download selected** to fetch them **in parallel**.
+
+---
+
+## 📱 Phone & Network Access
+
+By default only this computer can open the studio (`http://localhost:1420`).
+
+1. Open **Settings → Phone & Network Access** and press **Turn on phone access**.
+2. On the phone, open the shown Wi-Fi URL and enter the 6-digit code.
+3. The session lasts 30 days. **New code** signs out every device.
+4. **Turn off phone access** closes the network port immediately.
+
+A phone can chat, generate images, use speech and read the history. It cannot open a terminal, run agents or plugins, export a backup, install an update, or read the code. The page uses HTTP on the local network, so use it only on a Wi-Fi you trust. Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 
