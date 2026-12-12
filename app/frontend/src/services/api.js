@@ -661,6 +661,97 @@ export async function chatWithCloud(config, messages, options = {}) {
   return await readJsonResponse(res, "The local server returned an invalid cloud chat response.");
 }
 
+export async function streamCloudChat(config, messages, options = {}, onEvent = () => {}) {
+  const res = await fetch("/api/cloud/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({
+      ...config,
+      messages,
+      stream: true,
+      maxTokens: options.maxTokens,
+      temperature: options.temperature,
+    }),
+    signal: options.signal,
+  });
+
+  if (!res.ok) {
+    const data = await readJsonResponse(res, `The cloud request failed (HTTP ${res.status}).`);
+    throw new Error(data.error || `The cloud request failed (HTTP ${res.status}).`);
+  }
+
+  const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+
+  // An older local server may answer with one JSON block. Accept it.
+  if (contentType.includes("application/json")) {
+    const data = await res.json();
+    const content = String(data.content || "");
+    if (!content.trim()) throw new Error(data.error || "The model returned an empty reply. Try again.");
+    onEvent({ type: "delta", content });
+    onEvent({ type: "done", usage: data.usage || null, finishReason: data.finishReason || null });
+    return { content, usage: data.usage || null, finishReason: data.finishReason || null };
+  }
+
+  if (!res.body) throw new Error("This browser cannot read a stream. Try a current browser.");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let content = "";
+  let usage = null;
+  let finishReason = null;
+  let done = false;
+
+  const handleBlock = (block) => {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n")
+      .trim();
+    if (!data) return;
+    let event;
+    try {
+      event = JSON.parse(data);
+    } catch (_) {
+      throw new Error("The local server sent an invalid stream chunk. Try again.");
+    }
+    if (event.type === "error") {
+      throw new Error(event.message || "The model stopped with an error. Try again.");
+    }
+    if (event.type === "delta" && typeof event.content === "string" && event.content) {
+      content += event.content;
+      onEvent({ type: "delta", content: event.content });
+    }
+    if (event.type === "done") {
+      usage = event.usage || null;
+      finishReason = event.finishReason || null;
+      done = true;
+    }
+  };
+
+  try {
+    while (!done) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let match = buffer.match(/\r?\n\r?\n/);
+      while (!done && match) {
+        const block = buffer.slice(0, match.index);
+        buffer = buffer.slice(match.index + match[0].length);
+        handleBlock(block);
+        match = buffer.match(/\r?\n\r?\n/);
+      }
+    }
+    if (!done && buffer.trim()) handleBlock(buffer);
+  } finally {
+    try { await reader.cancel(); } catch (_) {}
+  }
+
+  if (!content.trim()) throw new Error("The model returned an empty reply. Try again.");
+  if (!done) onEvent({ type: "done", usage, finishReason });
+  return { content, usage, finishReason };
+}
+
 export async function streamChatWithLlm(messages, options = {}, onToken = () => {}) {
   const fetchOpts = {
     method: "POST",

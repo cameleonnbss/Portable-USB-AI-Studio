@@ -4,6 +4,57 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.48.0] — 2026-12-13
+
+### Added
+
+- **Cloud replies arrive as the model writes them.** The server reads the
+  provider's Server-Sent Events and forwards each text piece to the browser.
+  The chat shows the pieces as they arrive, with a blinking caret.
+- **Stop works during a cloud answer.** The button cancels the browser request
+  and the upstream provider request. Text already received stays on screen and
+  the answer is marked **Stopped**.
+- 7 streaming tests: several deltas, one-block fallback, 401 before the stream,
+  provider error mid-stream, network cut mid-stream, empty stream, and abort
+  with the provider connection closed.
+
+### Changed
+
+- A provider that ignores `stream: true` and returns one JSON block is still
+  accepted. The reply appears as one piece, exactly as before.
+- An error during the stream keeps the partial text and shows the reason under
+  it: network cut, provider error, refused key, or empty answer. The partial
+  answer is saved with the conversation.
+- `scripts/server/cloud-chat.cjs` has `streamChat()`; `POST /api/cloud/chat`
+  answers in SSE. `stream: false` still returns JSON.
+- README describes the streaming reply and Stop.
+
+### Verified
+
+- `npm test`: **407/407**.
+- Frontend build: passes.
+- Server with a local fake provider that sends a chunk every 200 ms: the SSE
+  events arrived at 200 ms intervals (`.106`, `.306`, `.507`, `.711`).
+- Browser, same fake provider: the answer was empty at 0.98 s, showed
+  “Bonjour depuis” at 1.33 s with the blinking caret, and was complete at
+  2.21 s.
+- Browser, Stop during a slow stream: the bubble showed “part1”, then
+  “Stopped · 2 tokens”; after 3 s it still showed “part1” and the caret was
+  gone. The fake provider log shows `CLIENT_ABORTED` and `CLOSED_EARLY`; the
+  20-piece stream stopped before the end.
+- Browser, provider that returns one JSON block: “This reply came in one
+  block.” appeared in full, with no caret.
+- Browser, provider error after one piece: “Partial answer.” stayed, with the
+  exact provider message under it and **Incomplete**.
+
+### Not verified
+
+- Streaming with a real OpenAI, OpenRouter, Groq or Mistral key.
+- A real phone. The streaming path uses the same HTTP page; it was not opened
+  on a physical phone.
+- A real GGUF model (the workspace has no weights). Local streaming is
+  unchanged.
+
 ## [1.47.0] — 2026-12-13
 
 ### Added

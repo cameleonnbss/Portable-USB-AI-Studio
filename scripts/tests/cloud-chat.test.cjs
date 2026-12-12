@@ -12,6 +12,7 @@ const test = require("node:test");
 const cloud = require("../server/cloud-chat.cjs");
 
 function startFakeProvider() {
+  const state = { aborted: 0 };
   const server = http.createServer((req, res) => {
     if (req.url === "/v1/chat/completions") {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -49,6 +50,68 @@ function startFakeProvider() {
       }, 300);
       return;
     }
+    if (req.url === "/stream/chat/completions") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const pieces = ["Hello", " from", " the stream"];
+      pieces.forEach((piece, index) => {
+        setTimeout(() => {
+          if (!res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ model: "stream-model", choices: [{ delta: { content: piece } }] })}\n\n`);
+            if (index === pieces.length - 1) {
+              res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { completion_tokens: 5 } })}\n\n`);
+              res.write("data: [DONE]\n\n");
+              res.end();
+            }
+          }
+        }, 40 * (index + 1));
+      });
+      return;
+    }
+    if (req.url === "/plain/chat/completions") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ model: "plain-model", choices: [{ message: { content: "One block" } }] }));
+      return;
+    }
+    if (req.url === "/stream-error/chat/completions") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Partial" } }] })}\n\n`);
+      setTimeout(() => {
+        res.write(`data: ${JSON.stringify({ error: { message: "quota exceeded" } })}\n\n`);
+        res.end();
+      }, 40);
+      return;
+    }
+    if (req.url === "/stream-cut/chat/completions") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Cut off" } }] })}\n\n`);
+      setTimeout(() => res.destroy(), 40);
+      return;
+    }
+    if (req.url === "/stream-empty/chat/completions") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end("data: [DONE]\n\n");
+      return;
+    }
+    if (req.url === "/stream-401/chat/completions") {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "bad key" } }));
+      return;
+    }
+    if (req.url === "/stream-abort/chat/completions") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      let count = 0;
+      const timer = setInterval(() => {
+        count += 1;
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: ` part${count}` } }] })}\n\n`);
+        }
+      }, 60);
+      res.on("close", () => {
+        clearInterval(timer);
+        state.aborted += 1;
+      });
+      return;
+    }
     res.writeHead(500, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: { message: "unexpected path" } }));
   });
@@ -56,6 +119,7 @@ function startFakeProvider() {
     server.listen(0, "127.0.0.1", () => resolve({
       server,
       port: server.address().port,
+      state,
       close: () => new Promise((done) => server.close(done)),
     }));
   });
@@ -153,4 +217,96 @@ test("URL and model validation happen before any request", () => {
 test("the base URL is normalized and the chat path is not doubled", () => {
   assert.equal(cloud.normalizeBaseUrl("https://api.openai.com/v1/", "openai"), "https://api.openai.com/v1");
   assert.equal(cloud.normalizeBaseUrl("https://api.openai.com/v1/chat/completions", "openai"), "https://api.openai.com/v1");
+});
+
+test("a streamed answer arrives in several deltas", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const events = [];
+  const result = await cloud.streamChat(config(`http://127.0.0.1:${fake.port}/stream`), [
+    { role: "user", content: "Hello" },
+  ], { onEvent: (event) => events.push(event) });
+  const deltas = events.filter((event) => event.type === "delta");
+  assert.equal(deltas.length, 3);
+  assert.equal(result.content, "Hello from the stream");
+  assert.equal(deltas.map((event) => event.content).join(""), result.content);
+  assert.equal(events.at(-1).type, "done");
+  assert.equal(events.at(-1).usage.completion_tokens, 5);
+});
+
+test("a server without streaming is read as one delta", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const events = [];
+  const result = await cloud.streamChat(config(`http://127.0.0.1:${fake.port}/plain`), [
+    { role: "user", content: "Hello" },
+  ], { onEvent: (event) => events.push(event) });
+  assert.equal(result.content, "One block");
+  assert.deepEqual(events.filter((event) => event.type === "delta").map((event) => event.content), ["One block"]);
+  assert.equal(events.at(-1).type, "done");
+});
+
+test("a 401 before the stream starts is named clearly", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const events = [];
+  await assert.rejects(
+    () => cloud.streamChat(config(`http://127.0.0.1:${fake.port}/stream-401`), [{ role: "user", content: "Hi" }], { onEvent: (event) => events.push(event) }),
+    (error) => {
+      assert.match(error.message, /API key was refused.*401/);
+      assert.equal(events.length, 0);
+      return true;
+    },
+  );
+});
+
+test("an error in the stream keeps the deltas already sent", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const events = [];
+  await assert.rejects(
+    () => cloud.streamChat(config(`http://127.0.0.1:${fake.port}/stream-error`), [{ role: "user", content: "Hi" }], { onEvent: (event) => events.push(event) }),
+    /provider stopped the answer.*quota exceeded/,
+  );
+  assert.deepEqual(events.filter((event) => event.type === "delta").map((event) => event.content), ["Partial"]);
+});
+
+test("a network cut mid-stream keeps the text and says what happened", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const events = [];
+  await assert.rejects(
+    () => cloud.streamChat(config(`http://127.0.0.1:${fake.port}/stream-cut`), [{ role: "user", content: "Hi" }], { onEvent: (event) => events.push(event) }),
+    /connection stopped while the model was answering.*text above is kept/,
+  );
+  assert.deepEqual(events.filter((event) => event.type === "delta").map((event) => event.content), ["Cut off"]);
+});
+
+test("an empty stream is refused", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  await assert.rejects(
+    () => cloud.streamChat(config(`http://127.0.0.1:${fake.port}/stream-empty`), [{ role: "user", content: "Hi" }], { onEvent: () => {} }),
+    /empty answer/,
+  );
+});
+
+test("stop aborts the provider request and keeps the text", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const events = [];
+  const controller = new AbortController();
+  const pending = cloud.streamChat(config(`http://127.0.0.1:${fake.port}/stream-abort`), [
+    { role: "user", content: "Hi" },
+  ], {
+    signal: controller.signal,
+    onEvent: (event) => {
+      events.push(event);
+      if (event.type === "delta") controller.abort();
+    },
+  });
+  await assert.rejects(pending, (error) => error.name === "AbortError");
+  await new Promise((done) => setTimeout(done, 120));
+  assert.ok(events.some((event) => event.type === "delta"));
+  assert.equal(fake.state.aborted, 1);
 });

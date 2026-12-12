@@ -11121,15 +11121,75 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/cloud/chat" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
+
+    // Callers that cannot read a stream can still ask for one JSON answer.
+    if (body.stream === false) {
+      try {
+        const result = await cloudChat.chat(body, body.messages || [], {
+          maxTokens: body.maxTokens,
+          temperature: body.temperature,
+        });
+        return json(res, 200, { ok: true, ...result });
+      } catch (err) {
+        return json(res, err.httpStatus || 400, { ok: false, error: err.message || String(err), kind: err.kind || "request" });
+      }
+    }
+
+    let config;
     try {
-      const result = await cloudChat.chat(body, body.messages || [], {
-        maxTokens: body.maxTokens,
-        temperature: body.temperature,
-      });
-      return json(res, 200, { ok: true, ...result });
+      config = cloudChat.resolveConfig(body);
     } catch (err) {
       return json(res, err.httpStatus || 400, { ok: false, error: err.message || String(err), kind: err.kind || "request" });
     }
+
+    let clientGone = false;
+    const controller = new AbortController();
+    const writeEvent = (event) => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+    };
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders?.();
+    writeEvent({ type: "start" });
+
+    // Stop the provider request when the browser closes the stream.
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        clientGone = true;
+        controller.abort();
+      }
+    });
+    req.on("aborted", () => {
+      clientGone = true;
+      controller.abort();
+    });
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded && !res.destroyed) res.write(": ping\n\n");
+    }, 20000);
+    heartbeat.unref?.();
+
+    try {
+      await cloudChat.streamChat(config, body.messages || [], {
+        signal: controller.signal,
+        maxTokens: body.maxTokens,
+        temperature: body.temperature,
+        onEvent: writeEvent,
+      });
+    } catch (err) {
+      if (!clientGone && err.name !== "AbortError") {
+        writeEvent({ type: "error", message: err.message || String(err), kind: err.kind || "stream" });
+      }
+    } finally {
+      clearInterval(heartbeat);
+      if (!res.writableEnded) res.end();
+    }
+    return;
   }
 
   // GET /api/llm/recommend — llmfit recommendations

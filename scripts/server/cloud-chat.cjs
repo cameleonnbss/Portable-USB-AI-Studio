@@ -234,6 +234,263 @@ async function requestChat(config, messages, options = {}) {
   };
 }
 
+function messageText(value) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      if (typeof item === "string") return item;
+      if (typeof item?.text === "string") return item.text;
+      if (typeof item?.content === "string") return item.content;
+      return "";
+    }).join("");
+  }
+  if (value && typeof value === "object") {
+    if (typeof value.text === "string") return value.text;
+    if (typeof value.content === "string") return value.content;
+  }
+  return "";
+}
+
+function abortError() {
+  const error = new Error("The request was stopped.");
+  error.name = "AbortError";
+  return error;
+}
+
+/**
+ * Stream a chat answer from an OpenAI-compatible provider. `config` must come
+ * from resolveConfig(). Text pieces are reported through onEvent as
+ * { type: "delta", content }, followed by one { type: "done", ... }.
+ *
+ * The provider may ignore stream:true and return JSON. That is accepted and
+ * reported as one delta, so callers keep working with non-streaming servers.
+ */
+async function streamChat(config, messages, options = {}) {
+  const {
+    onEvent = () => {},
+    signal,
+    maxTokens = 1024,
+    temperature = 0.7,
+    timeoutMs = 60000,
+    fetchImpl = globalThis.fetch,
+  } = options;
+  if (!config?.baseUrl || !config?.apiKey) {
+    throw new CloudError("The cloud connection is incomplete. Enter the URL, the model and the key.", { kind: "config" });
+  }
+  const safeMessages = historyMessages(messages, config.apiKey);
+  const controller = new AbortController();
+  let externallyAborted = false;
+  let timedOut = false;
+  let idleTimer = null;
+  let reader = null;
+  let received = "";
+  let usage = null;
+  let finishReason = null;
+  let model = config.model;
+
+  const abortFromOutside = () => {
+    externallyAborted = true;
+    controller.abort();
+  };
+  if (signal) {
+    if (signal.aborted) throw abortError();
+    signal.addEventListener("abort", abortFromOutside, { once: true });
+  }
+  const armIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, Math.max(50, Number(timeoutMs) || 60000));
+  };
+  armIdle();
+
+  try {
+    let response;
+    try {
+      response = await fetchImpl(`${config.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${config.apiKey}`,
+          "HTTP-Referer": "http://localhost",
+          "X-Title": "Uncensored AI Studio",
+        },
+        body: JSON.stringify({
+          model: config.model,
+          messages: safeMessages,
+          max_tokens: Math.max(1, Math.min(4096, Number(maxTokens) || 1024)),
+          temperature: Math.max(0, Math.min(2, Number(temperature) || 0)),
+          stream: true,
+        }),
+        signal: controller.signal,
+        redirect: "error",
+      });
+    } catch (error) {
+      if (externallyAborted) throw abortError();
+      if (timedOut) {
+        throw new CloudError("The server did not answer within 60 seconds. Check the URL and the network.", { kind: "timeout", httpStatus: 504 });
+      }
+      throw new CloudError(networkMessage(error, config.apiKey), { kind: "network", httpStatus: 502 });
+    }
+
+    if (!response.ok) {
+      const detail = await readErrorBody(response);
+      throw new CloudError(httpMessage(response.status, detail, config.apiKey), {
+        kind: "provider",
+        httpStatus: 502,
+        providerStatus: response.status,
+      });
+    }
+
+    const contentType = String(response.headers?.get?.("content-type") || "").toLowerCase();
+
+    // No stream: read the whole answer and report it as one piece. This keeps
+    // working with providers that ignore stream:true.
+    if (!contentType.includes("text/event-stream")) {
+      let text;
+      try {
+        text = (await response.text()).slice(0, 2_000_000);
+      } catch (error) {
+        if (externallyAborted) throw abortError();
+        throw new CloudError(networkMessage(error, config.apiKey), { kind: "network", httpStatus: 502 });
+      }
+      clearTimeout(idleTimer);
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (_) {
+        throw new CloudError(
+          "The server answered with something that is not an API response. Check the URL: it must point to an OpenAI-compatible /v1 endpoint.",
+          { kind: "response", httpStatus: 502 },
+        );
+      }
+      const reply = messageText(data?.choices?.[0]?.message?.content);
+      if (!reply.trim()) {
+        throw new CloudError(
+          "The server answered, but the reply had no text. Check the model name and that it is a chat model.",
+          { kind: "response", httpStatus: 502 },
+        );
+      }
+      onEvent({ type: "delta", content: reply });
+      const result = {
+        content: reply,
+        usage: data?.usage || null,
+        model: data?.model || config.model,
+        provider: config.provider,
+        finishReason: data?.choices?.[0]?.finish_reason || null,
+      };
+      onEvent({ type: "done", model: result.model, usage: result.usage, finishReason: result.finishReason });
+      return result;
+    }
+
+    if (!response.body || typeof response.body.getReader !== "function") {
+      throw new CloudError("The provider started a stream but sent no readable body. Try again.", { kind: "response", httpStatus: 502 });
+    }
+    reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let ended = false;
+
+    const handleBlock = (block) => {
+      let data = "";
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith("data:")) {
+          data += (data ? "\n" : "") + line.slice(5).replace(/^ /, "");
+        }
+      }
+      data = data.trim();
+      if (!data) return false;
+      if (data === "[DONE]") return true;
+
+      let event;
+      try {
+        event = JSON.parse(data);
+      } catch (_) {
+        throw new CloudError(
+          "The provider sent a stream chunk that is not valid JSON. The text received so far is kept.",
+          { kind: "response", httpStatus: 502 },
+        );
+      }
+      if (event?.error || event?.type === "error") {
+        const detail = cleanDetail(event?.error?.message || event?.error || event?.message || "unknown error");
+        throw new CloudError(
+          `The provider stopped the answer: ${sanitize(detail, config.apiKey) || "unknown error"}`,
+          { kind: "provider", httpStatus: 502 },
+        );
+      }
+      if (event?.usage) usage = event.usage;
+      if (event?.model) model = event.model;
+      const choice = event?.choices?.[0];
+      const piece = messageText(choice?.delta?.content ?? choice?.message?.content);
+      if (piece) {
+        received += piece;
+        onEvent({ type: "delta", content: piece });
+      }
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      return false;
+    };
+
+    while (!ended) {
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        if (externallyAborted) throw abortError();
+        if (timedOut) {
+          throw new CloudError(
+            "The model stopped sending text for 60 seconds. The text above is kept. Check the network and try again.",
+            { kind: "timeout", httpStatus: 504 },
+          );
+        }
+        throw new CloudError(
+          received
+            ? "The connection stopped while the model was answering. The text above is kept. Check the network and try again."
+            : networkMessage(error, config.apiKey),
+          { kind: "network", httpStatus: 502 },
+        );
+      }
+      if (chunk.done) break;
+      armIdle();
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let match = buffer.match(/\r?\n\r?\n/);
+      while (match) {
+        const block = buffer.slice(0, match.index);
+        buffer = buffer.slice(match.index + match[0].length);
+        if (handleBlock(block)) {
+          ended = true;
+          break;
+        }
+        match = buffer.match(/\r?\n\r?\n/);
+      }
+    }
+    if (!ended && buffer.trim()) handleBlock(buffer);
+    clearTimeout(idleTimer);
+    if (!received.trim()) {
+      throw new CloudError(
+        "The model returned an empty answer. Check the model name and try again.",
+        { kind: "response", httpStatus: 502 },
+      );
+    }
+    const result = {
+      content: received,
+      usage,
+      model,
+      provider: config.provider,
+      finishReason,
+    };
+    onEvent({ type: "done", model, usage, finishReason });
+    return result;
+  } finally {
+    clearTimeout(idleTimer);
+    if (signal) signal.removeEventListener("abort", abortFromOutside);
+    if (reader) {
+      try { await reader.cancel(); } catch (_) {}
+    }
+  }
+}
+
 /**
  * Send a very short prompt and prove that the provider returns a chat answer.
  * Returns latency and a sample, or throws a CloudError with a plain message.
@@ -269,4 +526,5 @@ module.exports = {
   resolveConfig,
   testConnection,
   chat,
+  streamChat,
 };

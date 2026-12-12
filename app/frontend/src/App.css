@@ -1035,6 +1035,35 @@ body {
   line-height: 1.1;
 }
 
+/* ─── Streaming caret and mid-stream errors ───────────────────── */
+.chat-stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin: 2px 0 0 3px;
+  border-radius: 2px;
+  background: var(--md-sys-color-primary);
+  vertical-align: text-bottom;
+  animation: chatStreamCursor 0.9s steps(1) infinite;
+}
+
+@keyframes chatStreamCursor {
+  0%, 45% { opacity: 1; }
+  46%, 100% { opacity: 0; }
+}
+
+.chat-stream-error {
+  margin-top: 6px;
+  padding: 8px 11px;
+  max-width: min(720px, 84vw);
+  border-radius: var(--md-shape-corner-small);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-error) 10%, var(--md-sys-color-surface-variant));
+  color: var(--md-sys-color-error);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 /* ─── Generation Stats ────────────────────────────────────────── */
 .chat-generation-warning {
   margin-top: 4px;

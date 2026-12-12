@@ -8,12 +8,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
-  chatWithCloud,
   chatWithLlm,
   getDownloadProgress,
   getLlmStatus,
   listLlmModels,
   streamChatWithLlm,
+  streamCloudChat,
   startLlm,
   stopLlm,
   testCloudConnection,
@@ -724,12 +724,38 @@ function TextChat({
     }]);
     setInput("");
     setIsBusy(true);
+    followGenerationRef.current = true;
     const started = performance.now();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    let partial = "";
+
+    const updateStreamingMessage = () => {
+      const seconds = (performance.now() - started) / 1000;
+      const tokens = estimateTokens(partial);
+      setMessages((prev) => {
+        const updated = [...prev];
+        const last = updated[updated.length - 1];
+        if (!last || last.role !== "assistant") return prev;
+        updated[updated.length - 1] = {
+          ...last,
+          content: partial,
+          generationStats: {
+            status: "streaming",
+            tokens,
+            tokensPerSecond: tokens / Math.max(0.1, seconds),
+            seconds,
+            cloud: true,
+          },
+        };
+        return updated;
+      });
+    };
 
     try {
       const systemPrompt = textSettings?.systemPrompt || "You are a helpful AI assistant.";
       const history = messages
-        .filter((message) => !message.error && (message.role === "user" || message.role === "assistant"))
+        .filter((message) => !message.error && !message.streamError && (message.role === "user" || message.role === "assistant"))
         .map((message) => ({
           role: message.role,
           content: Array.isArray(message.content)
@@ -738,17 +764,29 @@ function TextChat({
         }))
         .filter((message) => message.content.trim());
 
-      const response = await chatWithCloud(
+      const response = await streamCloudChat(
         { ...cloud, apiKey: cloudKey },
         [{ role: "system", content: systemPrompt }, ...history, userMessage],
-        { temperature: textSettings?.temperature ?? 0.7, maxTokens: textSettings?.maxTokens || 1024 },
+        {
+          temperature: textSettings?.temperature ?? 0.7,
+          maxTokens: textSettings?.maxTokens || 1024,
+          signal: controller.signal,
+        },
+        (event) => {
+          if (event.type === "delta" && event.content) {
+            partial += event.content;
+            updateStreamingMessage();
+          }
+        },
       );
 
+      const content = partial || response.content;
+      if (!content.trim()) throw new Error("The model returned an empty reply. Try again.");
       const seconds = (performance.now() - started) / 1000;
-      const tokens = estimateTokens(response.content);
+      const tokens = Number(response.usage?.completion_tokens) || estimateTokens(content);
       const finalMessages = [...nextMessages, {
         role: "assistant",
-        content: response.content,
+        content,
         generationStats: {
           status: "complete",
           tokens,
@@ -759,17 +797,33 @@ function TextChat({
       }];
       setMessages(finalMessages);
       saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
-      if (voiceReply && response.content) speakReply(response.content);
+      if (voiceReply && content) speakReply(content);
     } catch (err) {
-      const finalMessages = [...nextMessages, {
-        role: "assistant",
-        content: `Error: ${err.message || String(err)}`,
-        error: true,
-      }];
-      setMessages(finalMessages);
-      saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+      const seconds = (performance.now() - started) / 1000;
+      if (err.name === "AbortError") {
+        const stoppedContent = partial.trim() ? partial : "Stopped before the model sent any text.";
+        const finalMessages = [...nextMessages, {
+          role: "assistant",
+          content: stoppedContent,
+          stopped: true,
+          generationStats: { status: "stopped", tokens: estimateTokens(partial), seconds, cloud: true },
+        }];
+        setMessages(finalMessages);
+        saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+      } else {
+        const finalMessages = [...nextMessages, {
+          role: "assistant",
+          content: partial,
+          streamError: err.message || String(err),
+          generationStats: { status: "error", tokens: estimateTokens(partial), seconds, cloud: true },
+        }];
+        setMessages(finalMessages);
+        saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+      }
     } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
       setIsBusy(false);
+      setTimeout(() => { followGenerationRef.current = false; }, 300);
     }
   };
 
@@ -1459,6 +1513,14 @@ function TextChat({
                           ) : (
                             <MarkdownRenderer content={displayContent} />
                           )}
+                          {message.generationStats?.status === "streaming" && (
+                            <span className="chat-stream-cursor" aria-label="The model is still writing" />
+                          )}
+                        </div>
+                      )}
+                      {message.streamError && (
+                        <div className="chat-stream-error" role="alert">
+                          {message.streamError}
                         </div>
                       )}
                       {message.role === "assistant" && Array.isArray(message.webSources) && message.webSources.length > 0 && (
@@ -1503,6 +1565,10 @@ function TextChat({
                             <><LoaderCircle size={11} className="progress-spinner" /> {message.generationStats.web ? "Searching web..." : message.generationStats.vision ? "Processing image..." : "Waiting for first token..."}</>
                           ) : message.generationStats.status === "streaming" ? (
                             <><span style={{ opacity: 0.7 }}>⚡</span> {message.generationStats.tokensPerSecond.toFixed(1)} tok/s</>
+                          ) : message.generationStats.status === "stopped" ? (
+                            <>Stopped <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens</>
+                          ) : message.generationStats.status === "error" ? (
+                            <>Incomplete <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens</>
                           ) : (
                             <>{message.generationStats.tokens} tokens <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>
                           )}
@@ -1671,7 +1737,7 @@ function TextChat({
               </div>
 
               <div className="chat-composer-toolbar-right">
-                {isBusy && status.ready && !cloudActive ? (
+                {isBusy && (status.ready || cloudActive) ? (
                   <button className="chat-composer-stop-btn" onClick={handleStopGeneration} title="Stop generation">
                     <Square size={15} fill="currentColor" />
                   </button>
