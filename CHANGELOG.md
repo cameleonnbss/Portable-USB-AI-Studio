@@ -4,6 +4,57 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.47.0] — 2026-12-13
+
+### Added
+
+- **A real first-run screen in Text Chat.** A fresh stick opens the chat, not an
+  empty box. When no model is ready, a three-step panel explains the path and
+  gives every step a button: choose a local model or an API key, test the
+  connection, send the first message.
+- **OpenAI-compatible API chat.** The panel accepts OpenAI, OpenRouter, Groq,
+  Mistral, or any custom `/v1` server. The key stays in the browser tab
+  (`sessionStorage`) and goes only to the URL the user typed.
+- **Connection test for both paths.** A local test sends a very short prompt to
+  llama.cpp. The API test sends one to the provider and reports the real reply.
+  Errors are plain: a refused key (401), a wrong URL or model (404), a server
+  that refuses the connection, a timeout, or an answer that is not an API
+  response.
+- `scripts/server/cloud-chat.cjs` and 10 tests (success, usage, 401, 404, HTML
+  answer, empty answer, timeout, refused connection, URL rules, normalization).
+
+### Changed
+
+- A fresh profile lands on **Text Chat**; the setup wizard no longer opens by
+  itself. It stays available in **Control Center** and `Ctrl/Cmd+K` for hardware
+  suggestions and permissions.
+- The top bar says **Cloud API** for a cloud model instead of “Model Loaded
+  (Text)”, and cloud replies are labelled **Cloud AI**.
+- README, TUTORIAL and CONTROL describe the first-chat path.
+
+### Fixed
+
+- An empty chat with no model was a dead end: it said “choose a GGUF” with no
+  download link, no test and no error details. The start panel replaces it.
+
+### Verified
+
+- `npm test`: 400/400.
+- Frontend build: passes.
+- Contrast audit: 310/310.
+- Browser (desktop 1280 × 900 and phone 360 × 710): fresh profile opens Text
+  Chat, no wizard, three steps and all buttons; “Open Model Manager” and “Keys
+  and settings” navigate; the panel returns.
+- Browser with a local mock OpenAI server: a refused port and a bad key each
+  show their exact message; a good key shows “Connected” and the reply sample;
+  “Send my first message” returns the mock answer and the panel disappears.
+
+### Not verified
+
+- A real GGUF model load and local test: the workspace has no model weights.
+- A real OpenAI/OpenRouter/Groq/Mistral key, and a real phone.
+- Streaming from a cloud provider. Cloud replies arrive as one block.
+
 ## [1.46.0] — 2026-12-12
 
 ### Security

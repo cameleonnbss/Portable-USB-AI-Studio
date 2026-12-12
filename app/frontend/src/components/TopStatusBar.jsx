@@ -57,7 +57,11 @@ function TopStatusBar({
     return number.toFixed(number >= 10 ? 0 : 1);
   };
 
+  const isCloudModel = typeof isLlmLoaded === "string" && isLlmLoaded.startsWith("Cloud:");
+  const cloudModelName = isCloudModel ? isLlmLoaded.slice("Cloud:".length).trim() : "";
+
   const getStatusText = () => {
+    if (isCloudModel) return "Cloud API";
     if (isLlmLoaded) return "Model Loaded (Text)";
     if (activeModel) return "Model Loaded (Image)";
     if (serverRunning) return "Server Active";
@@ -100,14 +104,14 @@ function TopStatusBar({
           <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>
             {getStatusText()}
           </span>
-          {(activeModel || (typeof isLlmLoaded === "string" && isLlmLoaded)) && (
+          {(activeModel || cloudModelName || (typeof isLlmLoaded === "string" && isLlmLoaded)) && (
             <>
               <span style={{ color: "var(--md-sys-color-outline-variant)" }}>|</span>
               <span 
                 style={{ color: "var(--md-sys-color-primary)", fontWeight: 700 }}
-                title={activeModel || isLlmLoaded}
+                title={activeModel || cloudModelName || isLlmLoaded}
               >
-                {truncateModelName(activeModel || isLlmLoaded)}
+                {truncateModelName(activeModel || cloudModelName || isLlmLoaded)}
               </span>
             </>
           )}

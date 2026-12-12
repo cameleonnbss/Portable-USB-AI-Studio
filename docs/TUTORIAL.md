@@ -13,6 +13,10 @@ A complete walkthrough: from first launch to advanced AI-agent workflows.
    - **macOS:** `./mac.sh` (run `chmod +x mac.sh` first)
 3. On first run the setup downloads a **portable Node.js** runtime and the **GPU/CPU backends** (stable-diffusion.cpp, llama.cpp, whisper.cpp, Kokoro). Everything is stored inside `app/` — nothing is installed system-wide.
 4. Your browser opens **http://localhost:1420**.
+5. The **Text Chat** opens first. If no model is configured, a three-step
+   panel asks you to choose a local model or an OpenAI-compatible API key,
+   test the connection, then send a first message. The setup wizard stays
+   available under **Control Center** and `Ctrl/Cmd+K`.
 
 > If nothing opens, look at the terminal window — it prints the URL and any errors.
 

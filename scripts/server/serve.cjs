@@ -37,6 +37,7 @@ const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
 const networkSecurity = require("./network-security.cjs");
+const cloudChat = require("./cloud-chat.cjs");
 const activityLib = require("./activity.cjs");
 const thumbnailLib = require("./thumbnails.cjs");
 const soundDesign = require("./sound-design.cjs");
@@ -11102,6 +11103,33 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
     await doLlmChat(req, res, body);
     return;
+  }
+
+  // OpenAI-compatible cloud chat. The key travels with the request and is
+  // never written to disk or to the log by this endpoint.
+  if (req.url === "/api/cloud/test" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const result = await cloudChat.testConnection(body);
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return json(res, err.httpStatus || 400, { ok: false, error: err.message || String(err), kind: err.kind || "request" });
+    }
+  }
+
+  if (req.url === "/api/cloud/chat" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const result = await cloudChat.chat(body, body.messages || [], {
+        maxTokens: body.maxTokens,
+        temperature: body.temperature,
+      });
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return json(res, err.httpStatus || 400, { ok: false, error: err.message || String(err), kind: err.kind || "request" });
+    }
   }
 
   // GET /api/llm/recommend — llmfit recommendations

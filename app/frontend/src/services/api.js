@@ -638,6 +638,29 @@ export async function chatWithLlm(messages, options = {}) {
   };
 }
 
+export async function testCloudConnection(config) {
+  const res = await fetch("/api/cloud/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(config),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid connection test.");
+}
+
+export async function chatWithCloud(config, messages, options = {}) {
+  const res = await fetch("/api/cloud/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...config,
+      messages,
+      maxTokens: options.maxTokens,
+      temperature: options.temperature,
+    }),
+  });
+  return await readJsonResponse(res, "The local server returned an invalid cloud chat response.");
+}
+
 export async function streamChatWithLlm(messages, options = {}, onToken = () => {}) {
   const fetchOpts = {
     method: "POST",

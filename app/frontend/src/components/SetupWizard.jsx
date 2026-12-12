@@ -4,9 +4,9 @@
  * Licensed under the MIT License — see the LICENSE file for details.
  */
 
-// First-run wizard. Opens once on a fresh stick, and any time from the Control
-// Center. Five steps: what this is, the language, the model shelf, what the
-// agent may do, and a checklist you can return to later.
+// Setup wizard. Opens from the Control Center. Five steps: what this is, the
+// language, the model shelf, what the agent may do, and a checklist you can
+// return to later. The first-run chat panel handles the first model or API key.
 
 import React, { useEffect, useState } from "react";
 import {

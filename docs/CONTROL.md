@@ -120,13 +120,15 @@ POST /api/agent/sessions/:id/permissions {"permissions":{"media.video":true},"mo
 
 ## 3. Setup wizard
 
-Opens once on a fresh stick (flag in `app/config/setup.json`), and any time from
-the Control Center or `Ctrl/Cmd+K` → "Setup wizard".
+Opens from the Control Center or `Ctrl/Cmd+K` → "Setup wizard" (flag in
+`app/config/setup.json`). A fresh stick lands on the three-step first-chat panel
+instead; the wizard stays the place for hardware suggestions and permissions.
 
 1. **Welcome** — hardware, installed components, repository link.
-2. **Models** — curated suggestions that fit this machine, one-click download.
-3. **Permissions** — the opt-in capabilities, with their risk level.
-4. **Ready** — a checklist that stays available in the Control Center.
+2. **Language** — the interface, chat suggestions and voice language.
+3. **Models** — curated suggestions that fit this machine, one-click download.
+4. **Permissions** — the opt-in capabilities, with their risk level.
+5. **Ready** — a checklist that stays available in the Control Center.
 
 Suggestions live in `scripts/server/orchestrator.cjs` (`SUGGESTIONS`) with
 known-good Hugging Face links, file sizes and a minimum RAM. Models that cannot

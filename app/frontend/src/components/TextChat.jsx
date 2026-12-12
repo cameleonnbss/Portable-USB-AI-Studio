@@ -5,16 +5,20 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
+  chatWithCloud,
+  chatWithLlm,
   getDownloadProgress,
   getLlmStatus,
   listLlmModels,
   streamChatWithLlm,
   startLlm,
   stopLlm,
+  testCloudConnection,
 } from "../services/api";
+import ChatStart from "./ChatStart";
 import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
@@ -161,6 +165,21 @@ function CopyMessageButton({ text, onError }) {
   );
 }
 
+const DEFAULT_CLOUD = {
+  provider: "openai",
+  baseUrl: "https://api.openai.com/v1",
+  model: "gpt-4o-mini",
+};
+
+function readCloudConfig() {
+  try {
+    const raw = sessionStorage.getItem("studio.cloud.config");
+    return raw ? { ...DEFAULT_CLOUD, ...JSON.parse(raw) } : DEFAULT_CLOUD;
+  } catch (_) {
+    return DEFAULT_CLOUD;
+  }
+}
+
 function TextChat({ 
   specs, 
   showAlert, 
@@ -177,6 +196,7 @@ function TextChat({
   setShowHistory,
   saveConversationState,
   setIsLlmLoaded,
+  onNavigate,
   plugins = null
 }) {
   // Subscribes to the interface language, so these labels switch instantly.
@@ -191,6 +211,18 @@ function TextChat({
   const [models, setModels] = useState([]);
   const [status, setStatus] = useState({ ready: false, running: false, settings: {} });
   const [selectedModel, setSelectedModel] = useState("");
+  const [cloud, setCloud] = useState(readCloudConfig);
+  const [cloudKey, setCloudKey] = useState(() => {
+    try { return sessionStorage.getItem("studio.cloud.key") || ""; } catch (_) { return ""; }
+  });
+  const [cloudActive, setCloudActive] = useState(() => {
+    try {
+      return sessionStorage.getItem("studio.cloud.active") === "1"
+        && Boolean(sessionStorage.getItem("studio.cloud.key"));
+    } catch (_) {
+      return false;
+    }
+  });
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [isBusy, setIsBusy] = useState(false);
@@ -209,9 +241,24 @@ function TextChat({
 
   useEffect(() => {
     if (setIsLlmLoaded) {
-      setIsLlmLoaded(status.ready ? (status.settings?.model || true) : false);
+      setIsLlmLoaded(status.ready ? (status.settings?.model || true) : cloudActive ? `Cloud: ${cloud.model || "API"}` : false);
     }
-  }, [status.ready, status.settings?.model, setIsLlmLoaded]);
+  }, [status.ready, status.settings?.model, cloudActive, cloud.model, setIsLlmLoaded]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem("studio.cloud.config", JSON.stringify(cloud)); } catch (_) {}
+  }, [cloud]);
+
+  useEffect(() => {
+    try {
+      if (cloudKey) sessionStorage.setItem("studio.cloud.key", cloudKey);
+      else sessionStorage.removeItem("studio.cloud.key");
+    } catch (_) {}
+  }, [cloudKey]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem("studio.cloud.active", cloudActive ? "1" : "0"); } catch (_) {}
+  }, [cloudActive]);
 
   const [showModelMenu, setShowModelMenu] = useState(false);
   const modelMenuRef = useRef(null);
@@ -548,6 +595,7 @@ function TextChat({
   }, [messages, isBusy, loadingModel]);
 
   const handleModelChange = async (filename) => {
+    setCloudActive(false);
     if (!filename) {
       if (status.ready) {
         setIsBusy(true);
@@ -614,6 +662,123 @@ function TextChat({
     setSelectedModel("");
   };
 
+  const testLocalModel = async () => {
+    if (!status.ready) return { ok: false, message: "Load a model first, then test it." };
+    const started = performance.now();
+    try {
+      const result = await chatWithLlm(
+        [{ role: "user", content: "Reply with the single word OK." }],
+        { temperature: 0, maxTokens: 8 },
+      );
+      const seconds = (performance.now() - started) / 1000;
+      return {
+        ok: true,
+        message: `The model answered in ${seconds.toFixed(1)} s.`,
+        detail: String(result.content || "").trim().slice(0, 160),
+      };
+    } catch (err) {
+      return { ok: false, message: err.message || String(err) };
+    }
+  };
+
+  const testCloudModel = async () => {
+    if (!cloudKey.trim()) return { ok: false, message: "Enter an API key first." };
+    try {
+      const result = await testCloudConnection({ ...cloud, apiKey: cloudKey });
+      return {
+        ok: true,
+        message: `The API answered in ${(Number(result.latencyMs || 0) / 1000).toFixed(1)} s.`,
+        detail: result.sample ? `Reply: ${result.sample}` : "",
+      };
+    } catch (err) {
+      return { ok: false, message: err.message || String(err) };
+    }
+  };
+
+  const sendCloudMessage = async (text) => {
+    if (!cloudKey.trim()) {
+      showAlert?.({ title: "API key needed", message: "Enter the API key again. The key stays in this tab only.", danger: true });
+      return;
+    }
+    if (attachments.length > 0) {
+      showAlert?.({ title: "Cloud chat is text only", message: "Remove the attached file or image, or switch to a local vision model." });
+      return;
+    }
+
+    let convId = activeConversationId;
+    let isNew = false;
+    if (!convId) {
+      convId = "chat_" + Date.now();
+      setActiveConversationId(convId);
+      isNew = true;
+    }
+
+    const userMessage = { role: "user", content: text };
+    const nextMessages = [...messages, userMessage];
+    const firstTitle = isNew ? (text.slice(0, 26) + (text.length > 26 ? "..." : "")) : null;
+    saveConversationState(convId, nextMessages, `cloud:${cloud.model}`, firstTitle);
+    setMessages([...nextMessages, {
+      role: "assistant",
+      content: "",
+      generationStats: { status: "starting", tokens: 0, seconds: 0, cloud: true },
+    }]);
+    setInput("");
+    setIsBusy(true);
+    const started = performance.now();
+
+    try {
+      const systemPrompt = textSettings?.systemPrompt || "You are a helpful AI assistant.";
+      const history = messages
+        .filter((message) => !message.error && (message.role === "user" || message.role === "assistant"))
+        .map((message) => ({
+          role: message.role,
+          content: Array.isArray(message.content)
+            ? message.content.map((item) => (item.type === "text" ? item.text : "[image]")).join("\n")
+            : String(message.content || ""),
+        }))
+        .filter((message) => message.content.trim());
+
+      const response = await chatWithCloud(
+        { ...cloud, apiKey: cloudKey },
+        [{ role: "system", content: systemPrompt }, ...history, userMessage],
+        { temperature: textSettings?.temperature ?? 0.7, maxTokens: textSettings?.maxTokens || 1024 },
+      );
+
+      const seconds = (performance.now() - started) / 1000;
+      const tokens = estimateTokens(response.content);
+      const finalMessages = [...nextMessages, {
+        role: "assistant",
+        content: response.content,
+        generationStats: {
+          status: "complete",
+          tokens,
+          tokensPerSecond: tokens / Math.max(0.1, seconds),
+          seconds,
+          cloud: true,
+        },
+      }];
+      setMessages(finalMessages);
+      saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+      if (voiceReply && response.content) speakReply(response.content);
+    } catch (err) {
+      const finalMessages = [...nextMessages, {
+        role: "assistant",
+        content: `Error: ${err.message || String(err)}`,
+        error: true,
+      }];
+      setMessages(finalMessages);
+      saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const sendFirstMessage = async () => {
+    const prompt = "Hello! Please introduce yourself in two sentences and tell me what you can help me with.";
+    if (cloudActive) return sendCloudMessage(prompt);
+    if (status.ready) return sendMessage(prompt);
+  };
+
   const handleNewChat = () => {
     setActiveConversationId(null);
   };
@@ -662,10 +827,12 @@ function TextChat({
     }
   };
 
-  const sendMessage = async () => {
-    const text = input.trim();
+  const sendMessage = async (overrideText) => {
+    const text = String(overrideText ?? input).trim();
     const hasAttachments = attachments.length > 0;
-    if ((!text && !hasAttachments) || isBusy || !status.ready) return;
+    if ((!text && !hasAttachments) || isBusy) return;
+    if (cloudActive) return sendCloudMessage(text);
+    if (!status.ready) return;
 
     let convId = activeConversationId;
     let isNew = false;
@@ -1036,7 +1203,7 @@ function TextChat({
                 title="Select GGUF Model"
               >
                 <span className="chat-model-select-label">
-                  {selectedModel ? selectedModel : "No model loaded (Select GGUF)"}
+                  {cloudActive ? `Cloud · ${cloud.model || "API"}` : selectedModel ? selectedModel : "No model loaded (Select GGUF)"}
                 </span>
                 <ChevronDown size={14} className={`chat-model-select-arrow ${showModelMenu ? "open" : ""}`} />
               </button>
@@ -1073,7 +1240,18 @@ function TextChat({
                 </div>
               )}
             </div>
-            {selectedModel && (!status.ready || status.settings?.model !== selectedModel) && !loadingModel && (
+            {cloudActive && (
+              <button
+                className="m3-btn m3-btn-outlined"
+                onClick={() => setCloudActive(false)}
+                disabled={isBusy}
+                title="Switch back to a local model"
+                style={{ height: "34px", padding: "0 10px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)", flexShrink: 0 }}
+              >
+                <Cloud size={13} /> Use local
+              </button>
+            )}
+            {!cloudActive && selectedModel && (!status.ready || status.settings?.model !== selectedModel) && !loadingModel && (
               <button
                 className="m3-btn m3-btn-filled"
                 onClick={() => handleModelChange(selectedModel)}
@@ -1180,7 +1358,28 @@ function TextChat({
             </div>
           ) : (
             <>
-              {messages.length === 0 && (
+              {messages.length === 0 && (cloudActive || !status.ready) && (
+                <ChatStart
+                  models={models}
+                  selectedModel={selectedModel}
+                  status={status}
+                  cloud={cloud}
+                  cloudKey={cloudKey}
+                  cloudActive={cloudActive}
+                  busy={isBusy}
+                  onCloudChange={(patch) => setCloud((current) => ({ ...current, ...patch }))}
+                  onCloudKeyChange={setCloudKey}
+                  onLoadModel={handleModelChange}
+                  onOpenModels={() => onNavigate?.("models")}
+                  onOpenSettings={() => onNavigate?.("settings")}
+                  onTestLocal={testLocalModel}
+                  onTestCloud={testCloudModel}
+                  onUseCloud={() => setCloudActive(true)}
+                  onSendFirst={sendFirstMessage}
+                />
+              )}
+
+              {messages.length === 0 && status.ready && !cloudActive && (
                 <div className="chat-empty">
                   <div className="chat-empty-icon">
                     <Bot size={30} />
@@ -1234,7 +1433,7 @@ function TextChat({
                     {/* Bubble + stats */}
                     <div className="chat-bubble-wrap">
                       <span className="chat-sender-label">
-                        {message.role === "user" ? "You" : "Local AI"}
+                        {message.role === "user" ? "You" : (message.generationStats?.cloud || cloudActive) ? "Cloud AI" : "Local AI"}
                       </span>
                       {message.role === "assistant" && displayReasoning && deepThinkEnabled && (
                         <ThinkingBlock
@@ -1377,8 +1576,8 @@ function TextChat({
                     sendMessage();
                   }
                 }}
-                placeholder={status.ready ? "Message your local model... (Shift+Enter for new line)" : "Select and load a GGUF model above to begin"}
-                disabled={!status.ready || isBusy}
+                placeholder={cloudActive ? "Message the API model... (Shift+Enter for new line)" : status.ready ? "Message your local model... (Shift+Enter for new line)" : "Choose a model or API above to begin"}
+                disabled={(!status.ready && !cloudActive) || isBusy}
                 rows={1}
               />
             </div>
@@ -1389,8 +1588,8 @@ function TextChat({
                 <button
                   className="chat-composer-attach-btn"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={!supportsVision || isBusy}
-                  title={supportsVision ? "Attach files or images" : visionStatus}
+                  disabled={!supportsVision || isBusy || cloudActive}
+                  title={cloudActive ? "Cloud chat is text only" : supportsVision ? "Attach files or images" : visionStatus}
                 >
                   <Paperclip size={17} />
                 </button>
@@ -1398,7 +1597,7 @@ function TextChat({
                 <button
                   className={`chat-composer-deepthink-btn web-search-btn ${useWebSearch ? "active" : ""}`}
                   onClick={() => setUseWebSearch((value) => !value)}
-                  disabled={!status.ready || isBusy}
+                  disabled={!status.ready || isBusy || cloudActive}
                   title={useWebSearch ? "Disable web search" : "Enable web search"}
                 >
                   <Globe2 size={14} />
@@ -1472,15 +1671,15 @@ function TextChat({
               </div>
 
               <div className="chat-composer-toolbar-right">
-                {isBusy && status.ready ? (
+                {isBusy && status.ready && !cloudActive ? (
                   <button className="chat-composer-stop-btn" onClick={handleStopGeneration} title="Stop generation">
                     <Square size={15} fill="currentColor" />
                   </button>
                 ) : (
                   <button
                     className="chat-composer-send-btn"
-                    onClick={sendMessage}
-                    disabled={(!input.trim() && attachments.length === 0) || !status.ready}
+                    onClick={() => sendMessage()}
+                    disabled={(!input.trim() && attachments.length === 0) || isBusy || (!status.ready && !cloudActive)}
                     title="Send message"
                   >
                     <Send size={17} />

@@ -351,6 +351,18 @@ Beyond the classic four workspaces, the studio now ships a full plugin ecosystem
 
 ---
 
+## 🚀 Your First Chat
+
+A fresh stick opens **Text Chat**, not an empty box. The start panel has three steps:
+
+1. **Choose a model or an API key** — download a local GGUF from the Model Manager, or connect an OpenAI-compatible API (OpenAI, OpenRouter, Groq, Mistral, or your own URL).
+2. **Test the connection** — a real, very short prompt. A bad key, a wrong URL or no network is shown in plain text, not a generic error.
+3. **Send your first message** — the reply appears in the chat and the conversation is saved.
+
+The API key stays in the browser tab and is sent only to the URL you entered. The setup wizard stays available in **Control Center** for hardware suggestions and permissions.
+
+---
+
 ## 📱 Phone & Network Access
 
 By default only this computer can open the studio (`http://localhost:1420`).

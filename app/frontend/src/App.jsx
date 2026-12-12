@@ -35,7 +35,7 @@ import {
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup, Target, Gauge, Sparkles,
 } from "lucide-react";
-import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getSetupWizard } from "./services/api";
+import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
 import "./App.css";
 import "./ui.css";
 
@@ -111,7 +111,7 @@ function App() {
   // Navigation — the last tab you used is restored on reload
   const [activeTab, setActiveTab] = useState(() => {
     try {
-      return localStorage.getItem("activeTab") || "generator";
+      return localStorage.getItem("activeTab") || "chat";
     } catch (_) {
       return "generator";
     }
@@ -123,21 +123,12 @@ function App() {
     } catch (_) {}
   }, [activeTab]);
 
-  // First-run setup wizard and the Jarvis panel live above every tab.
+  // The optional setup wizard and the Jarvis panel live above every tab.
   const [setupOpen, setSetupOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const wizard = await getSetupWizard();
-        const seen = localStorage.getItem("setup.wizard.seen") === "1";
-        if (!cancelled && wizard.firstRun && !seen) setSetupOpen(true);
-      } catch (_) {}
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  // The first-run chat panel handles the first model or API. The setup wizard
+  // stays available from Control Center and the command palette.
 
   const closeSetup = useCallback((finished) => {
     setSetupOpen(false);
@@ -1010,6 +1001,7 @@ function App() {
             setShowHistory={setShowHistory}
             saveConversationState={saveConversationState}
             setIsLlmLoaded={setIsLlmLoaded}
+            onNavigate={setActiveTab}
             plugins={plugins}
           />
         </div>
