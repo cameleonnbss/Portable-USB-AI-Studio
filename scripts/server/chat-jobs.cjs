@@ -145,7 +145,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
       partialSavedAt: 0,
       lastPartialAt: 0,
       hasPartial: false,
-      control: { cancelled: false },
+      control: { cancelled: false, listeners: new Set() },
     };
     jobs.set(id, job);
 
@@ -189,6 +189,17 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
           },
           {
             isCancelled: () => job.control.cancelled,
+            // The server calls this the moment Stop arrives, so the upstream
+            // model request is destroyed without waiting for the next poll.
+            onCancel: (handler) => {
+              if (typeof handler !== "function") return () => {};
+              if (job.control.cancelled) {
+                try { handler(); } catch (_) {}
+                return () => {};
+              }
+              job.control.listeners.add(handler);
+              return () => job.control.listeners.delete(handler);
+            },
             onDelta: (text, fullText) => {
               if (job.control.cancelled) return;
               if (typeof fullText === "string") job.content = fullText.slice(0, MAX_CONTENT_CHARS);
@@ -225,6 +236,8 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
         job.finishedAt = now();
         job.updatedAt = job.finishedAt;
         if (job.hasPartial) partialSnapshot(job.control.cancelled ? "stopped" : "interrupted");
+      } finally {
+        job.control.listeners.clear();
       }
     };
 
@@ -257,6 +270,10 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
       job.status = "cancelled";
       job.finishedAt = now();
       job.updatedAt = job.finishedAt;
+      for (const handler of [...job.control.listeners]) {
+        try { handler(); } catch (_) {}
+      }
+      job.control.listeners.clear();
     }
     return publicSnapshot(job);
   }

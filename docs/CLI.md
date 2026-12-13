@@ -50,6 +50,7 @@ Options:
 | Option | Applies to | Meaning |
 |---|---|---|
 | `--port <n>` | serve, status | Force the port (default 1420, next free up to 1469) |
+| `--profile <name>` | serve | Separate chats, settings and models for one user (`app/profiles/<name>/`) |
 | `--no-browser` | serve | Do not open a browser (also `STUDIO_NO_BROWSER=1`) |
 | `--json` | status, models, version, where, update | Machine-readable output |
 | `--kind image\|text\|speech\|tts\|openvino` | models | Filter by model kind |
@@ -75,7 +76,23 @@ STUDIO_ROOT=/media/usb/studio ./studio serve --port 8080 --no-browser
 
 # Only the GGUF text models
 ./studio models --kind text
+
+# Two people share the same USB key without sharing anything
+./studio serve --profile alice --port 1420 --no-browser
+./studio serve --profile bob   --port 1421 --no-browser
 ```
+
+## Two users on one stick
+
+`--profile <name>` (or `STUDIO_PROFILE=<name>`) gives one person a private
+folder: `app/profiles/<name>/config`, `chat-history`, `llm-models` and `models`.
+The other profile cannot list or open those conversations, settings or models.
+Without a profile the studio keeps the classic shared folders (`app/config`,
+`app/chat-history`, `app/llm-models`), so an existing stick still works.
+
+Run one studio per profile at the same time, on different ports. The profile
+name accepts 1–32 letters, numbers, dashes or underscores. `GET /api/profile`
+shows the active profile.
 
 `studio status` exits with code `1` when nothing is running, and `studio` exits
 with code `2` for an unknown command, so it is safe in scripts.

@@ -4,6 +4,55 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.64.0] — 2026-12-13
+
+### Two users on one stick, a stop that stops, and a stable test browser
+
+- **The test browser no longer closes on Appearance.** Expanding **Apparence &
+  Thèmes** killed the headless Chromium with `FATAL
+  SkFontMgr_FontConfigInterface` because the machine had no font configuration.
+  The test browser now loads fontconfig and DejaVu fonts from a local folder.
+  All **10 themes** were clicked one by one and captured on the running app:
+  Light Default, Nord Light, Sakura Blossom, Dark Default, Dracula Classic,
+  Cyberpunk Neon, Emerald Forest, OLED Pitch Black, Liquid Glass and Liquid
+  Glass Light. Each screenshot shows the new background and accent colour.
+  Proof: `shots/appearance-panel-1.64.png` and `shots/theme-*-1.64.png`.
+- **Stop cuts the model in under one second.** The Stop button now tells the
+  job manager at once and the upstream llama.cpp request is destroyed without
+  waiting for a 250 ms poll. Measured on a real 0.5B generation: **45 ms** from
+  click to the **Stopped** message in the page, and **46 ms** to the server job
+  status `cancelled`. The partial answer stayed at **211 characters** and did not
+  grow during the next 1.5 seconds. New test:
+  `scripts/tests/chat-stop.test.cjs`. Proof: `shots/stop-button-1.64.png`.
+- **Two users, one USB key, nothing shared.** `studio serve --profile alice`
+  keeps chats, settings, text models and image models in
+  `app/profiles/alice/`; another profile uses its own folder. A real two-server
+  test with `alice` and `bob` on the same root proved that Bob sees **0**
+  conversations, **0** models and **no** settings from Alice, and the reverse.
+  New test: `scripts/tests/profiles.test.cjs`; module:
+  `scripts/server/profiles.cjs`.
+- **A daily backup that rotates itself.** The studio writes one settings + chat
+  backup per day to `app/backups/auto/`, keeps the newest **three** and deletes
+  the older ones. A five-day test with a fixed clock left exactly the files for
+  days 3, 4 and 5, and every kept archive contained the conversation. New test:
+  `scripts/tests/auto-backup.test.cjs`; module:
+  `scripts/server/auto-backup.cjs`. The Settings screen shows the automatic
+  backups: `shots/screen-backup-auto-1.64.png`.
+- **Captured screens that had no picture.** The real running app now has
+  screenshots for Text to Speech, Gallery, Terminal, AI Agents, Studio Agent,
+  Code Agent, Music Studio, Speech Transcriber, Coach Studio, Control Center,
+  Model Manager, Server, Install & History, Plugins and Backup settings:
+  `shots/screen-*-1.64.png`.
+- Existing behaviour was rechecked: closed-tab recovery, message editing and
+  model deletion tests still pass.
+
+### Checks
+
+- `npm test`: **558 passed, 0 failed** (6 new tests: profile names, two profiles
+  end to end, daily backup rotation, profile backup, stop latency, same-day
+  backup deduplication).
+- `npm run build` in `app/frontend`: success.
+
 ## [1.63.0] — 2026-12-13
 
 ### A studio that survives a closed tab, a new computer and an offline file

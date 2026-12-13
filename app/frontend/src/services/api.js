@@ -188,7 +188,13 @@ export async function undoConversationCleanup(token) {
 export async function getBackupInfo() {
   const res = await fetch("/api/backup/info");
   const data = await readJsonResponse(res, "The local server returned invalid backup data.");
-  return data.backup;
+  return { ...data.backup, automatic: data.automatic || null };
+}
+
+export async function getProfileInfo() {
+  const res = await fetch("/api/profile");
+  const data = await readJsonResponse(res, "The local server returned invalid profile data.");
+  return data;
 }
 
 // Returns the archive as a Blob plus the filename the server suggested.

@@ -28,6 +28,7 @@ import {
   exportBackup,
   importBackup,
   getVersionInfo,
+  getProfileInfo,
   getUpdateStatus,
   checkForUpdates,
   applyUpdate,
@@ -343,6 +344,7 @@ function Settings({
 
   // ─── Backup & Restore ───
   const [backupInfo, setBackupInfo] = useState(null);
+  const [profileInfo, setProfileInfo] = useState(null);
   const [backupBusy, setBackupBusy] = useState("");
   const [restoreFile, setRestoreFile] = useState(null);
   const [restorePreview, setRestorePreview] = useState(null);
@@ -475,6 +477,7 @@ function Settings({
 
   useEffect(() => {
     loadBackupInfo();
+    getProfileInfo().then(setProfileInfo).catch(() => setProfileInfo(null));
   }, [loadBackupInfo]);
 
   const handleExportBackup = useCallback(async (scope) => {
@@ -1749,6 +1752,30 @@ function Settings({
                     <DownloadCloud size={16} />
                     {tr("Create a backup")}
                   </div>
+                  {backupInfo?.automatic && (
+                    <div
+                      className="settings-option-desc"
+                      style={{
+                        display: "flex",
+                        gap: "8px",
+                        alignItems: "flex-start",
+                        padding: "10px 12px",
+                        marginBottom: "12px",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "10px",
+                        background: "var(--md-sys-color-surface-container-low)",
+                      }}
+                    >
+                      <DatabaseBackup size={15} style={{ marginTop: "2px", flexShrink: 0 }} />
+                      <span>
+                        {tr("Automatic daily backup")}: {backupInfo.automatic.backups.length} {tr("kept")}
+                        {backupInfo.automatic.backups.length > 0
+                          ? ` (${backupInfo.automatic.backups.map((item) => item.day).join(", ")})`
+                          : ""}
+                        . {tr("One backup per day, the newest three kept.")}
+                      </span>
+                    </div>
+                  )}
                   {scopes.length === 0 ? (
                     <span className="settings-option-desc">{tr("Reading workspace data…")}</span>
                   ) : (
@@ -2321,6 +2348,12 @@ function Settings({
         <p className="workspace-subtitle">
           {translate("settings.subtitle")}
         </p>
+        {profileInfo?.profile?.id && (
+          <div className="settings-option-desc" style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "10px" }}>
+            <span className="settings-value-badge">{tr("Profile")}: {profileInfo.profile.id}</span>
+            <span>{tr("This profile has its own conversations, models and settings.")}</span>
+          </div>
+        )}
         <div
           className="settings-language-quick"
           style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}

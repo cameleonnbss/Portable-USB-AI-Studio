@@ -21,8 +21,11 @@ const crypto   = require("crypto");
 const zlib     = require("zlib");
 const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
-const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
+const backupLib = require("./backup.cjs");
+const { createBackup, restoreBackup, getBackupOverview } = backupLib;
 const uiSettingsStore = require("./ui-settings.cjs");
+const profiles = require("./profiles.cjs");
+const autoBackup = require("./auto-backup.cjs");
 const { createChatJobManager } = require("./chat-jobs.cjs");
 const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
@@ -137,6 +140,26 @@ const ROOT = process.env.STUDIO_ROOT
 const DIST = IS_PACKAGED
   ? path.join(__dirname, "..", "..", "app", "dist")
   : path.join(ROOT, "app", "dist");
+// Separate users on one USB key: every chat, setting and model folder below
+// comes from this profile. Without STUDIO_PROFILE the classic shared layout is
+// used, so an existing stick keeps working.
+let activeProfile;
+try {
+  activeProfile = profiles.resolveProfile(ROOT);
+} catch (err) {
+  console.error(`  [profile] ${err.message}`);
+  process.exit(1);
+}
+profiles.ensureProfileDirs(activeProfile);
+const BACKUP_AREAS = activeProfile.backupAreas
+  ? [
+      ...activeProfile.backupAreas,
+      ...backupLib.AREAS.filter((area) => area.scopes.includes("workspace") && !["config", "chatHistory"].includes(area.key)),
+    ]
+  : null;
+const BACKUP_MODEL_DIRS = activeProfile.isolated
+  ? [activeProfile.llmModelsDisplay, activeProfile.imageModelsDisplay]
+  : undefined;
 const TOOLS   = path.join(ROOT, "app", "tools");
 // Shipped code (workers, python scripts) is not data: with STUDIO_ROOT pointing
 // at a USB folder it still lives beside the program, and a packaged build may
@@ -191,12 +214,12 @@ function refreshImageBackend() {
   if (!BACKEND_PATH || !fs.existsSync(BACKEND_PATH)) BACKEND_PATH = resolveImageBackend();
   return BACKEND_PATH;
 }
-const MODELS  = path.join(ROOT, "app", "models");
+const MODELS  = activeProfile.imageModels;
 if (!fs.existsSync(MODELS)) {
   fs.mkdirSync(MODELS, { recursive: true });
 }
-const LLM_MODELS = path.join(ROOT, "app", "llm-models");
-const LLM_MODELS_DISPLAY = "app/llm-models";
+const LLM_MODELS = activeProfile.llmModels;
+const LLM_MODELS_DISPLAY = activeProfile.llmModelsDisplay;
 if (!fs.existsSync(LLM_MODELS)) {
   fs.mkdirSync(LLM_MODELS, { recursive: true });
 }
@@ -208,7 +231,7 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
   return pathInside(absPath, dir) ? path.basename(absPath) : absPath;
 }
 
-const CHAT_HISTORY = path.join(ROOT, "app", "chat-history");
+const CHAT_HISTORY = activeProfile.chatHistory;
 const CLEANUP_TRASH = path.join(ROOT, "app", "cleanup-trash");
 const MAX_CHAT_CONVERSATIONS = 100;
 if (!fs.existsSync(CHAT_HISTORY)) {
@@ -230,7 +253,7 @@ const LLM_BACKEND_PATHS = {
 };
 const LLM_CONFIG_DIR = process.env.STUDIO_CONFIG_DIR
   ? path.resolve(process.env.STUDIO_CONFIG_DIR)
-  : path.join(ROOT, "app", "config");
+  : activeProfile.configDir;
 const LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
 const LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
 if (!fs.existsSync(LLM_CONFIG_DIR)) {
@@ -10371,12 +10394,17 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
     request.end();
 
     // Cancelling the job in the UI must stop the model, not only the display.
+    // The manager calls this handler the instant Stop arrives; the timer is a
+    // fallback for a job that was already flagged before it registered.
+    const stopUpstream = () => {
+      if (finished) return;
+      try { request.destroy(new Error("Generation cancelled")); } catch (_) {}
+      fail(new Error("Generation cancelled"));
+    };
+    callbacks.onCancel?.(stopUpstream);
     cancelTimer = setInterval(() => {
-      if (callbacks.isCancelled?.()) {
-        request.destroy(new Error("Generation cancelled"));
-        fail(new Error("Generation cancelled"));
-      }
-    }, 250);
+      if (callbacks.isCancelled?.()) stopUpstream();
+    }, 100);
     cancelTimer.unref?.();
   });
 }
@@ -10527,7 +10555,32 @@ async function handleRequest(req, res) {
       platform: process.platform,
       arch: process.arch,
       root: ROOT,
+      profile: { id: activeProfile.id, label: activeProfile.label, isolated: activeProfile.isolated },
       updatesDir: updater.updateRoot(ROOT),
+    });
+  }
+
+  // GET /api/profile — which isolated user this studio serves.
+  if (req.url === "/api/profile" && req.method === "GET") {
+    return json(res, 200, {
+      ok: true,
+      profile: {
+        id: activeProfile.id,
+        label: activeProfile.label,
+        isolated: activeProfile.isolated,
+        modelsFolder: LLM_MODELS_DISPLAY,
+        historyFolder: path.relative(ROOT, CHAT_HISTORY).split(path.sep).join("/"),
+      },
+      profiles: profiles.listProfiles(ROOT),
+    });
+  }
+
+  // GET /api/profiles — the users found on this stick.
+  if (req.url === "/api/profiles" && req.method === "GET") {
+    return json(res, 200, {
+      ok: true,
+      active: activeProfile.id,
+      profiles: profiles.listProfiles(ROOT),
     });
   }
 
@@ -12482,13 +12535,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET/POST /api/settings/ui — settings that must survive a closed browser,
   // another browser or a copied studio folder.
   if (req.url === "/api/settings/ui" && req.method === "GET") {
-    return json(res, 200, { ok: true, settings: uiSettingsStore.readUiSettings(ROOT) });
+    return json(res, 200, { ok: true, settings: uiSettingsStore.readUiSettingsAt(LLM_CONFIG_DIR) });
   }
   if (req.url === "/api/settings/ui" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
-      const settings = uiSettingsStore.writeUiSettings(ROOT, body.settings || body);
+      const settings = uiSettingsStore.writeUiSettingsAt(LLM_CONFIG_DIR, body.settings || body);
       return json(res, 200, { ok: true, settings });
     } catch (err) {
       console.error("  [api] Failed to save UI settings:", err);
@@ -12499,7 +12552,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/backup/info — what a backup would contain, per scope
   if (req.url === "/api/backup/info" && req.method === "GET") {
     try {
-      return json(res, 200, { ok: true, backup: getBackupOverview(ROOT) });
+      return json(res, 200, {
+        ok: true,
+        backup: getBackupOverview(ROOT, { areas: BACKUP_AREAS, modelDirs: BACKUP_MODEL_DIRS }),
+        automatic: autoBackup.getAutoBackupStatus(ROOT),
+      });
     } catch (err) {
       console.error("  [api] Backup overview failed:", err);
       return json(res, 500, { ok: false, error: err.message });
@@ -12513,7 +12570,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     try {
       const scope = ["config", "workspace", "everything"].includes(body.scope) ? body.scope : "config";
       const uiSettings = body.uiSettings && typeof body.uiSettings === "object" ? body.uiSettings : null;
-      const archive = createBackup(ROOT, { scope, uiSettings });
+      const archive = createBackup(ROOT, { scope, uiSettings, areas: BACKUP_AREAS, modelDirs: BACKUP_MODEL_DIRS });
       console.log(`  [api] Backup exported (${scope}): ${archive.fileCount} file(s), ${formatBytes(archive.archiveBytes)}`);
       res.writeHead(200, {
         "Content-Type": "application/gzip",
@@ -12535,7 +12592,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
       const requestedScope = parsed.searchParams.get("scope");
       const scope = ["config", "workspace", "everything"].includes(requestedScope) ? requestedScope : "config";
-      const archive = createBackup(ROOT, { scope });
+      const archive = createBackup(ROOT, { scope, areas: BACKUP_AREAS, modelDirs: BACKUP_MODEL_DIRS });
       console.log(`  [api] Backup exported (${scope}): ${archive.fileCount} file(s), ${formatBytes(archive.archiveBytes)}`);
       res.writeHead(200, {
         "Content-Type": "application/gzip",
@@ -12574,7 +12631,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         out.on("finish", resolve);
         req.pipe(out);
       });
-      const result = restoreBackup(ROOT, fs.readFileSync(tempPath), { dryRun });
+      const result = restoreBackup(ROOT, fs.readFileSync(tempPath), { dryRun, areas: BACKUP_AREAS });
       console.log(`  [api] Backup ${dryRun ? "inspected" : "restored"}: ${result.restoredCount} file(s)${dryRun ? "" : " written"}`);
       return json(res, 200, result);
     } catch (err) {
@@ -14412,7 +14469,15 @@ const startupNetwork = readNetworkAccess();
 serverHost = process.env.STUDIO_HOST || (startupNetwork.enabled ? "0.0.0.0" : "127.0.0.1");
 server.listen(PORT_FRONTEND, serverHost, () => {
   console.log(`  [startup] HTTP ready in ${Date.now() - BOOT_STARTED_AT} ms.`);
+  if (activeProfile.isolated) console.log(`  [profile] ${activeProfile.id} — conversations, settings and models stay in ${activeProfile.root}`);
   logListening();
+
+  // One small backup per day, three kept. A failure never blocks the studio.
+  autoBackup.startDailyBackup(ROOT, {
+    areas: BACKUP_AREAS,
+    modelDirs: BACKUP_MODEL_DIRS,
+    initialDelayMs: 5000,
+  });
 
   // Do not auto-start backend; wait for selection from the Web UI
   console.log("  [backend] Ready. Waiting for model load request from the webapp...");

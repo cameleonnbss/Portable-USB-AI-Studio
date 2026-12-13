@@ -22,6 +22,10 @@ function settingsPath(projectRoot) {
   return path.join(projectRoot, "app", "config", UI_SETTINGS_FILE);
 }
 
+function settingsPathInConfigDir(configDir) {
+  return path.join(configDir, UI_SETTINGS_FILE);
+}
+
 function clampNumber(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
@@ -102,8 +106,8 @@ function sanitizeUiSettings(value = {}) {
   return saved;
 }
 
-function readUiSettings(projectRoot) {
-  const filePath = settingsPath(projectRoot);
+function readUiSettingsAt(configDir) {
+  const filePath = settingsPathInConfigDir(configDir);
   try {
     const raw = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw);
@@ -115,13 +119,17 @@ function readUiSettings(projectRoot) {
   }
 }
 
+function readUiSettings(projectRoot) {
+  return readUiSettingsAt(path.join(projectRoot, "app", "config"));
+}
+
 /**
  * Merge a patch into the stored settings. Returns the saved object. A write
  * error is thrown so the caller can tell the user instead of pretending the
  * choice is saved.
  */
-function writeUiSettings(projectRoot, patch = {}) {
-  const current = readUiSettings(projectRoot);
+function writeUiSettingsAt(configDir, patch = {}) {
+  const current = readUiSettingsAt(configDir);
   const cleanPatch = sanitizeUiSettings(patch);
   const merged = sanitizeUiSettings({ ...current, ...cleanPatch });
   // An unchanged save (for example the interface echo after a restore) must
@@ -135,12 +143,16 @@ function writeUiSettings(projectRoot, patch = {}) {
   if (Buffer.byteLength(serialized, "utf8") > MAX_SETTINGS_BYTES) {
     throw new Error("UI settings are too large to save.");
   }
-  const filePath = settingsPath(projectRoot);
+  const filePath = settingsPathInConfigDir(configDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const temp = `${filePath}.save-tmp`;
   fs.writeFileSync(temp, serialized, "utf8");
   fs.renameSync(temp, filePath);
   return merged;
+}
+
+function writeUiSettings(projectRoot, patch = {}) {
+  return writeUiSettingsAt(path.join(projectRoot, "app", "config"), patch);
 }
 
 function applyUiSettingsFile(projectRoot, input, options = {}) {
@@ -150,8 +162,9 @@ function applyUiSettingsFile(projectRoot, input, options = {}) {
   } catch (_) {
     return { ok: false, error: "The settings file is not valid JSON." };
   }
-  const settings = { ...readUiSettings(projectRoot), ...sanitizeUiSettings(parsed) };
-  if (!options.dryRun) writeUiSettings(projectRoot, settings);
+  const configDir = options.configDir || path.join(projectRoot, "app", "config");
+  const settings = { ...readUiSettingsAt(configDir), ...sanitizeUiSettings(parsed) };
+  if (!options.dryRun) writeUiSettingsAt(configDir, settings);
   return { ok: true, settings: { ...settings, savedAt: options.dryRun ? settings.savedAt : undefined } };
 }
 
@@ -162,7 +175,9 @@ module.exports = {
   LANGUAGES,
   sanitizeUiSettings,
   readUiSettings,
+  readUiSettingsAt,
   writeUiSettings,
+  writeUiSettingsAt,
   applyUiSettingsFile,
   settingsPath,
 };

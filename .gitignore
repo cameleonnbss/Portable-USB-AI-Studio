@@ -21,6 +21,8 @@ app/tools/
 # ---- User data / personal content ----
 app/chat-history/
 app/config/
+app/profiles/
+app/backups/
 app/outputs/
 app/tts-outputs/
 app/transcriptions/

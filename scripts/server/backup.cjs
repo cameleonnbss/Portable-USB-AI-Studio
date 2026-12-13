@@ -43,9 +43,9 @@ const UI_SETTINGS_ENTRY = "app/config/ui-settings.json";
 
 // The model files themselves stay on the stick, but the new copy must know
 // what to download again. Only names, sizes and dates travel.
-function listModels(projectRoot) {
+function listModels(projectRoot, dirs = ["app/llm-models", "app/models"]) {
   const models = [];
-  for (const dir of ["app/llm-models", "app/models"]) {
+  for (const dir of dirs) {
     const root = path.join(projectRoot, dir);
     let dirents;
     try {
@@ -60,7 +60,7 @@ function listModels(projectRoot) {
         const info = fs.statSync(path.join(root, dirent.name));
         models.push({
           name: dirent.name,
-          folder: dir.replace("app/", ""),
+          folder: dir.startsWith("app/") ? dir.slice(4) : dir,
           sizeBytes: info.size,
           modifiedAt: info.mtime.toISOString(),
         });
@@ -242,9 +242,10 @@ function areaBytes(projectRoot, area) {
 
 // ── public API ───────────────────────────────────────────────────────────────
 
-function getBackupOverview(projectRoot) {
-  const configOnly = AREAS.filter((area) => area.scopes.includes("config"));
-  const workspace = AREAS.filter((area) => area.scopes.includes("workspace"));
+function getBackupOverview(projectRoot, options = {}) {
+  const availableAreas = Array.isArray(options.areas) ? options.areas : AREAS;
+  const configOnly = availableAreas.filter((area) => area.scopes.includes("config"));
+  const workspace = availableAreas.filter((area) => area.scopes.includes("workspace"));
   const summarize = (areas) => {
     const details = areas.map((area) => areaBytes(projectRoot, area));
     return {
@@ -253,25 +254,22 @@ function getBackupOverview(projectRoot) {
       areas: details,
     };
   };
-  const everything = getBackupScopesForOverview();
+  const everything = availableAreas.filter((area) => area.scopes.includes("everything"));
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     scopes: [
-      { id: "everything", label: "Everything for a new copy", description: "Conversations, settings, interface preferences and the model list in one file. Model weights are listed, not included.", ...summarize([...everything]), modelCount: listModels(projectRoot).length },
+      { id: "everything", label: "Everything for a new copy", description: "Conversations, settings, interface preferences and the model list in one file. Model weights are listed, not included.", ...summarize([...everything]), modelCount: listModels(projectRoot, options.modelDirs).length },
       { id: "config", label: "Settings only", description: "Settings, plugins, model history and chat conversations.", ...summarize(configOnly) },
       { id: "workspace", label: "Settings + generated media", description: "Adds images, transcriptions, TTS audio and videos. Model weights are never included.", ...summarize(workspace) },
     ],
   };
 }
 
-function getBackupScopesForOverview() {
-  return AREAS.filter((area) => area.scopes.includes("everything"));
-}
-
 function createBackup(projectRoot, options = {}) {
   const scope = SCOPES.includes(options.scope) ? options.scope : "config";
-  const areas = AREAS.filter((area) => area.scopes.includes(scope));
+  const availableAreas = Array.isArray(options.areas) ? options.areas : AREAS;
+  const areas = availableAreas.filter((area) => area.scopes.includes(scope));
   const collected = [];
   const stats = { totalBytes: 0, skipped: [] };
   const uiSettings = options.uiSettings && typeof options.uiSettings === "object" ? options.uiSettings : null;
@@ -291,14 +289,14 @@ function createBackup(projectRoot, options = {}) {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     scope,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(options.now || Date.now()).toISOString(),
     app: "Uncensored AI Studio",
     host: { platform: process.platform, arch: process.arch, node: process.version },
     areas: areas.map((area) => area.key),
     fileCount: files.length + (uiSettings ? 1 : 0),
     totalBytes: stats.totalBytes + (uiSettings ? Buffer.byteLength(JSON.stringify(uiSettings), "utf8") : 0),
     skipped: stats.skipped,
-    models: scope === "everything" ? listModels(projectRoot) : [],
+    models: scope === "everything" ? listModels(projectRoot, options.modelDirs) : [],
     uiSettingsIncluded: Boolean(uiSettings),
   };
 
@@ -340,8 +338,8 @@ function normalizeEntryPath(name) {
   return normalized;
 }
 
-function restoreAreaFor(entryPath) {
-  return AREAS.find((area) => area.restore && entryPath.startsWith(`${area.dir}/`)) || null;
+function restoreAreaFor(entryPath, areas = AREAS) {
+  return areas.find((area) => area.restore && entryPath.startsWith(`${area.dir}/`)) || null;
 }
 
 function parseArchive(input) {
@@ -374,7 +372,8 @@ function parseArchive(input) {
   return { entries, manifest };
 }
 
-function inspectBackup(input) {
+function inspectBackup(input, options = {}) {
+  const areas = Array.isArray(options.areas) ? options.areas : AREAS;
   const { entries, manifest } = parseArchive(input);
   const files = [];
   const ignored = [];
@@ -382,7 +381,7 @@ function inspectBackup(input) {
   for (const entry of entries) {
     if (entry.name === MANIFEST_NAME) continue;
     const entryPath = normalizeEntryPath(entry.name);
-    const area = entryPath ? restoreAreaFor(entryPath) : null;
+    const area = entryPath ? restoreAreaFor(entryPath, areas) : null;
     if (!entryPath || !area || (entry.type !== "0" && entry.type !== "\0")) {
       ignored.push(entry.name);
       continue;
@@ -404,6 +403,7 @@ function inspectBackup(input) {
 
 function restoreBackup(projectRoot, input, options = {}) {
   const dryRun = options.dryRun === true;
+  const areas = Array.isArray(options.areas) ? options.areas : AREAS;
   const { entries, manifest } = parseArchive(input);
   const restored = [];
   const ignored = [];
@@ -419,7 +419,7 @@ function restoreBackup(projectRoot, input, options = {}) {
   }
 
   if (!dryRun) {
-    for (const area of AREAS) {
+    for (const area of areas) {
       if (!area.restore) continue;
       try { fs.mkdirSync(path.join(projectRoot, area.dir), { recursive: true }); } catch (_) {}
     }
@@ -428,7 +428,7 @@ function restoreBackup(projectRoot, input, options = {}) {
   for (const entry of entries) {
     if (entry.name === MANIFEST_NAME) continue;
     const entryPath = normalizeEntryPath(entry.name);
-    const area = entryPath ? restoreAreaFor(entryPath) : null;
+    const area = entryPath ? restoreAreaFor(entryPath, areas) : null;
     if (!entryPath || !area || (entry.type !== "0" && entry.type !== "\0")) {
       ignored.push(entry.name);
       continue;

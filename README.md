@@ -452,6 +452,11 @@ cd portable-ai-studio
 ./studio update check          # is a newer release out?
 ```
 
+Two people can share one USB key: `./studio serve --profile alice` and
+`./studio serve --profile bob --port 1421` keep separate conversations,
+settings and model folders under `app/profiles/<name>/`. Without `--profile`
+the classic shared layout is used, so existing sticks keep working.
+
 Windows uses `studio.cmd` instead of `./studio`. Both need Node.js 18+; the single executable does not. `--json` on `status`, `models`, `version`, `where` and `update` makes the output scriptable. `STUDIO_ROOT` keeps the data somewhere else (a USB stick, a NAS mount).
 
 Two Python helpers ship with it: `tools/python/studio_report.py` prints an inventory (models, media, backends, free space) and `tools/python/hf_download.py` downloads Hugging Face files with resume support.

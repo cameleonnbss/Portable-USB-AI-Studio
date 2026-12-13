@@ -20,6 +20,7 @@ const fs = require("fs");
 const { spawn } = require("child_process");
 const runtime = require("./runtime.cjs");
 const cli = require("./cli.cjs");
+const profiles = require("../server/profiles.cjs");
 const updater = require("../server/updater.cjs");
 const { VERSION } = require("../version.cjs");
 
@@ -51,6 +52,16 @@ function applyStagedUpdate(dataRoot) {
 
 async function startStudio(argv) {
   const { flags } = runtime.parseArgs(argv);
+  const requestedProfile = flags.profile !== undefined ? flags.profile : process.env.STUDIO_PROFILE;
+  if (requestedProfile !== undefined && requestedProfile !== true) {
+    const id = profiles.normalizeProfileId(requestedProfile);
+    if (!id) {
+      console.error(`  Profile "${requestedProfile}" is not valid. Use 1-32 letters, numbers, dashes or underscores (for example: alice).`);
+      process.exitCode = 2;
+      return;
+    }
+    process.env.STUDIO_PROFILE = id;
+  }
   const noBrowser = flags["no-browser"] === true || process.env.STUDIO_NO_BROWSER === "1";
   const requestedPort = Number(flags.port || process.env.PORT || 0);
 
@@ -90,6 +101,9 @@ async function startStudio(argv) {
   const port = process.env.PORT && await runtime.isPortFree(preferred) ? preferred : await runtime.pickPort(preferred);
   process.env.PORT = String(port);
   console.log(`  Data folder: ${dataRoot}`);
+  if (process.env.STUDIO_PROFILE) {
+    console.log(`  Profile    : ${process.env.STUDIO_PROFILE} (separate chats, settings and models)`);
+  }
   console.log(`  Studio URL : http://localhost:${port}`);
   console.log("  CLI       : studio help   (status, models, update)");
 

@@ -42,13 +42,13 @@ Mettez le fichier dans un dossier de la clé USB. Gardez ce dossier sur la clé.
 - Linux : `chmod +x PortableAIStudio-linux-x64` puis `./PortableAIStudio-linux-x64`.
 - macOS : `chmod +x PortableAIStudio-macos-arm64` puis `./PortableAIStudio-macos-arm64`.
 
-**Résultat attendu :** une fenêtre de commande affiche `Portable AI Studio 1.63.0 — starting…`, puis une adresse `http://localhost:…`. Le navigateur s’ouvre sur le studio.
+**Résultat attendu :** une fenêtre de commande affiche `Portable AI Studio 1.64.0 — starting…`, puis une adresse `http://localhost:…`. Le navigateur s’ouvre sur le studio.
 
 ## 4. Lire le guide de démarrage
 
-Au premier lancement, le guide doit s’ouvrir seul. Lisez les deux colonnes : français et anglais. Fermez le guide. Cliquez sur **Aide** dans le menu. Rechargez la page.
+Au premier lancement, le guide doit s’ouvrir seul dans la langue choisie. Lisez les étapes. Fermez le guide. Cliquez sur **Aide** dans le menu. Rechargez la page.
 
-**Résultat attendu :** le guide montre 4 étapes dans chaque langue. Le lien **Aide** le rouvre. Après rechargement, il ne s’ouvre plus tout seul.
+**Résultat attendu :** le guide montre 4 étapes dans une seule langue, celle du studio. Le lien **Aide** le rouvre. Après rechargement, il ne s’ouvre plus tout seul.
 
 ## 5. Télécharger un petit modèle
 
