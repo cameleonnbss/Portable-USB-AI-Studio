@@ -127,6 +127,8 @@ jobs:
       - name: Attach the artifacts to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # This job has no checkout, so gh needs the repository explicitly.
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -eu
@@ -144,5 +146,6 @@ jobs:
       - name: Show the release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'
