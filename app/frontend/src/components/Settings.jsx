@@ -26,6 +26,7 @@ import {
   getDownloadProgress,
   getBackendOptions,
   getBackupInfo,
+  getStorageReport,
   exportBackup,
   importBackup,
   getVersionInfo,
@@ -337,6 +338,7 @@ function Settings({
       speech: localStorage.getItem("settings_section_speech") === "true",
       tts: localStorage.getItem("settings_section_tts") === "true",
       backup: localStorage.getItem("settings_section_backup") === "true",
+      storage: localStorage.getItem("settings_section_storage") !== "false",
       network: localStorage.getItem("settings_section_network") === "true",
       update: localStorage.getItem("settings_section_update") === "true",
     };
@@ -353,6 +355,10 @@ function Settings({
   // ─── Backup & Restore ───
   const [backupInfo, setBackupInfo] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
+  // ─── Storage on the USB key ───
+  const [storageInfo, setStorageInfo] = useState(null);
+  const [storageBusy, setStorageBusy] = useState(false);
+  const [storageError, setStorageError] = useState("");
   const [backupBusy, setBackupBusy] = useState("");
   // ─── Profiles & users ───
   const [newProfileName, setNewProfileName] = useState("");
@@ -368,6 +374,25 @@ function Settings({
   const [networkInfo, setNetworkInfo] = useState(null);
   const [networkBusy, setNetworkBusy] = useState(false);
   const [networkError, setNetworkError] = useState("");
+
+  const loadStorage = useCallback(async () => {
+    setStorageBusy(true);
+    setStorageError("");
+    try {
+      const info = await getStorageReport();
+      setStorageInfo(info);
+    } catch (err) {
+      setStorageError(err.message || tr("Could not read the free space of this key."));
+    } finally {
+      setStorageBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!expandedSections.storage) return undefined;
+    loadStorage();
+    return undefined;
+  }, [expandedSections.storage, profileInfo?.profile?.id, loadStorage]);
 
   useEffect(() => {
     if (!expandedSections.network) return undefined;
@@ -2670,6 +2695,154 @@ function Settings({
     </>
   );
 
+  const renderStorageSettings = () => {
+    const disk = storageInfo?.disk || null;
+    const level = disk?.level || "unknown";
+    const health = storageInfo?.chatHealth || null;
+    const levelColor = level === "critical"
+      ? "var(--md-sys-color-error)"
+      : level === "low" ? "#f59e0b" : "var(--md-sys-color-primary)";
+    const usedPercent = disk?.usedBytes !== null && disk?.totalBytes
+      ? Math.max(0, Math.min(100, Math.round((disk.usedBytes / disk.totalBytes) * 100)))
+      : 0;
+    const folders = storageInfo?.folders ? Object.entries(storageInfo.folders) : [];
+    const warning = level === "critical" ? (
+      <>{tr("The key is almost full: only")} <b>{formatBytes(disk.freeBytes)}</b> {tr("left. Free space now, or the next save can fail.")}</>
+    ) : level === "low" ? (
+      <>{tr("Only")} <b>{formatBytes(disk.freeBytes)}</b> {tr("left on this key. A new model may not fit.")}</>
+    ) : level === "unknown" ? (
+      <>{tr("Check that the USB key is connected. The studio cannot read its free space right now.")}</>
+    ) : "";
+
+    return (
+      <>
+        <SectionHeader
+          icon={HardDrive}
+          title={tr("Storage on this key")}
+          count={3}
+          color="#0ea5e9"
+          isExpanded={expandedSections.storage}
+          onToggle={() => toggleSection("storage")}
+        />
+        {expandedSections.storage && (
+          <div className="settings-expanded-content">
+            <div className="settings-subsection">
+              <div className="settings-subsection-title">
+                <HardDrive size={16} />
+                {tr("Free space")}
+                {level === "critical" && (
+                  <span className="settings-value-badge" style={{ marginLeft: "8px", background: "var(--md-sys-color-error)", color: "#fff" }}>{tr("Almost full")}</span>
+                )}
+                {level === "low" && (
+                  <span className="settings-value-badge" style={{ marginLeft: "8px", background: "#f59e0b", color: "#111" }}>{tr("Low")}</span>
+                )}
+              </div>
+
+              {storageError && (
+                <div role="alert" className="settings-option-desc" style={{ color: "var(--md-sys-color-error)", marginTop: "10px" }}>
+                  {storageError}
+                </div>
+              )}
+              {!storageInfo && !storageError && (
+                <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>{tr("Reading…")}</span>
+              )}
+
+              {disk && (
+                <div className="storage-panel" data-storage-level={level}>
+                  <div className="storage-panel-head">
+                    <div>
+                      <div className="storage-free-value">{disk.freeBytes === null ? "—" : formatBytes(disk.freeBytes)}</div>
+                      <div className="settings-option-desc">
+                        {tr("free of")} {disk.totalBytes ? formatBytes(disk.totalBytes) : "—"}
+                        {disk.freePercent !== null && disk.freePercent !== undefined ? ` · ${disk.freePercent}%` : ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="m3-btn m3-btn-outlined"
+                      style={{ height: "32px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                      onClick={loadStorage}
+                      disabled={storageBusy}
+                    >
+                      <RefreshCw size={14} /> {storageBusy ? tr("Reading…") : tr("Refresh")}
+                    </button>
+                  </div>
+                  <div
+                    className="storage-meter"
+                    role="img"
+                    aria-label={`${tr("Used space")}: ${usedPercent}%`}
+                  >
+                    <div className="storage-meter-fill" style={{ width: `${usedPercent}%`, background: levelColor }} />
+                  </div>
+                  {warning && (
+                    <div className="storage-warning" role="alert" style={{ borderColor: levelColor, color: level === "ok" ? undefined : levelColor }}>
+                      <ShieldCheck size={16} />
+                      <span>{warning}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {folders.length > 0 && (
+              <div className="settings-subsection">
+                <div className="settings-subsection-title">{tr("What this key holds")}</div>
+                <div className="storage-folder-list">
+                  {folders.map(([key, item]) => (
+                    <div className="storage-folder-row" key={key}>
+                      <span className="storage-folder-label" title={item.label}>{item.label}</span>
+                      <span className="storage-folder-files">{item.files} {tr("file(s)")}</span>
+                      <span className="storage-folder-size">{item.size}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="settings-subsection">
+              <div className="settings-subsection-title">
+                <ShieldCheck size={16} />
+                {tr("Saved conversations")}
+              </div>
+              {health && (health.repaired?.length > 0 || health.broken?.length > 0) ? (
+                <div className="storage-health" role="status">
+                  {health.repaired?.length > 0 && (
+                    <div>
+                      <b>{health.repaired.length}</b> {tr("damaged file(s) restored from a readable copy:")}{" "}
+                      {health.repaired.map((item) => item.file).join(", ")}
+                    </div>
+                  )}
+                  {health.broken?.length > 0 && (
+                    <div style={{ color: "var(--md-sys-color-error)" }}>
+                      <b>{health.broken.length}</b> {tr("unreadable file(s) kept in the corrupt folder:")}{" "}
+                      {health.broken.map((item) => item.file).join(", ")}
+                    </div>
+                  )}
+                  <div className="settings-option-desc">
+                    {tr("The damaged bytes are kept, so nothing is thrown away without a copy.")}
+                  </div>
+                </div>
+              ) : (
+                <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
+                  {tr("All saved conversations are readable.")}
+                </span>
+              )}
+              <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
+                {tr("Each conversation is written to a temporary file, flushed, then renamed. A pulled key leaves the previous version whole.")}
+              </span>
+            </div>
+
+            <div className="settings-subsection">
+              <span className="settings-option-desc">
+                {tr("A model download that does not fit is refused before the first byte. The message gives the size needed and the space left.")}
+              </span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
   return (
     <div className="workspace-area">
       {/* Page Header */}
@@ -2730,6 +2903,9 @@ function Settings({
 
       {/* Backup & Restore Section */}
       {renderBackupSettings()}
+
+      {/* Storage on the USB key */}
+      {renderStorageSettings()}
 
       {/* Phone & Network Access Section */}
       {renderNetworkSettings()}

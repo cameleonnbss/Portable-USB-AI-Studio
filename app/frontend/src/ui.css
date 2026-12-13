@@ -1393,3 +1393,303 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
 .chat-models-folder-banner span {
   color: var(--md-sys-color-on-surface-variant);
 }
+
+/* ── Sidebar: liquid glass raíl ──────────────────────────────────────────────
+ * One surface only: the conversation sidebar. A floating translucent rail,
+ * an expressive active pill (Material 3 Expressive), a light inner edge and a
+ * soft halo (Apple Liquid Glass), and rounded, breathing rows (OriginOS).
+ * The navigation scrolls, so Settings stays reachable on a short screen.
+ */
+.app-container > .sidebar {
+  position: relative;
+  width: 288px;
+  height: calc(100vh - 20px);
+  margin: 10px 0 10px 10px;
+  padding: 18px 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  border-radius: 30px;
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--md-sys-color-surface) 82%, transparent) 0%,
+      color-mix(in srgb, var(--md-sys-color-surface) 62%, transparent) 55%,
+      color-mix(in srgb, var(--md-sys-color-primary-container) 30%, transparent) 100%
+    );
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    0 24px 60px rgba(8, 10, 24, 0.30),
+    0 2px 6px rgba(8, 10, 24, 0.12),
+    inset 0 1px 0 color-mix(in srgb, white 55%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, black 10%, transparent);
+  overflow: hidden;
+  z-index: 11;
+}
+
+.app-container > .sidebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(130% 52% at 8% 0%, color-mix(in srgb, white 26%, transparent), transparent 62%),
+    radial-gradient(80% 40% at 100% 100%, color-mix(in srgb, var(--md-sys-color-secondary-container) 45%, transparent), transparent 70%);
+  opacity: 0.9;
+}
+
+.app-container > .sidebar > div:first-child {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.app-container > .sidebar .nav-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 4px 8px 2px;
+  margin-bottom: 0;
+  mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 12px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 12px), transparent 100%);
+}
+
+.app-container > .sidebar .nav-list::-webkit-scrollbar { width: 0; }
+.app-container > .sidebar .nav-list { scrollbar-width: none; }
+
+.app-container > .sidebar .sidebar-logo {
+  padding: 2px 8px 16px 8px;
+  gap: 10px;
+}
+
+.app-container > .sidebar .sidebar-logo-icon {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 12px;
+  color: var(--md-sys-color-on-primary);
+  background: linear-gradient(140deg, var(--md-sys-color-primary), var(--md-sys-color-secondary));
+  box-shadow:
+    0 6px 16px color-mix(in srgb, var(--md-sys-color-primary) 34%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  filter: none;
+}
+
+.app-container > .sidebar .sidebar-logo-text {
+  font-size: 1.02rem;
+  letter-spacing: -0.015em;
+}
+
+.app-container > .sidebar .nav-item {
+  height: 42px;
+  padding: 0 12px;
+  gap: 11px;
+  border-radius: 15px;
+  font-weight: 550;
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 82%, transparent);
+  transition:
+    background-color 180ms var(--md-transition-easing),
+    color 180ms var(--md-transition-easing),
+    transform 180ms var(--md-transition-easing),
+    box-shadow 220ms var(--md-transition-easing);
+}
+
+.app-container > .sidebar .nav-item svg {
+  flex-shrink: 0;
+  opacity: 0.92;
+}
+
+.app-container > .sidebar .nav-item:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent);
+  color: var(--md-sys-color-primary);
+  transform: translateX(2px);
+}
+
+.app-container > .sidebar .nav-item.active {
+  background: linear-gradient(135deg, var(--md-sys-color-primary) 0%, var(--md-sys-color-secondary) 100%);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 650;
+  box-shadow:
+    0 10px 22px color-mix(in srgb, var(--md-sys-color-primary) 34%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  animation: sidebar-pill-in 280ms var(--md-transition-easing);
+}
+
+.app-container > .sidebar .nav-item.active::before {
+  display: none;
+}
+
+.app-container > .sidebar .nav-item.active::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.75;
+}
+
+.app-container > .sidebar .nav-item.active svg {
+  opacity: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
+}
+
+.app-container > .sidebar .nav-item:active {
+  transform: scale(0.985);
+}
+
+.app-container > .sidebar .sidebar-history-list {
+  border-left-color: color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent) !important;
+  padding-left: 12px !important;
+}
+
+.app-container > .sidebar .sidebar-history-item {
+  border-radius: 11px !important;
+}
+
+.app-container > .sidebar-footer {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  margin: 8px 4px 0 4px;
+  padding: 11px 12px;
+  border-top: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 44%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 32%, transparent);
+  font-size: 0.7rem;
+  gap: 3px;
+}
+
+.app-container > .sidebar .sidebar-specs-header {
+  margin-bottom: 2px;
+  color: var(--md-sys-color-primary);
+}
+
+.app-container > .sidebar.collapsed {
+  margin: 0;
+  border-width: 0;
+  box-shadow: none;
+}
+
+@keyframes sidebar-pill-in {
+  from { transform: scale(0.97); }
+  to { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-container > .sidebar .nav-item,
+  .app-container > .sidebar .nav-item.active { animation: none; transition: none; }
+}
+
+/* ── Settings: storage on the USB key ─────────────────────────────────────── */
+
+.storage-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border-color);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--md-sys-color-primary-container) 22%, transparent), transparent 68%),
+    var(--md-sys-color-surface-container-low);
+}
+
+.storage-panel[data-storage-level="low"],
+.storage-panel[data-storage-level="critical"] {
+  border-color: color-mix(in srgb, #f59e0b 45%, var(--border-color));
+}
+
+.storage-panel[data-storage-level="critical"] {
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 55%, var(--border-color));
+}
+
+.storage-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.storage-free-value {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-meter {
+  height: 10px;
+  margin-top: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.storage-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 420ms var(--md-transition-easing);
+}
+
+.storage-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  font-weight: 550;
+}
+
+.storage-warning svg { flex-shrink: 0; margin-top: 1px; }
+
+.storage-folder-list {
+  margin-top: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface-container-low);
+  overflow: hidden;
+}
+
+.storage-folder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 13px;
+  font-size: 0.8rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+
+.storage-folder-row:last-child { border-bottom: 0; }
+
+.storage-folder-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.storage-folder-files { color: var(--md-sys-color-outline); font-size: 0.74rem; }
+.storage-folder-size { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.storage-health {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface-container-low);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}

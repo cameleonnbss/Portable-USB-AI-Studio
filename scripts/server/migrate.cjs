@@ -22,6 +22,7 @@
 "use strict";
 
 const fs = require("fs");
+const { diskSpaceFor } = require("./disk-space.cjs");
 const path = require("path");
 
 const MIGRATION_VERSION = 1;
@@ -135,13 +136,9 @@ function inspectAreas(root, scopes = ["data", "skills"]) {
 }
 
 function freeBytes(target) {
-  try {
-    // statfs is available on every platform Node supports since 18.15.
-    const stats = fs.statfsSync(target);
-    return Number(stats.bavail) * Number(stats.bsize);
-  } catch (_) {
-    return null;
-  }
+  // Shared helper: pkg embeds Node 18.5, which has no fs.statfs, so it falls
+  // back to df/PowerShell there.
+  return diskSpaceFor(target).freeBytes;
 }
 
 /**

@@ -43,7 +43,9 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
-const { planDownloadSpace, diskSpaceError } = require("./disk-space.cjs");
+const { planDownloadSpace, diskSpaceError, buildStorageReport, formatDiskBytes: formatDiskSpaceBytes } = require("./disk-space.cjs");
+const atomicStore = require("./atomic-store.cjs");
+const studioLock = require("./studio-lock.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
 const { checkInstallation, diskSpaceFor, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
@@ -140,6 +142,7 @@ const ROOT = process.env.STUDIO_ROOT
 const DIST = IS_PACKAGED
   ? path.join(__dirname, "..", "..", "app", "dist")
   : path.join(ROOT, "app", "dist");
+
 // Separate users on one USB key: every chat, setting and model folder below
 // comes from this profile. Without STUDIO_PROFILE the classic shared layout is
 // used, so an existing stick keeps working.
@@ -151,6 +154,32 @@ try {
   process.exit(1);
 }
 profiles.ensureProfileDirs(activeProfile);
+
+// Two servers writing the same data would overwrite each other. The lock sits
+// in the active profile folder: the shared folders for the default profile,
+// the profile folder for an isolated user. A second start on the same data
+// says who holds it and stops before it opens a port.
+const LOCK_DIR = activeProfile.isolated ? activeProfile.root : path.join(ROOT, "app");
+if (process.env.STUDIO_ALLOW_SHARED_ROOT !== "1") {
+  let keyLock;
+  try {
+    keyLock = studioLock.acquireStudioLock(ROOT, { lockDir: LOCK_DIR, version: STUDIO_VERSION, port: PORT_FRONTEND });
+  } catch (err) {
+    console.error(`  [lock] Could not check the USB key lock: ${err.message || err}`);
+    process.exit(1);
+  }
+  if (!keyLock.ok) {
+    console.error("");
+    console.error(`  [lock] ${keyLock.message}`);
+    console.error(`  [lock] Lock file: ${keyLock.path}`);
+    console.error("");
+    process.exit(2);
+  }
+  if (keyLock.tookOver) {
+    console.log(`  [lock] Took over a stopped studio lock (${studioLock.describeLock(keyLock.previous)}).`);
+  }
+  studioLock.startLockHeartbeat(ROOT, { lockDir: LOCK_DIR });
+}
 let BACKUP_AREAS = activeProfile.backupAreas
   ? [
       ...activeProfile.backupAreas,
@@ -232,6 +261,23 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
 }
 
 let CHAT_HISTORY = activeProfile.chatHistory;
+// What the last scan of the conversation folder found. Settings shows it.
+let chatHealth = { ok: true, checked: 0, healthy: 0, repaired: [], broken: [], message: "", checkedAt: "" };
+function refreshChatHealth() {
+  try {
+    chatHealth = atomicStore.auditJsonFolder(CHAT_HISTORY);
+    if (chatHealth.message) console.log(`  [storage] ${chatHealth.message}`);
+  } catch (err) {
+    chatHealth = {
+      ...chatHealth,
+      ok: false,
+      message: `The studio could not check the saved conversations: ${err.message || err}`,
+      checkedAt: new Date().toISOString(),
+    };
+    console.error(`  [storage] ${chatHealth.message}`);
+  }
+  return chatHealth;
+}
 const CLEANUP_TRASH = path.join(ROOT, "app", "cleanup-trash");
 const MAX_CHAT_CONVERSATIONS = 100;
 if (!fs.existsSync(CHAT_HISTORY)) {
@@ -7796,10 +7842,26 @@ function getChatConversationPath(id) {
   return filePath;
 }
 
+function storageWriteError(err, what) {
+  if (!err) return err;
+  if (["ENOSPC", "EROFS", "EIO", "ENODEV", "ENOENT", "EBUSY"].includes(err.code)) {
+    const next = new Error(`Could not save the ${what} on the USB key (${err.code}). The previous copy is still intact. Check that the key is plugged in and has free space, then try again.`);
+    next.code = err.code;
+    next.statusCode = err.code === "ENOSPC" ? 507 : 503;
+    return next;
+  }
+  return err;
+}
+
 function saveChatConversation(conversation = {}) {
   const saved = sanitizeChatConversationForStorage(conversation);
   const filePath = getChatConversationPath(saved.id);
-  fs.writeFileSync(filePath, JSON.stringify(saved, null, 2), "utf8");
+  try {
+    // Temporary file, flush, rename: a pulled stick leaves the old chat whole.
+    atomicStore.writeJsonAtomic(filePath, saved);
+  } catch (err) {
+    throw storageWriteError(err, "conversation");
+  }
   // Keep the app folder within the same limit as the browser copy.
   try {
     const all = listChatConversations();
@@ -7818,7 +7880,11 @@ function listChatConversations() {
         try {
           const filePath = path.join(CHAT_HISTORY, file);
           if (!pathInside(filePath, CHAT_HISTORY)) return null;
-          const conversation = JSON.parse(fs.readFileSync(filePath, "utf8"));
+          // A damaged file is repaired from its backup or moved aside here, so
+          // one bad save never hides every other conversation.
+          const read = atomicStore.readJsonRecovering(filePath);
+          if (!read.ok) return null;
+          const conversation = read.data;
           const stat = fs.statSync(filePath);
           return {
             ...conversation,
@@ -8122,13 +8188,11 @@ function freeDiskBytes(target = ROOT) {
       break;
     }
   }
-  try {
-    if (typeof fs.statfs === "function") {
-      const s = fs.statfsSync(probe || ROOT);
-      return { free: Number(s.bavail || 0) * Number(s.bsize || 0), total: Number(s.blocks || 0) * Number(s.bsize || 0) };
-    }
-  } catch (_) {}
-  return null;
+  // diskSpaceFor falls back to df/PowerShell when the packaged Node 18.5 has
+  // no fs.statfs (pkg does not ship 18.15).
+  const space = diskSpaceFor(probe || ROOT);
+  if (space.freeBytes === null) return null;
+  return { free: space.freeBytes, total: space.totalBytes };
 }
 
 function checkDownloadSpace(targetDir, destPath, fileBytes) {
@@ -10614,6 +10678,33 @@ async function handleRequest(req, res) {
     });
   }
 
+  // GET /api/storage — space left on the USB key and the health of the saved
+  // conversations. Settings shows both; the download preflight uses the same
+  // numbers before it writes a byte.
+  if (req.url === "/api/storage" && req.method === "GET") {
+    const disk = diskSpaceFor(ROOT);
+    const report = buildStorageReport({ freeBytes: disk.freeBytes, totalBytes: disk.totalBytes });
+    const folder = (dir) => {
+      let files = 0;
+      try { files = fs.readdirSync(dir).filter((name) => !name.startsWith(".")).length; } catch (_) {}
+      const bytes = getPathSize(dir);
+      return { files, bytes, size: formatDiskSpaceBytes(bytes) };
+    };
+    return json(res, 200, {
+      ok: true,
+      version: STUDIO_VERSION,
+      profile: activeProfile.id,
+      disk: report,
+      folders: {
+        chatHistory: { label: path.relative(ROOT, CHAT_HISTORY).split(path.sep).join("/"), ...folder(CHAT_HISTORY) },
+        textModels: { label: LLM_MODELS_DISPLAY, ...folder(LLM_MODELS) },
+        imageModels: { label: path.relative(ROOT, MODELS).split(path.sep).join("/"), ...folder(MODELS) },
+        outputs: { label: path.relative(ROOT, OUTPUTS).split(path.sep).join("/"), ...folder(OUTPUTS) },
+      },
+      chatHealth,
+    });
+  }
+
   // GET /api/profile — which isolated user this studio serves.
   if (req.url === "/api/profile" && req.method === "GET") {
     return json(res, 200, {
@@ -10728,6 +10819,7 @@ async function handleRequest(req, res) {
     const previous = activeProfile.id;
     await stopStudioForProfileChange();
     applyProfilePaths(target);
+    refreshChatHealth();
     // Managers cache the folder they were built with and API keys come from
     // the config folder: rebuild them for the new profile.
     agentManager = null;
@@ -10955,7 +11047,7 @@ async function handleRequest(req, res) {
       return json(res, 200, { ok: true, conversation });
     } catch (err) {
       console.error("  [api] Failed to save chat conversation:", err);
-      return json(res, 500, { ok: false, error: err.message || String(err) });
+      return json(res, err.statusCode || 500, { ok: false, code: err.code || "", error: err.message || String(err) });
     }
   }
 
@@ -14632,7 +14724,10 @@ function rebindServer(enabled) {
   }
 }
 
-// A previous process may have stopped in the middle of an answer.
+// A previous process may have stopped in the middle of an answer, or the key
+// was unplugged during a save. Repair or move aside the damaged files first,
+// then mark the answers that were streaming when the process died.
+refreshChatHealth();
 try {
   const interrupted = chatInterruptions.markInterruptedConversations(CHAT_HISTORY);
   if (interrupted.count > 0) {

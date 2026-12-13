@@ -58,3 +58,6 @@ shots/
 # Installation reports and cleanup trash are runtime files
 app/reports/
 app/cleanup-trash/
+
+# Runtime lock: one studio per USB key.
+app/.studio.lock

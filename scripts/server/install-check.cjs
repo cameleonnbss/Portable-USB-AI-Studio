@@ -12,6 +12,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { buildPortablePaths } = require("./portable-paths.cjs");
+const { diskSpaceFor: sharedDiskSpaceFor } = require("./disk-space.cjs");
 
 const MIN_FREE_BYTES = 512 * 1024 * 1024;
 
@@ -45,31 +46,14 @@ function writeProbe(dir) {
 }
 
 function freeBytesFor(target) {
-  try {
-    const stats = fs.statfsSync(target);
-    const available = Number(stats.bavail) * Number(stats.bsize);
-    return Number.isFinite(available) && available >= 0 ? available : null;
-  } catch (_) {
-    return null;
-  }
+  const space = sharedDiskSpaceFor(target);
+  return space.freeBytes === null ? null : space.freeBytes;
 }
 
+// One implementation for the exe, the bundle and the install report. It falls
+// back to df/PowerShell on the Node 18.5 runtime that pkg embeds.
 function diskSpaceFor(target) {
-  try {
-    const stats = fs.statfsSync(target);
-    const blockSize = Number(stats.bsize);
-    const total = Number(stats.blocks) * blockSize;
-    const free = Number(stats.bavail) * blockSize;
-    if (!Number.isFinite(total) || total <= 0) return { freeBytes: null, totalBytes: null, usedBytes: null };
-    const safeFree = Number.isFinite(free) && free >= 0 ? free : 0;
-    return {
-      freeBytes: safeFree,
-      totalBytes: total,
-      usedBytes: Math.max(0, total - safeFree),
-    };
-  } catch (_) {
-    return { freeBytes: null, totalBytes: null, usedBytes: null };
-  }
+  return sharedDiskSpaceFor(target);
 }
 
 function nodeRuntimeFor(root, platform) {
@@ -289,4 +273,4 @@ function writeInstallReport(report, { root, now = new Date(), version = "" } = {
   return { ok: true, name, path: filePath, text, createdAt: now.toISOString() };
 }
 
-module.exports = { checkInstallation, diskSpaceFor, formatBytes, MIN_FREE_BYTES, nodeRuntimeFor, probeLocalPort, writeInstallReport };
+module.exports = { checkInstallation, diskSpaceFor, freeBytesFor, formatBytes, MIN_FREE_BYTES, nodeRuntimeFor, probeLocalPort, writeInstallReport };

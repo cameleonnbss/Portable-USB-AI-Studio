@@ -4,6 +4,72 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.66.0] — 2026-12-13
+
+### A stick that survives an unplug, shows its space, and opens only once
+
+- **A save cut in the middle no longer damages a conversation.** Every chat is
+  now written to a temporary file, flushed with `fsync`, then renamed over the
+  old one; the rename is atomic on NTFS, exFAT and ext4. The previous version
+  stays in `<file>.bak`. At every start the studio checks the conversation
+  folder: a damaged file is restored from the backup or from the temporary file
+  a crash left behind, and an unreadable file is moved to `chat-history/corrupt/`
+  with its original bytes, then named in Settings. One bad file no longer hides
+  the other conversations. Tests: a half-written JSON, a file with no backup, a
+  save cut between flush and rename, and a real server start that repairs one
+  conversation, keeps the unreadable one aside and still lists the healthy one.
+- **Free space is visible, and a model that cannot fit is refused.** Settings has
+  a new **Storage on this key** card: free and total space, a used bar, the size
+  of the chat, model and output folders, and the health of the saved
+  conversations. Below 2 GB the card warns; below 512 MB it says the key is
+  almost full. `GET /api/storage` serves the same numbers. The download
+  preflight already compared the file size with `statfs`; a test now proves on a
+  real server that a 1 PB model gets HTTP 507, `INSUFFICIENT_DISK_SPACE`, the
+  bytes needed, the bytes left, and no file or `.part` on disk.
+- **Two copies on one stick: the second one stops.** `app/.studio.lock` holds
+  the pid, the machine name, the version, the URL and a 15-second heartbeat. A
+  second process on the same root prints who holds the key and exits with code
+  2, so it cannot overwrite the first copy's chats. A lock from a killed process
+  is taken over at once on the same machine; a lock from another machine is
+  respected while its heartbeat is fresh, then taken over. Tests start two real
+  processes and two real servers on one root; a clean stop releases the lock and
+  the next start works.
+- **Windows launchers now use CRLF.** `studio.cmd` and `windows.bat` were saved
+  with LF only, which cmd.exe tolerates for simple lines but not reliably for
+  labels and `goto`. Both are CRLF now, and `.gitattributes` pins the endings.
+  The POSIX `studio` launcher is executed in the test suite (`version`, `where`,
+  `help`). The Linux executable is built and started here; Windows and macOS
+  binaries are built but **not executed** on this Linux machine.
+- **The executable really reads free space.** The packaged Linux binary
+  revealed a real bug: pkg 5.8.1 embeds Node 18.5, which has no `fs.statfs`,
+  so `/api/storage` answered "unknown" and the download preflight was skipped.
+  `disk-space.cjs` now falls back to `df -Pk` on Linux/macOS and to
+  `DriveInfo` through PowerShell on Windows, with a 5-second cache. The install
+  report and the USB migration use the same helper. The Linux executable was
+  rebuilt and started here: its `/api/storage` returns real numbers.
+- **macOS binaries are signed ad-hoc on a macOS runner.** pkg on Linux produces
+  unsigned Mach-O files, and macOS kills an unsigned arm64 binary at launch.
+  The release workflow now builds the two macOS executables on `macos-14`,
+  signs them with `codesign --sign -`, verifies the signature and uploads them;
+  the Linux/Windows job keeps the bundle and the other two executables. A final
+  job writes one `SHA256SUMS.txt` for all five downloads. The local bundle also
+  no longer includes `shots/` or a local `tools/ffmpeg/` download, so a build on
+  a development machine matches the CI bundle.
+- **The conversation sidebar gets the liquid glass pass.** It is now a floating
+  translucent rail with a blurred, saturated background, a light inner edge and
+  a soft halo (Apple Liquid Glass), a gradient active pill with a small state
+  dot (Material 3 Expressive) and rounder, calmer rows (OriginOS). The navigation
+  scrolls, so Settings and Help stay reachable on a short screen, and the host
+  panel sits in its own glass card. Captures: `shots/sidebar-before-1.66.png`,
+  `shots/sidebar-after-1.66.png`, with detailed crops and
+  `shots/storage-1.66.png`.
+
+### Checks
+
+- `npm test`: **577 passed, 0 failed** (15 new: 4 atomic store, 5 studio lock,
+  3 storage API, 3 compatibility).
+- `npm run build` in `app/frontend`: success.
+
 ## [1.65.0] — 2026-12-13
 
 ### A profile selector, two real sticks, and a restore button

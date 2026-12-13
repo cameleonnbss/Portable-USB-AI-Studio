@@ -113,12 +113,20 @@ test("CI builds and attaches the artifacts the updater looks for", () => {
   assert.match(releaseWorkflow, /PortableAIStudio-linux-x64/);
   assert.match(releaseWorkflow, /SHA256SUMS\.txt/);
   assert.match(releaseWorkflow, /node --test scripts\/tests\/\*\.test\.cjs/);
-  assert.match(releaseWorkflow, /version=\$VERSION/, "the upload must use the tag version, not a wildcard");
+  assert.match(releaseWorkflow, /VERSION="\$\{TAG#v\}"/, "the upload must use the tag version, not a wildcard");
+  assert.match(releaseWorkflow, /PortableAIStudio-\$VERSION\.tar\.gz/);
   assert.doesNotMatch(
     releaseWorkflow,
     /gh release upload[\s\S]{0,200}PortableAIStudio-\*\.tar\.gz/,
     "a wildcard would attach older bundles kept in dist-release/",
   );
+  // macOS must be built on macOS and signed ad-hoc, or the arm64 binary is
+  // killed at launch by the kernel.
+  assert.match(releaseWorkflow, /runs-on: macos-14/);
+  assert.match(releaseWorkflow, /--targets macos-arm64,macos-x64/);
+  assert.match(releaseWorkflow, /codesign --force --sign -/);
+  assert.match(releaseWorkflow, /PortableAIStudio-macos-arm64/);
+  assert.match(releaseWorkflow, /PortableAIStudio-macos-x64/);
 
   const ciWorkflow = fs.readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(ciWorkflow, /npm ci/);

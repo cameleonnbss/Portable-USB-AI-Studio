@@ -13,6 +13,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { writeJsonAtomic } = require("./atomic-store.cjs");
 
 /** Text up to the last sentence-ending punctuation (keeps the punctuation). */
 function lastCompleteSentence(text) {
@@ -50,6 +51,8 @@ function markInterruptedConversations(dir, { now = Date.now() } = {}) {
     const filePath = path.join(dir, filename);
     try {
       if (!path.resolve(filePath).startsWith(path.resolve(dir) + path.sep)) continue;
+      // A damaged file is not a conversation to rewrite; the startup audit
+      // repairs or moves it aside before this runs.
       const conversation = JSON.parse(fs.readFileSync(filePath, "utf8"));
       if (!Array.isArray(conversation.messages)) continue;
       let touched = false;
@@ -67,7 +70,7 @@ function markInterruptedConversations(dir, { now = Date.now() } = {}) {
         };
       });
       if (!touched) continue;
-      fs.writeFileSync(filePath, JSON.stringify(conversation, null, 2), "utf8");
+      writeJsonAtomic(filePath, conversation);
       changed.push(conversation.id || filename.replace(/\.json$/i, ""));
     } catch (_) {
       // A broken file is not a conversation to rewrite.

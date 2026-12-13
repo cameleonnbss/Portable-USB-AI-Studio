@@ -81,6 +81,13 @@ function verifyOutput(file, target) {
       throw new Error(`${path.basename(file)} does not look like a ${target} executable.`);
     }
   }
+  if (target.startsWith("macos")) {
+    // Mach-O 64-bit (little endian) or a universal binary.
+    const magic = fs.readFileSync(file).subarray(0, 4).toString("hex");
+    if (!["cffaedfe", "cefaedfe", "cafebabe"].includes(magic)) {
+      throw new Error(`${path.basename(file)} does not look like a macOS Mach-O executable (magic ${magic}).`);
+    }
+  }
   return size;
 }
 

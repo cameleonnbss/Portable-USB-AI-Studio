@@ -42,7 +42,7 @@ Mettez le fichier dans un dossier de la clé USB. Gardez ce dossier sur la clé.
 - Linux : `chmod +x PortableAIStudio-linux-x64` puis `./PortableAIStudio-linux-x64`.
 - macOS : `chmod +x PortableAIStudio-macos-arm64` puis `./PortableAIStudio-macos-arm64`.
 
-**Résultat attendu :** une fenêtre de commande affiche `Portable AI Studio 1.65.0 — starting…`, puis une adresse `http://localhost:…`. Le navigateur s’ouvre sur le studio.
+**Résultat attendu :** une fenêtre de commande affiche `Portable AI Studio 1.66.0 — starting…`, puis une adresse `http://localhost:…`. Le navigateur s’ouvre sur le studio.
 
 ## 4. Lire le guide de démarrage
 
@@ -79,3 +79,34 @@ Collez le texte dans le champ de consigne. Fermez le panneau. Rechargez la page.
 Dans **Instructions & settings**, cliquez sur **Export**. Gardez le fichier JSON. Ouvrez une fenêtre de navigation privée sur le studio. Dans la bibliothèque, cliquez sur **Import** et choisissez le fichier.
 
 **Résultat attendu :** un fichier `.json` est créé. Après import, les consignes existantes sont conservées, les nouvelles sont ajoutées, et aucun nom n’est dupliqué. Après rechargement, la bibliothèque garde les mêmes consignes.
+
+## 9. Vérifier la clé avant de la prêter
+
+Ouvrez **Réglages → Espace sur la clé**. Lisez l’espace libre et la barre
+d’occupation. Sous 2 Go, la carte affiche un avertissement ; sous 512 Mo, elle
+dit que la clé est presque pleine.
+
+Lancez une deuxième copie du studio sur la même clé (deuxième fenêtre ou autre
+machine). La deuxième copie doit afficher « Another Portable AI Studio is already
+running on this key » et s’arrêter. La première continue de fonctionner.
+
+**Résultat attendu :** la carte donne des chiffres réels. La deuxième copie
+n’écrit rien et ne dépasse pas les données de la première.
+
+## 10. Comprendre ce qui a été testé ici
+
+| Système | Exécutable construit | Exécuté pendant la mise au point |
+| --- | --- | --- |
+| Linux x64 | oui | oui (démarrage, `/api/version`, arrêt) |
+| Windows x64 | oui | non (pas de Windows sur la machine de test) |
+| macOS arm64 | oui | non |
+| macOS x64 | oui | non |
+
+`studio.cmd` garde son comportement : il vérifie Node.js, lance
+`scripts\exe\entry.cjs` avec le chemin entre guillemets et rend le code de
+sortie. Ses fins de ligne sont maintenant CRLF, comme `windows.bat`.
+
+Les conversations sont vérifiées à chaque démarrage. Un fichier abîmé est
+restauré depuis sa copie `.bak` ; s’il n’y a aucune copie lisible, il est
+déplacé dans `app/chat-history/corrupt/` et son nom apparaît dans **Réglages →
+Espace sur la clé**.

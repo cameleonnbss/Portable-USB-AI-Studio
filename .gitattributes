@@ -1,1 +1,4 @@
 *.sh text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+studio text eol=lf

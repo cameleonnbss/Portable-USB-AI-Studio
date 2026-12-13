@@ -44,6 +44,10 @@ const EXCLUDED = [
   "node_modules/",
   "dist-exe/",
   "dist-release/",
+  // Local captures and a local ffmpeg download are not part of the product.
+  // Both are gitignored, so leave them out of a bundle built on a dev machine.
+  "shots/",
+  "tools/ffmpeg/",
   "app/models/",
   "app/llm-models/",
   "app/speech-models/",

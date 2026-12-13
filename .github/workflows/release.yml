@@ -1,15 +1,22 @@
 name: Release artifacts
 
-# Builds the portable bundle and both executables from the tagged source and
-# attaches them to the GitHub release. The updater prefers release assets, so a
-# published release is directly installable from Settings → Updates & Version.
+# Builds the portable bundle, the Windows/Linux executables and the macOS
+# executables, then attaches all six files to the GitHub release.
+#
+# The macOS binaries are built on a macOS runner and signed ad-hoc. pkg on Linux
+# produces unsigned Mach-O files, and macOS kills an unsigned arm64 binary at
+# launch, so an Ubuntu-only build would ship a package that cannot start.
+#
+# Checksums are written once, after every job, so SHA256SUMS.txt covers all five
+# artifacts.
+
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach the artifacts to (e.g. v1.6.0)
+        description: Existing release tag to attach the artifacts to (e.g. v1.66.0)
         required: true
         type: string
 
@@ -21,9 +28,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  artifacts:
-    name: Build and attach
+  linux-windows:
+    name: Bundle, Linux and Windows
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Resolve the release tag
         id: tag
@@ -33,9 +41,8 @@ jobs:
             echo "No release tag resolved." >&2
             exit 1
           fi
-          VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the release tag
         uses: actions/checkout@v4
@@ -59,21 +66,98 @@ jobs:
       - name: Build the frontend and the portable bundle
         run: npm run build:release
 
-      - name: Build the executables
-        # macOS binaries are cross-compiled by pkg from Linux as well, so one
-        # runner produces the Windows, Linux and both macOS builds.
-        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64,macos-arm64,macos-x64
+      - name: Build the Windows and Linux executables
+        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64
 
-      - name: Write checksums
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
+      - name: Keep the artifacts for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-windows
+          path: |
+            dist-release/PortableAIStudio-*.tar.gz
+            dist-exe/PortableAIStudio-win-x64.exe
+            dist-exe/PortableAIStudio-linux-x64
+          if-no-files-found: error
+
+  macos:
+    name: macOS executables (ad-hoc signed)
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: Resolve the release tag
+        id: tag
         run: |
-          # Only this release's bundle: dist-release/ may still hold older
-          # archives that are linked from their own release pages.
+          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            echo "No release tag resolved." >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: app/frontend
+        run: npm ci
+
+      - name: Build the frontend
+        working-directory: app/frontend
+        run: npm run build
+
+      - name: Build the macOS executables
+        run: node scripts/build-exe.cjs --skip-build --targets macos-arm64,macos-x64
+
+      - name: Sign ad-hoc so macOS allows the launch
+        run: |
+          codesign --force --sign - dist-exe/PortableAIStudio-macos-arm64
+          codesign --force --sign - dist-exe/PortableAIStudio-macos-x64
+          codesign --verify --verbose dist-exe/PortableAIStudio-macos-arm64
+          codesign --verify --verbose dist-exe/PortableAIStudio-macos-x64
+          file dist-exe/PortableAIStudio-macos-arm64 dist-exe/PortableAIStudio-macos-x64
+
+      - name: Keep the artifacts for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            dist-exe/PortableAIStudio-macos-arm64
+            dist-exe/PortableAIStudio-macos-x64
+          if-no-files-found: error
+
+  publish:
+    name: Checksums and release assets
+    needs: [linux-windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Collect every artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: upload
+          merge-multiple: true
+
+      - name: Write one checksum file for all five downloads
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -eu
+          VERSION="${TAG#v}"
+          ls -l upload/dist-release upload/dist-exe
+          cd upload
           test -f "dist-release/PortableAIStudio-$VERSION.tar.gz"
-          cd dist-release
-          sha256sum "PortableAIStudio-$VERSION.tar.gz" > SHA256SUMS.txt
-          cd ../dist-exe
+          sha256sum "dist-release/PortableAIStudio-$VERSION.tar.gz" > dist-release/SHA256SUMS.txt
+          cd dist-exe
           sha256sum PortableAIStudio-win-x64.exe PortableAIStudio-linux-x64 \
             PortableAIStudio-macos-arm64 PortableAIStudio-macos-x64 >> ../dist-release/SHA256SUMS.txt
           cat ../dist-release/SHA256SUMS.txt
@@ -81,20 +165,22 @@ jobs:
       - name: Attach the artifacts to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.tag.outputs.tag }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
+          set -eu
+          VERSION="${TAG#v}"
+          test -f "upload/dist-release/PortableAIStudio-$VERSION.tar.gz"
           gh release upload "$TAG" \
-            "dist-release/PortableAIStudio-$VERSION.tar.gz" \
-            dist-release/SHA256SUMS.txt \
-            dist-exe/PortableAIStudio-win-x64.exe \
-            dist-exe/PortableAIStudio-linux-x64 \
-            dist-exe/PortableAIStudio-macos-arm64 \
-            dist-exe/PortableAIStudio-macos-x64 \
+            "upload/dist-release/PortableAIStudio-$VERSION.tar.gz" \
+            upload/dist-release/SHA256SUMS.txt \
+            upload/dist-exe/PortableAIStudio-win-x64.exe \
+            upload/dist-exe/PortableAIStudio-linux-x64 \
+            upload/dist-exe/PortableAIStudio-macos-arm64 \
+            upload/dist-exe/PortableAIStudio-macos-x64 \
             --clobber
 
       - name: Show the release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'

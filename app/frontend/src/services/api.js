@@ -191,6 +191,11 @@ export async function getBackupInfo() {
   return { ...data.backup, automatic: data.automatic || null };
 }
 
+export async function getStorageReport() {
+  const res = await fetch("/api/storage");
+  return await readJsonResponse(res, "The local server returned invalid storage data.");
+}
+
 export async function getProfileInfo() {
   const res = await fetch("/api/profile");
   const data = await readJsonResponse(res, "The local server returned invalid profile data.");
