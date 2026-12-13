@@ -14,6 +14,7 @@ import {
   LoaderCircle, Play, Settings as SettingsIcon, XCircle,
 } from "lucide-react";
 import { downloadLlmModel, getDownloadProgress, getSetupWizard } from "../services/api";
+import { tr, useLanguage } from "../i18n";
 import { formatDownloadEta, formatModelSize } from "../utils/downloadEstimate.mjs";
 
 function formatProgressEta(seconds) {
@@ -54,6 +55,7 @@ export default function ChatStart({
   onSendFirst = () => {},
   onRefreshModels = () => {},
 }) {
+  useLanguage();
   const [choice, setChoice] = useState(selectedModel || models[0]?.filename || "");
   const [showCloud, setShowCloud] = useState(false);
   const [testing, setTesting] = useState("");
@@ -199,7 +201,7 @@ export default function ChatStart({
       setResult({
         ok: false,
         scope: "cloud",
-        message: "Enter an API key first. The key stays in this tab and goes only to the provider.",
+        message: tr("Enter an API key first. The key stays in this tab and goes only to the provider."),
       });
       return;
     }
@@ -229,22 +231,16 @@ export default function ChatStart({
     <section className="chat-start" aria-labelledby="chat-start-title">
       <div className="chat-start-head">
         <div className="chat-empty-icon"><Bot size={30} /></div>
-        <h3 id="chat-start-title">Start your first chat</h3>
-        <p>
-          Three short steps: choose a model, load it, then write one message.
-          Everything stays on this computer unless you choose an API.
-        </p>
+        <h3 id="chat-start-title">{tr("Start your first chat")}</h3>
+        <p>{tr("Three short steps: choose a model, load it, then write one message. Everything stays on this computer unless you choose an API.")}</p>
       </div>
 
       {/* Step 1 — choose */}
       <div className="chat-start-step">
         <span className="chat-start-num" aria-hidden="true">1</span>
         <div className="chat-start-main">
-          <h4>Choose a model</h4>
-          <p>
-            A local GGUF model is private and free after the download. An
-            OpenAI-compatible API works without a download and needs a key.
-          </p>
+          <h4>{tr("Choose a model")}</h4>
+          <p>{tr("A local GGUF model is private and free after the download. An OpenAI-compatible API works without a download and needs a key.")}</p>
 
           {models.length > 0 ? (
             <>
@@ -253,7 +249,7 @@ export default function ChatStart({
                   className="m3-select"
                   value={choice}
                   onChange={(event) => { setChoice(event.target.value); setResult(null); }}
-                  aria-label="Local models available on this computer"
+                  aria-label={tr("Local models available on this computer")}
                   disabled={busy}
                 >
                   {models.map((model) => (
@@ -263,28 +259,25 @@ export default function ChatStart({
               </div>
               <div className="chat-start-row">
                 <button type="button" className="chat-start-link" onClick={() => setShowCloud((value) => !value)}>
-                  <KeyRound size={13} /> {showCloud ? "Hide the API form" : "Use an API key instead"}
+                  <KeyRound size={13} /> {showCloud ? tr("Hide the API form") : tr("Use an API key instead")}
                 </button>
                 <button type="button" className="chat-start-link" onClick={onOpenModels}>
-                  <FolderDown size={13} /> Add another model
+                  <FolderDown size={13} /> {tr("Add another model")}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <p className="chat-start-note">
-                No local model is on this stick yet. Pick one below; the size and
-                a download time are shown before anything starts.
-              </p>
+              <p className="chat-start-note">{tr("No local model is on this stick yet. Pick one below; the size and a download time are shown before anything starts.")}</p>
 
               {starterState === "loading" && (
                 <div className="chat-start-loading" role="status">
-                  <LoaderCircle size={14} className="progress-spinner" /> Finding small models for this computer…
+                  <LoaderCircle size={14} className="progress-spinner" /> {tr("Finding small models for this computer…")}
                 </div>
               )}
 
               {starterModels.length > 0 && (
-                <div className="chat-start-suggestions" aria-label="Models you can download now">
+                <div className="chat-start-suggestions" aria-label={tr("Models you can download now")}>
                   {starterModels.map((entry) => {
                     const isDownloading = downloading === entry.filename;
                     const progress = isDownloading && downloadState?.filename === entry.filename
@@ -304,7 +297,7 @@ export default function ChatStart({
                           {isDownloading && (
                             <div className="chat-start-download" role="status">
                               <div className="chat-start-download-line">
-                                <span>{percent === null ? "Starting download…" : `${percent}% downloaded`}</span>
+                                <span>{percent === null ? tr("Starting download…") : `${percent}% ${tr("downloaded")}`}</span>
                                 <span>{progress?.speed || ""} {progress?.eta > 0 ? `· ${formatProgressEta(progress.eta)}` : ""}</span>
                               </div>
                               <div className="chat-start-download-track">
@@ -321,45 +314,41 @@ export default function ChatStart({
                           aria-label={`Download ${entry.name}, ${formatModelSize(entry.sizeGb)}`}
                         >
                           {isDownloading
-                            ? <><LoaderCircle size={14} className="progress-spinner" /> Downloading</>
-                            : <><Download size={14} /> Download</>}
+                            ? <><LoaderCircle size={14} className="progress-spinner" /> {tr("Downloading")}</>
+                            : <><Download size={14} /> {tr("Download")}</>}
                         </button>
                       </div>
                     );
                   })}
-                  <p className="chat-start-note">
-                    Times are a reference at 8 MB/s. A slow connection takes longer.
-                  </p>
+                  <p className="chat-start-note">{tr("Times are a reference at 8 MB/s. A slow connection takes longer.")}</p>
                 </div>
               )}
 
               {downloadDone && (
                 <div className="chat-start-result ok" role="status">
                   <CheckCircle2 size={16} />
-                  <div><b>Download complete.</b> <span>Choose {downloadDone} above, then press Load in step 2.</span></div>
+                  <div><b>{tr("Download complete.")}</b> <span>{downloadDone}</span></div>
                 </div>
               )}
 
               {starterError && (
                 <div className="chat-start-result fail" role="alert">
                   <XCircle size={16} />
-                  <div><b>Download did not start.</b> <span>{starterError}</span></div>
+                  <div><b>{tr("Download did not start.")}</b> <span>{tr(starterError)}</span></div>
                 </div>
               )}
 
               {starterState === "empty" && !starterError && (
-                <p className="chat-start-note">
-                  No starter suggestion is available. Open Model Manager to import a GGUF file or pick a model yourself.
-                </p>
+                <p className="chat-start-note">{tr("No starter suggestion is available. Open Model Manager to import a GGUF file or pick a model yourself.")}</p>
               )}
 
               <div className="chat-start-row">
                 <button type="button" className="m3-btn m3-btn-outlined" onClick={onOpenModels}>
-                  <FolderDown size={14} /> More models
+                  <FolderDown size={14} /> {tr("More models")}
                 </button>
                 {!showCloud && (
                   <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setShowCloud(true)}>
-                    <KeyRound size={14} /> Use an API key
+                    <KeyRound size={14} /> {tr("Use an API key")}
                   </button>
                 )}
               </div>
@@ -370,7 +359,7 @@ export default function ChatStart({
             <div className="chat-start-cloud">
               <div className="chat-start-form">
                 <label className="chat-start-field">
-                  Provider
+                  {tr("Provider")}
                   <select
                     className="m3-select"
                     value={cloud.provider || "openai"}
@@ -383,7 +372,7 @@ export default function ChatStart({
                   </select>
                 </label>
                 <label className="chat-start-field">
-                  Server URL
+                  {tr("Server URL")}
                   <input
                     className="m3-input"
                     type="url"
@@ -395,7 +384,7 @@ export default function ChatStart({
                   />
                 </label>
                 <label className="chat-start-field">
-                  Model
+                  {tr("Model")}
                   <input
                     className="m3-input"
                     type="text"
@@ -407,7 +396,7 @@ export default function ChatStart({
                   />
                 </label>
                 <label className="chat-start-field">
-                  API key
+                  {tr("API key")}
                   <input
                     className="m3-input"
                     type="password"
@@ -420,9 +409,9 @@ export default function ChatStart({
                 </label>
               </div>
               <p className="chat-start-note">
-                The key stays in this browser tab. It is sent only to the URL above.
+                {tr("The key stays in this browser tab. It is sent only to the URL above.")}
                 <button type="button" className="chat-start-link" onClick={onOpenSettings} style={{ marginLeft: 6 }}>
-                  <SettingsIcon size={12} /> Keys and settings
+                  <SettingsIcon size={12} /> {tr("Keys and settings")}
                 </button>
               </p>
             </div>
@@ -434,12 +423,8 @@ export default function ChatStart({
       <div className="chat-start-step">
         <span className="chat-start-num" aria-hidden="true">2</span>
         <div className="chat-start-main">
-          <h4>Load the model</h4>
-          <p>
-            Load the model you chose. The first load takes a few seconds and the
-            model stays in memory until you unload it. The test is optional: a
-            real short answer means the model, the URL and the key all work.
-          </p>
+          <h4>{tr("Load the model")}</h4>
+          <p>{tr("Load the model you chose. The first load takes a few seconds and the model stays in memory until you unload it. The test is optional: a real short answer means the model, the URL and the key all work.")}</p>
           <div className="chat-start-row">
             <button
               type="button"
@@ -448,10 +433,10 @@ export default function ChatStart({
               disabled={busy || !choice || choiceLoaded || models.length === 0}
             >
               {choiceLoaded
-                ? <><CheckCircle2 size={14} /> Loaded</>
+                ? <><CheckCircle2 size={14} /> {tr("Loaded")}</>
                 : busy
-                  ? <><LoaderCircle size={14} className="progress-spinner" /> Loading…</>
-                  : <><Play size={14} /> Load this model</>}
+                  ? <><LoaderCircle size={14} className="progress-spinner" /> {tr("Loading…")}</>
+                  : <><Play size={14} /> {tr("Load this model")}</>}
             </button>
             <button
               type="button"
@@ -460,7 +445,7 @@ export default function ChatStart({
               disabled={!localLoaded || busy || Boolean(testing)}
             >
               {testing === "local" ? <LoaderCircle size={14} className="progress-spinner" /> : <Play size={14} />}
-              Test local model
+              {tr("Test local model")}
             </button>
             <button
               type="button"
@@ -469,18 +454,18 @@ export default function ChatStart({
               disabled={!cloudKey.trim() || busy || Boolean(testing)}
             >
               {testing === "cloud" ? <LoaderCircle size={14} className="progress-spinner" /> : <Cloud size={14} />}
-              Test API
+              {tr("Test API")}
             </button>
           </div>
           {!localLoaded && !cloudKey.trim() && (
-            <p className="chat-start-note">Load a model or enter an API key to enable a test.</p>
+            <p className="chat-start-note">{tr("Load a model or enter an API key to enable a test.")}</p>
           )}
           {result && (
             <div className={`chat-start-result ${result.ok ? "ok" : "fail"}`} role={result.ok ? "status" : "alert"}>
               {result.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
               <div>
-                <b>{result.ok ? "Connected." : "Connection failed."}</b>{" "}
-                <span>{result.message}</span>
+                <b>{result.ok ? tr("Connected.") : tr("Connection failed.")}</b>{" "}
+                <span>{tr(result.message)}</span>
                 {result.detail && <div className="chat-start-detail">{result.detail}</div>}
               </div>
             </div>
@@ -492,11 +477,8 @@ export default function ChatStart({
       <div className="chat-start-step">
         <span className="chat-start-num" aria-hidden="true">3</span>
         <div className="chat-start-main">
-          <h4>Write your first message</h4>
-          <p>
-            This sends a short hello. The answer appears in the chat and the
-            conversation is saved under Text Chat.
-          </p>
+          <h4>{tr("Write your first message")}</h4>
+          <p>{tr("This sends a short hello. The answer appears in the chat and the conversation is saved under Text Chat.")}</p>
           <div className="chat-start-row">
             <button
               type="button"
@@ -505,15 +487,15 @@ export default function ChatStart({
               disabled={!canSend || busy || Boolean(testing) || (cloudActive && !cloudKey.trim())}
             >
               {testing === "send" ? <LoaderCircle size={14} className="progress-spinner" /> : <ArrowRight size={14} />}
-              Send my first message
+              {tr("Send my first message")}
             </button>
           </div>
           <p className="chat-start-note">
             {cloudActive
-              ? `Ready with the API model ${cloud.model || "(no model)"}.`
+              ? `${tr("Ready with the API model")} ${cloud.model || tr("(no model)")}.`
               : localLoaded
-                ? `Ready with the local model ${activeModel}.`
-                : "Load a model or test an API first."}
+                ? `${tr("Ready with the local model")} ${activeModel}.`
+                : tr("Load a model or test an API first.")}
           </p>
         </div>
       </div>

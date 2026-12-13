@@ -4,6 +4,46 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.63.0] — 2026-12-13
+
+### A studio that survives a closed tab, a new computer and an offline file
+
+- **A closed tab no longer loses the answer.** A real generation was started in
+  a chat tab, then the tab and its browser were closed after **2 characters**
+  (`"1,"`). The server job finished on its own: status `done`, **69
+  characters**, **69 tokens**, ending at **20**. A new browser opened the same
+  conversation and showed **one** assistant message of **69 characters**,
+  `1, 2, …, 20`, with no duplicate. A follow-up question then produced a second
+  completed job, **`The boat was red.`**, status `done`, 5 tokens, saved by the
+  server. Conversation `chat_1797161711349`; proof:
+  `shots/tab-closed-recovered-1.63.png`.
+- **First launch on an unknown computer.** A new screen runs an installation
+  check before anything else and shows Node, portable folder, free disk space,
+  detected models, and the exact next command when something is missing. With
+  `/api/install-check` reporting `node.ok = false`, the screen showed **Node:
+  Not found**, **25.4 GB free**, **2 models**, and the command `bash linux.sh`.
+  It opens once per profile and stays available from **Install & History**.
+  Proof: `shots/first-launch-node-missing-en-1.63.png`,
+  `shots/first-launch-node-missing-fr-1.63.png`.
+- **Readable export, fully offline.** The Export menu writes Markdown and one
+  standalone HTML page. The HTML has no `<script>`, no `<link>`, no external
+  image, font or stylesheet. The studio font is embedded as a data URL, so the
+  page still shows its text on a machine with no installed font. A real export
+  of a 4-message conversation weighed **47,631 bytes**; opened from `file://`
+  with the browser set offline, it showed both questions and both answers,
+  including `The boat was red.` Proof: `shots/html-offline-1.63.png`;
+  `shots/export-163.html`, `shots/export-163.md`.
+- **French and English, remembered after a restart.** A language selector now
+  sits at the top of Settings, before the collapsed sections. Choosing
+  **Français** changed the navigation and every screen immediately, survived a
+  reload, and survived a **server restart**: a fresh browser profile with no
+  local language opened in French (`html lang="fr"`). The Help guide is now
+  monolingual in the chosen language instead of showing both columns. Tests:
+  `scripts/tests/i18n.test.cjs` and the browser pass in
+  `shots/language-fr-after-restart-1.63.png`, `shots/guide-fr-1.63.png`,
+  `shots/guide-en-1.63.png`.
+- `npm test`: **552 passed, 0 failed**.
+
 ## [1.62.0] — 2026-12-13
 
 ### A conversation that survives a stop, an edit, a deletion and a small screen

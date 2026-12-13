@@ -361,7 +361,7 @@ function Settings({
         const info = await getNetworkAccess();
         if (!cancelled) { setNetworkInfo(info); setNetworkError(""); }
       } catch (err) {
-        if (!cancelled) setNetworkError(err.message || "Could not read the network status.");
+        if (!cancelled) setNetworkError(err.message || tr("Could not read the network status."));
       }
     })();
     return () => { cancelled = true; };
@@ -371,11 +371,11 @@ function Settings({
     if (!networkInfo || networkBusy) return;
     const enabled = !networkInfo.enabled;
     const ok = await showConfirm({
-      title: enabled ? "Allow access from your network?" : "Turn off phone access?",
+      title: enabled ? tr("Allow access from your network?") : tr("Turn off phone access?"),
       message: enabled
-        ? "The studio will accept connections from this Wi-Fi. A 6-digit code is required, and remote devices cannot open a terminal, install plugins or export backups."
-        : "Phones and tablets will lose access immediately. This computer keeps working.",
-      confirmLabel: enabled ? "Allow" : "Turn off",
+        ? tr("The studio will accept connections from this Wi-Fi. A 6-digit code is required, and remote devices cannot open a terminal, install plugins or export backups.")
+        : tr("Phones and tablets will lose access immediately. This computer keeps working."),
+      confirmLabel: enabled ? tr("Allow") : tr("Turn off"),
       danger: !enabled,
     });
     if (!ok) return;
@@ -385,7 +385,7 @@ function Settings({
       const info = await setNetworkAccess(enabled);
       setNetworkInfo(info);
     } catch (err) {
-      setNetworkError(err.message || "Could not change the network access.");
+      setNetworkError(err.message || tr("Could not change the network access."));
     } finally {
       setNetworkBusy(false);
     }
@@ -394,9 +394,9 @@ function Settings({
   const handleRotateNetworkCode = async () => {
     if (networkBusy) return;
     const ok = await showConfirm({
-      title: "Create a new access code?",
-      message: "Every phone or tablet signed in with the old code will be signed out.",
-      confirmLabel: "New code",
+      title: tr("Create a new access code?"),
+      message: tr("Every phone or tablet signed in with the old code will be signed out."),
+      confirmLabel: tr("New code"),
       danger: true,
     });
     if (!ok) return;
@@ -405,7 +405,7 @@ function Settings({
     try {
       setNetworkInfo(await rotateNetworkCode());
     } catch (err) {
-      setNetworkError(err.message || "Could not create a new code.");
+      setNetworkError(err.message || tr("Could not create a new code."));
     } finally {
       setNetworkBusy(false);
     }
@@ -429,7 +429,7 @@ function Settings({
         setUpdatePending(status?.pending || null);
         setUpdateError("");
       } catch (err) {
-        if (!cancelled) setUpdateError(err.message || "Could not read the studio version.");
+        if (!cancelled) setUpdateError(err.message || tr("Could not read the studio version."));
       }
     })();
     return () => { cancelled = true; };
@@ -1634,7 +1634,7 @@ function Settings({
   // ─── Appearance Settings ───
   const renderTtsSettings = () => {
     const TTS_VOICES = [
-      { value: "ff_siwis", label: "Siwis - Female, Français (par défaut)" },
+      { value: "ff_siwis", label: "Siwis - Female (default)" },
       { value: "af_heart", label: "Heart - Female, US English" },
       { value: "af_bella", label: "Bella - Female, US English" },
       { value: "af_nicole", label: "Nicole - Female, US English" },
@@ -1747,10 +1747,10 @@ function Settings({
                 <div className="settings-subsection">
                   <div className="settings-subsection-title">
                     <DownloadCloud size={16} />
-                    Create a backup
+                    {tr("Create a backup")}
                   </div>
                   {scopes.length === 0 ? (
-                    <span className="settings-option-desc">Reading workspace data…</span>
+                    <span className="settings-option-desc">{tr("Reading workspace data…")}</span>
                   ) : (
                     scopes.map((scope) => (
                       <div
@@ -1785,14 +1785,14 @@ function Settings({
                           disabled={Boolean(backupBusy)}
                           onClick={() => handleExportBackup(scope.id)}
                         >
-                          {backupBusy === `export-${scope.id}` ? "Preparing…" : "Download"}
+                          {backupBusy === `export-${scope.id}` ? tr("Preparing…") : tr("Download")}
                         </button>
                       </div>
                     ))
                   )}
                   <span className="settings-option-desc" style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
                     <ShieldCheck size={14} style={{ marginTop: "2px", flexShrink: 0 }} />
-                    Backups never include model weights or backend binaries, so they stay small and portable.
+                    {tr("Backups never include model weights or backend binaries, so they stay small and portable.")}
                   </span>
                 </div>
               </div>
@@ -1801,7 +1801,7 @@ function Settings({
                 <div className="settings-subsection">
                   <div className="settings-subsection-title">
                     <Upload size={16} />
-                    Restore a backup
+                    {tr("Restore a backup")}
                   </div>
 
                   <label
@@ -1809,7 +1809,7 @@ function Settings({
                     style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: "pointer", marginBottom: "12px" }}
                   >
                     <FileArchive size={16} />
-                    {backupBusy === "inspect" ? "Reading backup…" : "Choose a .tar.gz backup…"}
+                    {backupBusy === "inspect" ? tr("Reading backup…") : tr("Choose a .tar.gz backup…")}
                     <input
                       type="file"
                       accept=".gz,.tgz,application/gzip,application/x-gzip"
@@ -1836,16 +1836,16 @@ function Settings({
                         background: "var(--md-sys-color-surface-container-low)",
                       }}
                     >
-                      <div style={{ fontWeight: 600, marginBottom: "6px" }}>Backup contents</div>
-                      <div className="settings-option-desc">Created {new Date(restorePreview.manifest?.createdAt || Date.now()).toLocaleString()}</div>
-                      <div className="settings-option-desc">Scope: {restorePreview.manifest?.scope || "unknown"}</div>
+                      <div style={{ fontWeight: 600, marginBottom: "6px" }}>{tr("Backup contents")}</div>
+                      <div className="settings-option-desc">{tr("Created")} {new Date(restorePreview.manifest?.createdAt || Date.now()).toLocaleString()}</div>
+                      <div className="settings-option-desc">{tr("Scope:")} {tr(restorePreview.manifest?.scope || "unknown")}</div>
                       <div className="settings-value-badge" style={{ margin: "8px 0", display: "inline-block" }}>
-                        {restorePreview.restoredCount} file(s) · {formatBytes(restorePreview.totalBytes)}
+                        {restorePreview.restoredCount} {tr("file(s).")} · {formatBytes(restorePreview.totalBytes)}
                       </div>
-                      <div className="settings-option-desc">Areas: {(restorePreview.areas || []).join(", ") || "none"}</div>
+                      <div className="settings-option-desc">{tr("Areas:")} {(restorePreview.areas || []).join(", ") || tr("none")}</div>
                       {Array.isArray(restorePreview.models) && restorePreview.models.length > 0 && (
                         <div className="settings-option-desc">
-                          Model list: {restorePreview.models.map((model) => model.name).join(", ")}
+                          {tr("Model list:")} {restorePreview.models.map((model) => model.name).join(", ")}
                         </div>
                       )}
                       <button
@@ -1855,19 +1855,19 @@ function Settings({
                         disabled={Boolean(backupBusy)}
                         onClick={handleRestoreBackup}
                       >
-                        {backupBusy === "restore" ? "Restoring…" : "Restore now"}
+                        {backupBusy === "restore" ? tr("Restoring…") : tr("Restore now")}
                       </button>
                     </div>
                   )}
 
                   {restoreResult && (
                     <div className="settings-option-desc" style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                      <Check size={14} /> Restored {restoreResult.restoredCount} file(s).
+                      <Check size={14} /> {tr("Restored")} {restoreResult.restoredCount} {tr("file(s).")}
                     </div>
                   )}
 
                   <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
-                    Restoring overwrites matching files in your workspace. Existing models and generated media that are not part of the backup are kept.
+                    {tr("Restoring overwrites matching files in your workspace. Existing models and generated media that are not part of the backup are kept.")}
                   </span>
                 </div>
               </div>
@@ -1883,7 +1883,7 @@ function Settings({
     <>
       <SectionHeader
         icon={Wifi}
-        title="Phone & Network Access"
+        title={tr("Phone & Network Access")}
         count={2}
         color="#14b8a6"
         isExpanded={expandedSections.network}
@@ -1897,21 +1897,21 @@ function Settings({
               <div className="settings-subsection">
                 <div className="settings-subsection-title">
                   <Wifi size={16} />
-                  Local network
+                  {tr("Local network")}
                 </div>
                 <p className="settings-option-desc" style={{ marginTop: "10px" }}>
-                  Off by default: the studio answers only on this computer. Turn it on to open the studio from a phone or tablet on the same Wi-Fi.
+                  {tr("Off by default: the studio answers only on this computer. Turn it on to open the studio from a phone or tablet on the same Wi-Fi.")}
                 </p>
                 <div className="network-status-row">
                   <span className={`network-dot ${networkInfo?.enabled ? "on" : ""}`} aria-hidden="true" />
-                  <strong>{networkInfo ? (networkInfo.enabled ? "On" : "Off") : "Reading…"}</strong>
+                  <strong>{networkInfo ? (networkInfo.enabled ? tr("On") : tr("Off")) : tr("Reading…")}</strong>
                   {networkInfo?.enabled && networkInfo?.url && (
                     <span className="settings-value-badge">{networkInfo.url}</span>
                   )}
                 </div>
                 {networkInfo?.remote ? (
                   <p className="settings-option-desc" style={{ marginTop: "14px" }}>
-                    This device is connected from the network. Change phone access and read the code on the computer that runs the studio.
+                    {tr("This device is connected from the network. Change phone access and read the code on the computer that runs the studio.")}
                   </p>
                 ) : (
                   <button
@@ -1921,18 +1921,18 @@ function Settings({
                     onClick={handleToggleNetwork}
                     style={{ marginTop: "14px" }}
                   >
-                    {networkBusy ? "Working…" : networkInfo?.enabled ? "Turn off phone access" : "Turn on phone access"}
+                    {networkBusy ? tr("Working…") : networkInfo?.enabled ? tr("Turn off phone access") : tr("Turn on phone access")}
                   </button>
                 )}
                 {networkError && <div className="network-error" role="alert">{networkError}</div>}
                 {!networkInfo?.remote && networkInfo?.enabled && (
                   <>
                     <div className="network-code-box">
-                      <span>Access code</span>
-                      <strong aria-label="Access code">{networkInfo.code || "Open this page on the host to see the code"}</strong>
+                      <span>{tr("Access code")}</span>
+                      <strong aria-label={tr("Access code")}>{networkInfo.code || tr("Open this page on the host to see the code")}</strong>
                     </div>
                     <p className="settings-option-desc" style={{ marginTop: "10px" }}>
-                      On your phone, open <code>{networkInfo.url || networkInfo.localUrl}</code>, then enter this code. A session lasts 30 days.
+                      {tr("On your phone, open")} <code>{networkInfo.url || networkInfo.localUrl}</code>{tr(", then enter this code. A session lasts 30 days.")}
                     </p>
                     <button
                       type="button"
@@ -1942,7 +1942,7 @@ function Settings({
                       style={{ marginTop: "4px", display: "inline-flex", alignItems: "center", gap: "6px" }}
                     >
                       <RefreshCw size={14} />
-                      New code
+                      {tr("New code")}
                     </button>
                   </>
                 )}
@@ -1953,14 +1953,14 @@ function Settings({
               <div className="settings-subsection">
                 <div className="settings-subsection-title">
                   <ShieldCheck size={16} />
-                  Safe by default
+                  {tr("Safe by default")}
                 </div>
                 <ul className="network-rules">
-                  <li>The server starts on <code>127.0.0.1</code>. No other device can connect until you turn access on.</li>
-                  <li>Every phone session needs the 6-digit code and an <code>HttpOnly</code> cookie. A new code signs out all devices.</li>
-                  <li>Remote devices cannot open a terminal, run agents or plugins, export a backup, install an update, or read the API keys.</li>
-                  <li>Requests from other websites are rejected, and the browser gets a strict Content Security Policy.</li>
-                  <li>Config files are written with owner-only permissions where the disk supports it.</li>
+                  <li>{tr("The server starts on 127.0.0.1. No other device can connect until you turn access on.")}</li>
+                  <li>{tr("Every phone session needs the 6-digit code and an HttpOnly cookie. A new code signs out all devices.")}</li>
+                  <li>{tr("Remote devices cannot open a terminal, run agents or plugins, export a backup, install an update, or read the API keys.")}</li>
+                  <li>{tr("Requests from other websites are rejected, and the browser gets a strict Content Security Policy.")}</li>
+                  <li>{tr("Config files are written with owner-only permissions where the disk supports it.")}</li>
                 </ul>
               </div>
             </div>
@@ -1989,22 +1989,22 @@ function Settings({
               <div className="settings-subsection">
                 <div className="settings-subsection-title">
                   <Info size={16} />
-                  Installed build
+                  {tr("Installed build")}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", margin: "10px 0" }}>
-                  <span className="settings-value-badge">Version {updateInfo?.version || "…"}</span>
+                  <span className="settings-value-badge">{tr("Version")} {updateInfo?.version || "…"}</span>
                   <span className="settings-value-badge">
-                    {updateInfo?.packaged ? "single executable" : "portable bundle"}
+                    {updateInfo?.packaged ? tr("single executable") : tr("portable bundle")}
                   </span>
                   {updateInfo?.platform && (
                     <span className="settings-value-badge">
                       {updateInfo.platform}-{updateInfo.arch}
                     </span>
                   )}
-                  <span className="settings-value-badge">server {updateInfo?.build || "…"}</span>
+                  <span className="settings-value-badge">{tr("server")} {updateInfo?.build || "…"}</span>
                 </div>
                 <span className="settings-option-desc" style={{ display: "block", wordBreak: "break-all" }}>
-                  Data folder: {updateInfo?.root || "…"}
+                  {tr("Data folder:")} {updateInfo?.root || "…"}
                 </span>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "14px" }}>
@@ -2015,7 +2015,7 @@ function Settings({
                     onClick={handleCheckForUpdates}
                   >
                     <RefreshCw size={15} />
-                    {updateBusy === "check" ? "Checking…" : "Check for updates"}
+                    {updateBusy === "check" ? tr("Checking…") : tr("Check for updates")}
                   </button>
                   <a
                     className="m3-btn m3-btn-outlined"
@@ -2024,12 +2024,12 @@ function Settings({
                     rel="noreferrer"
                     style={{ textDecoration: "none" }}
                   >
-                    Release notes
+                    {tr("Release notes")}
                   </a>
                 </div>
 
                 <span className="settings-option-desc" style={{ display: "block", marginTop: "10px" }}>
-                  The same commands are available from a terminal: <code>studio update check</code> and <code>studio update apply</code>.
+                  {tr("The same commands are available from a terminal:")} <code>studio update check</code> {tr("and")} <code>studio update apply</code>.
                 </span>
 
                 {updateError && (
@@ -2043,7 +2043,7 @@ function Settings({
                       fontSize: "0.85rem",
                     }}
                   >
-                    {updateError}
+                    {tr(updateError)}
                   </div>
                 )}
               </div>
@@ -2053,13 +2053,12 @@ function Settings({
               <div className="settings-subsection">
                 <div className="settings-subsection-title">
                   <DownloadCloud size={16} />
-                  Latest release
+                  {tr("Latest release")}
                 </div>
 
                 {!updateCheck && !updatePending && (
                   <span className="settings-option-desc" style={{ display: "block" }}>
-                    Run a check to compare this build with the newest GitHub release. Updates are downloaded next to your
-                    models and installed on the next start, so chats, weights and settings are kept.
+                    {tr("Run a check to compare this build with the newest GitHub release. Updates are downloaded next to your models and installed on the next start, so chats, weights and settings are kept.")}
                   </span>
                 )}
 
@@ -2075,12 +2074,12 @@ function Settings({
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600 }}>
                       {updateCheck.updateAvailable ? <Sparkles size={16} /> : <Check size={16} />}
                       {updateCheck.updateAvailable
-                        ? `Version ${updateCheck.latest} is available`
-                        : `You are on the latest version (${updateCheck.current})`}
+                        ? `${tr("Version")} ${updateCheck.latest} ${tr("is available")}`
+                        : `${tr("You are on the latest version")} (${updateCheck.current})`}
                     </div>
                     {updateCheck.publishedAt && (
                       <span className="settings-option-desc" style={{ display: "block", marginTop: "4px" }}>
-                        Published {new Date(updateCheck.publishedAt).toLocaleDateString()}
+                        {tr("Published")} {new Date(updateCheck.publishedAt).toLocaleDateString()}
                       </span>
                     )}
                     {updateCheck.notes && (
@@ -2107,7 +2106,7 @@ function Settings({
                         onClick={handleInstallUpdate}
                       >
                         <DownloadCloud size={15} />
-                        {updateBusy === "install" ? "Downloading…" : "Download & install"}
+                        {updateBusy === "install" ? tr("Downloading…") : tr("Download & install")}
                       </button>
                     )}
                     {updateCheck.asset?.kind === "unsupported" && (
@@ -2129,10 +2128,10 @@ function Settings({
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600 }}>
-                      <Check size={16} /> Update {updatePending.version} is ready
+                      <Check size={16} /> {tr("Update")} {updatePending.version} {tr("is ready")}
                     </div>
                     <span className="settings-option-desc" style={{ display: "block", marginTop: "4px" }}>
-                      Install it now: the studio restarts by itself on the new version. Models, outputs, chats and settings stay in place.
+                      {tr("Install it now: the studio restarts by itself on the new version. Models, outputs, chats and settings stay in place.")}
                     </span>
                     <button
                       type="button"
@@ -2150,11 +2149,11 @@ function Settings({
                         }
                       }}
                     >
-                      {updateBusy === "install" ? "Installing and restarting…" : "Install and restart now"}
+                      {updateBusy === "install" ? tr("Installing and restarting…") : tr("Install and restart now")}
                     </button>
                     {updatePending.directory && (
                       <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", wordBreak: "break-all" }}>
-                        Staged in {updatePending.directory}
+                        {tr("Staged in")} {updatePending.directory}
                       </span>
                     )}
                   </div>
@@ -2322,6 +2321,29 @@ function Settings({
         <p className="workspace-subtitle">
           {translate("settings.subtitle")}
         </p>
+        <div
+          className="settings-language-quick"
+          style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}
+        >
+          <Globe size={15} />
+          <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>{translate("settings.language")}</span>
+          {LANGUAGES.filter((entry) => entry.id === "en" || entry.id === "fr").map((entry) => {
+            const isActive = language === entry.id;
+            return (
+              <button
+                key={`quick-${entry.id}`}
+                type="button"
+                className={isActive ? "m3-btn m3-btn-filled" : "m3-btn m3-btn-outlined"}
+                onClick={() => applyLanguage(entry.id)}
+                aria-pressed={isActive}
+                style={{ fontSize: "0.78rem", height: "32px", display: "flex", alignItems: "center", gap: "6px" }}
+              >
+                {isActive && <Check size={13} strokeWidth={3} />}
+                {entry.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
 

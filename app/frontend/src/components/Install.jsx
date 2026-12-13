@@ -42,7 +42,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
       setBackends(Array.isArray(backendsRes?.backends) ? backendsRes.backends : []);
       if (backendsRes?.install) setBackendInstall(backendsRes.install);
     } catch (err) {
-      setError(err?.message || "Could not read the component status from the local server.");
+      setError(err?.message || tr("Could not read the component status from the local server."));
     } finally {
       setBusy(false);
     }
@@ -75,7 +75,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
       const res = await installBackend(kind);
       setBackendInstall(res.install);
     } catch (err) {
-      showAlert({ title: "Install failed", message: err?.message || String(err), danger: true });
+      showAlert({ title: tr("Install failed"), message: err?.message || String(err), danger: true });
     }
   };
 
@@ -89,7 +89,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
   if (!isLocalMode) {
     return (
       <div style={{ padding: 24 }}>
-        <div className="m3-card">Setup status requires the local server. Launch the studio via windows.bat / linux.sh / mac.sh.</div>
+        <div className="m3-card">{tr("Setup status requires the local server. Launch the studio via windows.bat / linux.sh / mac.sh.")}</div>
       </div>
     );
   }
@@ -103,27 +103,27 @@ function Install({ showAlert = async () => {}, plugins = null }) {
           <PackageCheck size={22} />
           <h2 style={{ fontWeight: 700, margin: 0, flex: 1 }}>{tr("Install & Components")}</h2>
           <button className="m3-btn m3-btn-outlined" onClick={refresh} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <RefreshCw size={15} className={busy ? "progress-spinner" : ""} /> Refresh
+            <RefreshCw size={15} className={busy ? "progress-spinner" : ""} /> {tr("Refresh")}
           </button>
         </div>
 
         {error && !status ? (
           <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.8rem", color: "var(--md-sys-color-error)", background: "rgba(211,47,47,0.08)", border: "1px solid rgba(211,47,47,0.3)", borderRadius: 8, padding: "8px 10px" }}>
-            <span style={{ flex: 1 }}>{error}</span>
-            <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} disabled={busy} style={{ height: 26, fontSize: 11 }}>Retry</button>
+            <span style={{ flex: 1 }}>{tr(error)}</span>
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} disabled={busy} style={{ height: 26, fontSize: 11 }}>{tr("Retry")}</button>
           </div>
         ) : !status ? (
-          <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>Loading component status...</div>
+          <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>{tr("Loading component status...")}</div>
         ) : (
           <>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: "var(--md-shape-corner-small)", background: status.ready ? "rgba(46,125,50,0.12)" : "rgba(211,47,47,0.12)", color: status.ready ? "#2e7d32" : "#d32f2f", fontWeight: 600, fontSize: "0.8rem" }}>
                 {status.ready ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                {status.ready ? "All components installed" : `${status.installedCount}/${status.totalCount} components installed`}
+                {status.ready ? tr("All components installed") : `${status.installedCount}/${status.totalCount} ${tr("components installed")}`}
               </div>
               {freeGb != null && (
                 <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: "var(--md-shape-corner-small)", background: "var(--md-sys-color-surface-variant)", fontSize: "0.8rem" }}>
-                  <HardDrive size={16} /> {freeGb} GB free on drive
+                  <HardDrive size={16} /> {freeGb} {tr("GB free on drive")}
                 </div>
               )}
             </div>
@@ -137,7 +137,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
                       : <PackageX size={17} style={{ color: "var(--md-sys-color-error)" }} />}
                     <span className="status-row-title">{comp.label}</span>
                     <span className="status-row-state" style={{ color: comp.installed ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)" }}>
-                      {comp.installed ? "Installed" : "Missing"}
+                      {comp.installed ? tr("Installed") : tr("Missing")}
                     </span>
                   </div>
                 </div>
@@ -146,7 +146,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
 
             {!status.ready && (
               <div style={{ marginTop: 14, fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)", background: "rgba(255,171,0,0.1)", border: "1px solid rgba(255,171,0,0.35)", padding: "10px 12px", borderRadius: "var(--md-shape-corner-small)" }}>
-                Missing components are downloaded automatically on first launch (portable Node runtime, stable-diffusion.cpp, llama.cpp, whisper.cpp, Kokoro). Just close this window and run the launcher again: <b>windows.bat</b> / <b>bash linux.sh</b> / <b>bash mac.sh</b> — it repairs missing pieces before starting. Models are downloaded separately from the Model Manager.
+                {tr("Missing components are downloaded automatically on first launch (portable Node runtime, stable-diffusion.cpp, llama.cpp, whisper.cpp, Kokoro). Just close this window and run the launcher again: windows.bat / bash linux.sh / bash mac.sh — it repairs missing pieces before starting. Models are downloaded separately from the Model Manager.")}
               </div>
             )}
 
@@ -166,19 +166,19 @@ function Install({ showAlert = async () => {}, plugins = null }) {
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
           <FolderDown size={20} />
-          <h3 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Local engines</h3>
+          <h3 style={{ fontWeight: 700, margin: 0, flex: 1 }}>{tr("Local engines")}</h3>
         </div>
         <p style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
-          llama.cpp answers text, whisper.cpp transcribes speech, stable-diffusion.cpp draws images and Kokoro reads aloud. Install them here — no terminal, and the download is the official build for this computer.
+          {tr("llama.cpp answers text, whisper.cpp transcribes speech, stable-diffusion.cpp draws images and Kokoro reads aloud. Install them here — no terminal, and the download is the official build for this computer.")}
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {backends.map((engine) => {
             const running = backendInstall?.status === "running" && backendInstall.kind === engine.kind;
             const label = {
-              text: "Text engine (llama.cpp)",
-              speech: "Speech engine (whisper.cpp)",
-              image: "Image engine (stable-diffusion.cpp)",
-              tts: "Voice engine (Kokoro TTS)",
+              text: tr("Text engine (llama.cpp)"),
+              speech: tr("Speech engine (whisper.cpp)"),
+              image: tr("Image engine (stable-diffusion.cpp)"),
+              tts: tr("Voice engine (Kokoro TTS)"),
             }[engine.kind] || engine.kind;
             return (
               <div key={engine.kind} className="status-row">
@@ -186,14 +186,14 @@ function Install({ showAlert = async () => {}, plugins = null }) {
                   {engine.installed ? <PackageCheck size={17} style={{ color: "var(--md-sys-color-success)" }} /> : <PackageX size={17} style={{ color: "var(--md-sys-color-error)" }} />}
                   <span className="status-row-title">{label}</span>
                   {engine.installed ? (
-                    <span className="status-row-state" style={{ color: "var(--md-sys-color-success)" }}>Installed</span>
+                    <span className="status-row-state" style={{ color: "var(--md-sys-color-success)" }}>{tr("Installed")}</span>
                   ) : engine.supported === false ? (
-                    <span className="status-row-state" style={{ color: "var(--md-sys-color-outline)" }}>Manual</span>
+                    <span className="status-row-state" style={{ color: "var(--md-sys-color-outline)" }}>{tr("Manual")}</span>
                   ) : running ? (
-                    <button className="m3-btn m3-btn-outlined m3-btn-sm" onClick={handleCancelInstall}>Stop</button>
+                    <button className="m3-btn m3-btn-outlined m3-btn-sm" onClick={handleCancelInstall}>{tr("Stop")}</button>
                   ) : (
                     <button className="m3-btn m3-btn-filled m3-btn-sm" onClick={() => handleInstallBackend(engine.kind)}>
-                      <FolderDown size={13} /> Install
+                      <FolderDown size={13} /> {tr("Install")}
                     </button>
                   )}
                 </div>
@@ -226,11 +226,11 @@ function Install({ showAlert = async () => {}, plugins = null }) {
       <div className="m3-card" style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <History size={20} />
-          <h3 style={{ fontWeight: 700, margin: 0 }}>Recently Loaded Models</h3>
+          <h3 style={{ fontWeight: 700, margin: 0 }}>{tr("Recently Loaded Models")}</h3>
         </div>
         {history.length === 0 ? (
           <div style={{ fontSize: "0.8rem", color: "var(--md-sys-color-outline)" }}>
-            No models loaded yet. Load an image, text, speech, or TTS model and it will show up here.
+            {tr("No models loaded yet. Load an image, text, speech, or TTS model and it will show up here.")}
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

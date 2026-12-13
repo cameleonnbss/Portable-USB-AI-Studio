@@ -101,7 +101,17 @@ async function readJsonResponse(res, fallbackMessage = "The local server returne
 
 export async function getInstallCheck() {
   const res = await fetch("/api/install-check");
-  return await readJsonResponse(res, "The local server returned an invalid installation report.");
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text || "{}");
+  } catch (_) {
+    throw new Error("The local server returned an invalid installation report.");
+  }
+  // A report with ok:false is a valid report: one check failed. It must reach
+  // the first-launch screen so the missing item and its fix are visible.
+  if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+  return data;
 }
 
 export async function createInstallReport() {

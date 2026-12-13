@@ -15,7 +15,7 @@ import { tr } from "../i18n";
 
 function formatWhen(timestamp) {
   const value = Number(timestamp) || 0;
-  if (!value) return "No date";
+  if (!value) return tr("No date");
   const date = new Date(value);
   const now = new Date();
   const sameDay = date.toDateString() === now.toDateString();
@@ -157,23 +157,23 @@ export default function ConversationPanel({
         if (event.target === event.currentTarget) onClose?.();
       }}
     >
-      <section className="chat-conversations-panel" role="dialog" aria-modal="true" aria-label="Conversations">
+      <section className="chat-conversations-panel" role="dialog" aria-modal="true" aria-label={tr("Conversations")}>
         <header className="chat-conversations-header">
           <div className="chat-conversations-heading">
             <span className="chat-conversations-icon"><MessageSquare size={18} /></span>
             <div>
-              <h3>Conversations</h3>
-              <p>{conversations.length} saved · the newest 100 are kept</p>
+              <h3>{tr("Conversations")}</h3>
+              <p>{conversations.length} {tr("saved · the newest 100 are kept")}</p>
             </div>
           </div>
-          <button type="button" className="chat-conversations-close" onClick={onClose} aria-label="Close conversations">
+          <button type="button" className="chat-conversations-close" onClick={onClose} aria-label={tr("Close conversations")}>
             <X size={18} />
           </button>
         </header>
 
         <div className="chat-conversations-tools">
           <button type="button" className="m3-btn m3-btn-filled" onClick={onNew} disabled={busy}>
-            <Plus size={15} /> New conversation
+            <Plus size={15} /> {tr("New conversation")}
           </button>
           <button
             type="button"
@@ -181,7 +181,7 @@ export default function ConversationPanel({
             onClick={onClearAll}
             disabled={busy || conversations.length === 0}
           >
-            <Trash2 size={14} /> Clear all
+            <Trash2 size={14} /> {tr("Clear all")}
           </button>
           <button
             type="button"
@@ -209,8 +209,8 @@ export default function ConversationPanel({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search title or message text"
-            aria-label="Search conversations by title or message text"
+            placeholder={tr("Search title or message text")}
+            aria-label={tr("Search conversations by title or message text")}
             autoFocus
           />
         </label>
@@ -219,8 +219,8 @@ export default function ConversationPanel({
           {results.length === 0 ? (
             <div className="chat-conversations-empty">
               <MessageSquare size={24} />
-              <b>{conversations.length === 0 ? "No saved conversations" : "No match"}</b>
-              <span>{conversations.length === 0 ? "Send a message and it appears here." : "Try another word."}</span>
+              <b>{conversations.length === 0 ? tr("No saved conversations") : tr("No match")}</b>
+              <span>{conversations.length === 0 ? tr("Send a message and it appears here.") : tr("Try another word.")}</span>
             </div>
           ) : (
             results.map(({ conversation, titleMatch, passage }) => {
@@ -247,10 +247,10 @@ export default function ConversationPanel({
                             cancelRename();
                           }
                         }}
-                        aria-label="Conversation name"
+                        aria-label={tr("Conversation name")}
                       />
-                      <button type="button" onClick={commitRename} aria-label="Save name"><Check size={15} /></button>
-                      <button type="button" onClick={cancelRename} aria-label="Cancel rename"><X size={15} /></button>
+                      <button type="button" onClick={commitRename} aria-label={tr("Save name")}><Check size={15} /></button>
+                      <button type="button" onClick={cancelRename} aria-label={tr("Cancel rename")}><X size={15} /></button>
                     </div>
                   ) : (
                     <>
@@ -263,9 +263,9 @@ export default function ConversationPanel({
                         <span className="chat-conversation-title">{conversation.title}</span>
                         <span className="chat-conversation-meta">
                           {conversation.pinned && (
-                            <span className="chat-conversation-pinned"><Pin size={11} /> Pinned · </span>
+                            <span className="chat-conversation-pinned"><Pin size={11} /> {tr("Pinned")} · </span>
                           )}
-                          {formatWhen(conversation.timestamp)} · {count} message{count === 1 ? "" : "s"}{model ? ` · ${model}` : ""}
+                          {formatWhen(conversation.timestamp)} · {count} {count === 1 ? tr("message") : tr("messages")}{model ? ` · ${model}` : ""}
                         </span>
                         {passage && (
                           <span className="chat-conversation-snippet">
@@ -276,7 +276,7 @@ export default function ConversationPanel({
                           </span>
                         )}
                         {!passage && titleMatch && (
-                          <span className="chat-conversation-snippet chat-conversation-snippet-title">Title match · {count} message{count === 1 ? "" : "s"}</span>
+                          <span className="chat-conversation-snippet chat-conversation-snippet-title">{tr("Title match")} · {count} {count === 1 ? tr("message") : tr("messages")}</span>
                         )}
                       </button>
                       <div className="chat-conversation-actions">
@@ -284,8 +284,8 @@ export default function ConversationPanel({
                           type="button"
                           onClick={() => onPin?.(conversation.id, !conversation.pinned)}
                           disabled={busy}
-                          aria-label={conversation.pinned ? `Unpin ${conversation.title}` : `Pin ${conversation.title}`}
-                          title={conversation.pinned ? "Unpin" : "Pin to top"}
+                          aria-label={conversation.pinned ? `${tr("Unpin")} ${conversation.title}` : `${tr("Pin to top")} ${conversation.title}`}
+                          title={conversation.pinned ? tr("Unpin") : tr("Pin to top")}
                           className={conversation.pinned ? "active" : ""}
                         >
                           {conversation.pinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -294,8 +294,8 @@ export default function ConversationPanel({
                           type="button"
                           onClick={() => startRename(conversation)}
                           disabled={busy}
-                          aria-label={`Rename ${conversation.title}`}
-                          title="Rename"
+                          aria-label={`${tr("Rename")} ${conversation.title}`}
+                          title={tr("Rename")}
                         >
                           <Pencil size={14} />
                         </button>
@@ -303,8 +303,8 @@ export default function ConversationPanel({
                           type="button"
                           onClick={() => onDelete?.(conversation.id)}
                           disabled={busy}
-                          aria-label={`Delete ${conversation.title}`}
-                          title="Delete"
+                          aria-label={`${tr("Delete")} ${conversation.title}`}
+                          title={tr("Delete")}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -318,7 +318,7 @@ export default function ConversationPanel({
         </div>
 
         <footer className="chat-conversations-footer">
-          Saved in this browser. A copy also goes to the app folder on the stick.
+          {tr("Saved in this browser. A copy also goes to the app folder on the stick.")}
         </footer>
       </section>
     </div>

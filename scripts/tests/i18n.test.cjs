@@ -13,10 +13,51 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const CATALOG = path.join(__dirname, "..", "..", "app", "frontend", "src", "i18n", "catalog.mjs");
+const FRONTEND = path.join(__dirname, "..", "..", "app", "frontend", "src");
+
+// The screens a first-run user sees first. Every visible phrase must go through
+// tr()/t()/translate(); a French sentence left in the source would show up in
+// English mode and fail this list.
+const BILINGUAL_FILES = [
+  "App.jsx",
+  "components/Sidebar.jsx",
+  "components/TopStatusBar.jsx",
+  "components/CommandPalette.jsx",
+  "components/ConversationPanel.jsx",
+  "components/ChatStart.jsx",
+  "components/Install.jsx",
+  "components/SetupWizard.jsx",
+  "components/Settings.jsx",
+];
+
+function withoutCommentsAndTranslations(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1")
+    .replace(/(?:tr|t|translate)\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)\s*\)/g, "");
+}
+
+test("no French sentence is left outside the translation calls on the primary screens", () => {
+  const french = /[àâçéèêëîïôûùüÿœ]|\b(?:Aucun|Aucune|Veuillez|Merci|Oui|Fermer|Supprimer|Enregistrer|Choisir|Langue|Paramètres|Réglages|Modèle|Télécharger|Charger|Arrêter)\b/i;
+  const failures = [];
+  for (const relative of BILINGUAL_FILES) {
+    const file = path.join(FRONTEND, relative);
+    assert.ok(fs.existsSync(file), `missing screen file: ${relative}`);
+    const lines = withoutCommentsAndTranslations(fs.readFileSync(file, "utf8"))
+      .split(/\r?\n/);
+    lines.forEach((line, index) => {
+      // Voice names keep their native language label, like any proper noun.
+      if (line.includes("ff_siwis") || line.includes("pf_dora")) return;
+      if (french.test(line)) failures.push(`${relative}:${index + 1}: ${line.trim().slice(0, 120)}`);
+    });
+  }
+  assert.deepEqual(failures, [], `French text outside tr()/t():\n${failures.join("\n")}`);
+});
 
 async function catalog() {
   return import(pathToFileURL(CATALOG).href);
@@ -67,6 +108,42 @@ test("the phrase catalog covers the eight non-English languages", async () => {
     const empty = entries.filter(([, value]) => typeof value !== "string" || !value.trim());
     assert.deepEqual(empty.map(([key]) => key), [], `${language} has empty phrases`);
   }
+});
+
+test("English mode never returns a French catalog phrase", async () => {
+  const { PHRASES, phraseFor } = await catalog();
+  const leaked = Object.keys(PHRASES.fr).filter((english) => phraseFor("en", english) !== english);
+  assert.deepEqual(leaked, []);
+});
+
+test("the primary screens have French entries for their visible actions", async () => {
+  const { PHRASES, phraseFor } = await catalog();
+  const required = [
+    "Start your first chat",
+    "New conversation",
+    "Clear all",
+    "Search title or message text",
+    "Create a backup",
+    "Restore a backup",
+    "Phone & Network Access",
+    "Check for updates",
+    "Confirm Action",
+    "Command palette",
+    "No saved chats",
+    "Test local model",
+    "Download everything recommended",
+    "Text engine (llama.cpp)",
+    "Turn on phone access",
+    "Show chat history",
+  ];
+  const missing = required.filter((phrase) => typeof PHRASES.fr[phrase] !== "string" || !PHRASES.fr[phrase].trim());
+  assert.deepEqual(missing, [], `French phrases missing: ${missing.join(", ")}`);
+  for (const phrase of required) {
+    assert.equal(phraseFor("en", phrase), phrase, `${phrase} must stay English in English mode`);
+  }
+  assert.equal(phraseFor("fr", "Start your first chat"), "Commencez votre première discussion");
+  assert.equal(phraseFor("fr", "Phone & Network Access"), "Téléphone et accès réseau");
+  assert.equal(phraseFor("fr", "Test local model"), "Tester le modèle local");
 });
 
 test("lookups fall back to English and unknown sentences pass through", async () => {

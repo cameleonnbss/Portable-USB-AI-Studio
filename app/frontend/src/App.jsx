@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Sidebar from "./components/Sidebar";
-import { t, useLanguage } from "./i18n";
+import { t, tr, useLanguage } from "./i18n";
 import TopStatusBar from "./components/TopStatusBar";
 import Generator from "./components/Generator";
 import ModelManager from "./components/ModelManager";
@@ -27,6 +27,7 @@ import "./mobile.css";
 import SetupWizard from "./components/SetupWizard";
 import GettingStartedGuide from "./components/GettingStartedGuide";
 import FirstSteps from "./components/FirstSteps";
+import FirstLaunchCheck from "./components/FirstLaunchCheck";
 import JarvisPanel, { JarvisFab } from "./components/JarvisPanel";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
@@ -72,7 +73,7 @@ function App() {
   }, []);
 
   const showConfirm = useCallback((options = {}) => {
-    const { title = "Confirm Action", message, confirmLabel = "OK", cancelLabel = "Cancel", danger = false } =
+    const { title = tr("Confirm Action"), message, confirmLabel = "OK", cancelLabel = tr("Cancel"), danger = false } =
       typeof options === "string" ? { message: options } : options;
     return new Promise((resolve) => {
       dialogResolverRef.current = resolve;
@@ -83,7 +84,7 @@ function App() {
   const showAlert = useCallback((options = {}) => {
     // Older call sites passed a bare string. Treat it as the message instead
     // of opening an empty "Notice" dialog.
-    const { title = "Notice", message, confirmLabel = "OK", danger = false } =
+    const { title = tr("Notice"), message, confirmLabel = "OK", danger = false } =
       typeof options === "string" ? { message: options } : options;
     return new Promise((resolve) => {
       dialogResolverRef.current = resolve;
@@ -150,6 +151,9 @@ function App() {
   // is stored on the server, so it survives a closed browser and a new copy.
   const [firstStepsDismissed, setFirstStepsDismissed] = useState(false);
   const [uiSettingsReady, setUiSettingsReady] = useState(false);
+  const [firstLaunchOpen, setFirstLaunchOpen] = useState(() => {
+    try { return !localStorage.getItem("studio.firstLaunch.seen"); } catch (_) { return true; }
+  });
 
   const closeGuide = useCallback(() => setGuideOpen(false), []);
 
@@ -1019,7 +1023,7 @@ function App() {
       setActiveModel(null);
     } catch (err) {
       console.error("Failed to stop server:", err);
-      showAlert({ title: "Stop Server Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Stop Server Failed"), message: err.message || String(err), danger: true });
     } finally {
       setIsStoppingServer(false);
     }
@@ -1028,23 +1032,23 @@ function App() {
   // Everything reachable from the command palette, respecting plugin gates.
   const paletteItems = useMemo(() => {
     const tabs = [
-      { id: "generator", label: t("image"), hint: "Text-to-image & image-to-image", icon: ImageIcon, gate: plugins?.imageGeneration },
-      { id: "chat", label: t("chat"), hint: "Local LLM conversations", icon: MessageSquare, gate: plugins?.textChat },
-      { id: "control", label: t("control"), hint: "Auto model pilot, permissions, setup & USB migration", icon: Gauge, gate: plugins?.studioControl },
-      { id: "speech", label: t("speech"), hint: "Speech-to-text", icon: Mic, gate: plugins?.speechRecognition },
-      { id: "tts", label: t("tts"), hint: "Kokoro voices", icon: Volume2, gate: plugins?.ttsSpeech },
-      { id: "video", label: t("video"), hint: "Local frames or external API", icon: Clapperboard, gate: plugins?.videoGeneration },
-      { id: "music", label: t("music"), hint: "Procedural tracks + audio tools", icon: Music, gate: plugins?.musicGeneration },
-      { id: "gallery", label: t("gallery"), hint: "Saved images", icon: Images },
-      { id: "models", label: t("models"), hint: "Download & load models", icon: FolderDown },
-      { id: "server", label: t("server"), hint: "Runtime status & logs", icon: Server },
-      { id: "terminal", label: t("terminal"), hint: "Run shell commands", icon: Terminal },
-      { id: "install", label: t("install"), hint: "Component status", icon: PackageCheck },
-      { id: "plugins", label: t("plugins"), hint: "External plugins", icon: Puzzle },
-      { id: "code", label: t("code"), hint: "Built-in agent with file, shell and web tools", icon: Code2 },
-      { id: "agents", label: t("agents"), hint: "Coding agents", icon: Bot, gate: plugins?.agents },
-      { id: "coach", label: t("coach"), hint: "Plans, check-ins, habits, skills & MCP", icon: Target, gate: plugins?.coaching },
-      { id: "settings", label: t("settings"), hint: "Parameters & backup", icon: SettingsIcon },
+      { id: "generator", label: t("image"), hint: tr("Text-to-image & image-to-image"), icon: ImageIcon, gate: plugins?.imageGeneration },
+      { id: "chat", label: t("chat"), hint: tr("Local LLM conversations"), icon: MessageSquare, gate: plugins?.textChat },
+      { id: "control", label: t("control"), hint: tr("Auto model pilot, permissions, setup & USB migration"), icon: Gauge, gate: plugins?.studioControl },
+      { id: "speech", label: t("speech"), hint: tr("Speech-to-text"), icon: Mic, gate: plugins?.speechRecognition },
+      { id: "tts", label: t("tts"), hint: tr("Kokoro voices"), icon: Volume2, gate: plugins?.ttsSpeech },
+      { id: "video", label: t("video"), hint: tr("Local frames or external API"), icon: Clapperboard, gate: plugins?.videoGeneration },
+      { id: "music", label: t("music"), hint: tr("Procedural tracks + audio tools"), icon: Music, gate: plugins?.musicGeneration },
+      { id: "gallery", label: t("gallery"), hint: tr("Saved images"), icon: Images },
+      { id: "models", label: t("models"), hint: tr("Download & load models"), icon: FolderDown },
+      { id: "server", label: t("server"), hint: tr("Runtime status & logs"), icon: Server },
+      { id: "terminal", label: t("terminal"), hint: tr("Run shell commands"), icon: Terminal },
+      { id: "install", label: t("install"), hint: tr("Component status"), icon: PackageCheck },
+      { id: "plugins", label: t("plugins"), hint: tr("External plugins"), icon: Puzzle },
+      { id: "code", label: t("code"), hint: tr("Built-in agent with file, shell and web tools"), icon: Code2 },
+      { id: "agents", label: t("agents"), hint: tr("Coding agents"), icon: Bot, gate: plugins?.agents },
+      { id: "coach", label: t("coach"), hint: tr("Plans, check-ins, habits, skills & MCP"), icon: Target, gate: plugins?.coaching },
+      { id: "settings", label: t("settings"), hint: tr("Parameters & backup"), icon: SettingsIcon },
     ].filter((tab) => tab.gate?.enabled !== false);
 
     const list = tabs.map((tab) => ({
@@ -1057,20 +1061,20 @@ function App() {
     }));
 
     list.push(
-      { id: "action-jarvis", label: "Open Jarvis", hint: "Voice & text commands for the whole studio", icon: Sparkles, shortcut: "Ctrl J", keywords: "assistant command voice jarvis", gate: plugins?.jarvisMode, run: () => setJarvisOpen(true) },
-      { id: "action-guide", label: "Getting started guide", hint: "Four steps: USB drive, launch, model, write", icon: HelpCircle, keywords: "help guide aide start first run usb model", run: openGuide },
-      { id: "action-setup", label: "Setup wizard", hint: "Suggested models, permissions, first run", icon: Gauge, keywords: "setup wizard first run onboarding installer", run: () => setSetupOpen(true) },
-      { id: "action-backup", label: "Backup & restore", hint: "Open Settings → Backup & Restore", icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
-      { id: "action-sidebar", label: "Toggle sidebar", icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
-      { id: "action-theme", label: "Toggle light / dark theme", icon: Sun, shortcut: "Ctrl ⇧ L", keywords: "appearance dark light", run: () => setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark")) },
+      { id: "action-jarvis", label: tr("Open Jarvis"), hint: tr("Voice & text commands for the whole studio"), icon: Sparkles, shortcut: "Ctrl J", keywords: "assistant command voice jarvis", gate: plugins?.jarvisMode, run: () => setJarvisOpen(true) },
+      { id: "action-guide", label: tr("Getting started guide"), hint: tr("Four steps: USB drive, launch, model, write"), icon: HelpCircle, keywords: "help guide aide start first run usb model", run: openGuide },
+      { id: "action-setup", label: tr("Setup wizard"), hint: tr("Suggested models, permissions, first run"), icon: Gauge, keywords: "setup wizard first run onboarding installer", run: () => setSetupOpen(true) },
+      { id: "action-backup", label: tr("Backup & restore"), hint: tr("Open Settings → Backup & Restore"), icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
+      { id: "action-sidebar", label: tr("Toggle sidebar"), icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
+      { id: "action-theme", label: tr("Toggle light / dark theme"), icon: Sun, shortcut: "Ctrl ⇧ L", keywords: "appearance dark light", run: () => setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark")) },
     );
 
     if (serverRunning) {
-      list.push({ id: "action-stop-server", label: "Stop local model server", icon: Square, keywords: "unload kill", run: handleStopServer });
+      list.push({ id: "action-stop-server", label: tr("Stop local model server"), icon: Square, keywords: "unload kill", run: handleStopServer });
     }
 
     return list;
-  }, [plugins, serverRunning, handleStopServer, openGuide]);
+  }, [plugins, serverRunning, handleStopServer, openGuide, language]);
 
   const paletteVisibleItems = useMemo(
     () => paletteItems.filter((item) => item.gate?.enabled !== false),
@@ -1304,7 +1308,16 @@ function App() {
 
       <GettingStartedGuide open={guideOpen} onClose={closeGuide} onOpenModels={openModelsFromGuide} />
 
-      {uiSettingsReady && !firstStepsDismissed && (
+      <FirstLaunchCheck
+        open={firstLaunchOpen}
+        language={language}
+        onClose={() => {
+          setFirstLaunchOpen(false);
+          try { localStorage.setItem("studio.firstLaunch.seen", "1"); } catch (_) {}
+        }}
+      />
+
+      {uiSettingsReady && !firstStepsDismissed && !firstLaunchOpen && (
         <FirstSteps
           onDismiss={dismissFirstSteps}
           onOpenModels={() => { dismissFirstSteps(); setActiveTab("models"); }}

@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useEffect, useState } from "react";
-import { t } from "../i18n";
+import { t, tr, useLanguage } from "../i18n";
 import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit, HelpCircle } from "lucide-react";
 
 function formatSidebarDate(value) {
@@ -43,6 +43,7 @@ function Sidebar({
   language = "en",
   onOpenHelp = null,
 }) {
+  useLanguage();
   const videoEnabled = plugins?.videoGeneration?.enabled !== false;
 
   // A nav row is a div with role="button"; Enter and Space must act like a
@@ -83,11 +84,11 @@ function Sidebar({
         {/* Sidebar Header */}
         <div className="sidebar-logo">
           <Shield className="sidebar-logo-icon" />
-          <span className="sidebar-logo-text">Local AI Studio</span>
+          <span className="sidebar-logo-text">{tr("Local AI Studio")}</span>
         </div>
 
         {/* Sidebar Navigation Links (Material 3 style) */}
-        <nav className="nav-list" aria-label="Main navigation">
+        <nav className="nav-list" aria-label={tr("Main navigation")}>
           {plugins?.imageGeneration?.enabled !== false && (
           <div
             className={`nav-item ${activeTab === "generator" ? "active" : ""}`}
@@ -136,9 +137,9 @@ function Sidebar({
                   transition: "background-color 0.2s"
                 }}
                 className="history-toggle-arrow"
-                aria-label={showHistory ? "Hide chat history" : "Show chat history"}
+                aria-label={showHistory ? tr("Hide chat history") : tr("Show chat history")}
                 aria-expanded={showHistory}
-                title={showHistory ? "Hide Chat History" : "Show Chat History"}
+                title={showHistory ? tr("Hide Chat History") : tr("Show Chat History")}
               >
                 {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
@@ -163,7 +164,7 @@ function Sidebar({
               >
                 {conversations.length === 0 ? (
                   <div style={{ padding: "8px 12px", fontSize: "0.78rem", color: "var(--md-sys-color-outline)", opacity: 0.8 }}>
-                    No saved chats
+                    {tr("No saved chats")}
                   </div>
                 ) : (
                   conversations.map((conv) => {
@@ -223,7 +224,7 @@ function Sidebar({
                             alignItems: "center"
                           }}
                           className="sidebar-history-delete"
-                          title="Delete Conversation"
+                          title={tr("Delete Conversation")}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -284,9 +285,9 @@ function Sidebar({
                   transition: "background-color 0.2s"
                 }}
                 className="history-toggle-arrow"
-                aria-label={showSpeechHistory ? "Hide transcriptions" : "Show transcriptions"}
+                aria-label={showSpeechHistory ? tr("Hide transcriptions") : tr("Show transcriptions")}
                 aria-expanded={showSpeechHistory}
-                title={showSpeechHistory ? "Hide Transcriptions" : "Show Transcriptions"}
+                title={showSpeechHistory ? tr("Hide Transcriptions") : tr("Show Transcriptions")}
               >
                 {showSpeechHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
@@ -310,13 +311,13 @@ function Sidebar({
               >
                 {speechTranscriptions.length === 0 ? (
                   <div style={{ padding: "8px 12px", fontSize: "0.78rem", color: "var(--md-sys-color-outline)", opacity: 0.8 }}>
-                    No saved transcriptions
+                    {tr("No saved transcriptions")}
                   </div>
                 ) : (
                   speechTranscriptions.map((item) => {
                     const itemId = item.filename || item.metadata || item.textFile;
                     const isActive = selectedSpeechTranscript && (selectedSpeechTranscript.filename || selectedSpeechTranscript.metadata || selectedSpeechTranscript.textFile) === itemId;
-                    const title = item.displayName || item.sourceFilename || item.textFile || item.filename || "Transcript";
+                    const title = item.displayName || item.sourceFilename || item.textFile || item.filename || tr("Transcript");
                     const date = formatSidebarDate(item.modifiedAt || item.createdAt);
                     return (
                       <div
@@ -375,7 +376,7 @@ function Sidebar({
                             alignItems: "center"
                           }}
                           className="sidebar-history-delete"
-                          title="Delete Transcription"
+                          title={tr("Delete Transcription")}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -422,9 +423,9 @@ function Sidebar({
                   transition: "background-color 0.2s"
                 }}
                 className="history-toggle-arrow"
-                aria-label={showTtsHistory ? "Hide TTS outputs" : "Show TTS outputs"}
+                aria-label={showTtsHistory ? tr("Hide TTS outputs") : tr("Show TTS outputs")}
                 aria-expanded={showTtsHistory}
-                title={showTtsHistory ? "Hide TTS Outputs" : "Show TTS Outputs"}
+                title={showTtsHistory ? tr("Hide TTS Outputs") : tr("Show TTS Outputs")}
               >
                 {showTtsHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
@@ -448,13 +449,13 @@ function Sidebar({
               >
                 {ttsOutputs.length === 0 ? (
                   <div style={{ padding: "8px 12px", fontSize: "0.78rem", color: "var(--md-sys-color-outline)", opacity: 0.8 }}>
-                    No saved audio
+                    {tr("No saved audio")}
                   </div>
                 ) : (
                   ttsOutputs.map((item) => {
                     const itemId = item.filename || item.metadata || item.audioFile;
                     const isActive = selectedTtsOutput && (selectedTtsOutput.filename || selectedTtsOutput.metadata || selectedTtsOutput.audioFile) === itemId;
-                    const title = item.displayName || item.text || item.audioFile || item.filename || "TTS Output";
+                    const title = item.displayName || item.text || item.audioFile || item.filename || tr("TTS Output");
                     const date = formatSidebarDate(item.modifiedAt || item.createdAt);
                     return (
                       <div
@@ -513,7 +514,7 @@ function Sidebar({
                             alignItems: "center"
                           }}
                           className="sidebar-history-delete"
-                          title="Delete TTS Output"
+                          title={tr("Delete TTS Output")}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -718,7 +719,7 @@ function Sidebar({
           GPU: {specs.gpu_name}
         </div>
         <div className="sidebar-specs-item">
-          Memory: {specs.ram_total_gb.toFixed(0)} GB RAM ({specs.cpu_cores_physical} Cores)
+          {tr("Memory")}: {specs.ram_total_gb.toFixed(0)} GB RAM ({specs.cpu_cores_physical} {tr("Cores")})
         </div>
         <div className="sidebar-specs-os">
           OS: {specs.os_name}

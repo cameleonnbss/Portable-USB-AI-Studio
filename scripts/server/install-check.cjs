@@ -72,6 +72,23 @@ function diskSpaceFor(target) {
   }
 }
 
+function nodeRuntimeFor(root, platform) {
+  const p = platform === "win32" ? path.win32 : path.posix;
+  const tools = p.join(root, "app", "tools");
+  const file = platform === "win32"
+    ? p.join(tools, "node-win", "node.exe")
+    : platform === "darwin"
+      ? p.join(tools, "node-mac", "bin", "node")
+      : p.join(tools, "node-linux", "bin", "node");
+  return { path: file, folder: p.dirname(file) };
+}
+
+function nodeInstallGesture(platform) {
+  if (platform === "win32") return "Close the studio, then run windows.bat again from the USB drive. It downloads the portable Node runtime into app/tools/node-win.";
+  if (platform === "darwin") return "Close the studio, then run bash mac.sh again from the USB drive. It downloads the portable Node runtime into app/tools/node-mac.";
+  return "Close the studio, then run bash linux.sh again from the USB drive. It downloads the portable Node runtime into app/tools/node-linux.";
+}
+
 function backendChoice(paths) {
   const existing = paths.backendCandidates.filter((candidate) => fs.existsSync(candidate));
   return { existing, selected: existing[0] || null };
@@ -114,6 +131,18 @@ function checkInstallation({ root, platform = process.platform, arch = process.a
     detail: backend.existing.length > 0
       ? backend.existing[0]
       : `No llama.cpp backend found. Checked: ${paths.backendCandidates.join(", ")}`,
+  });
+
+  const nodeFile = nodeRuntimeFor(paths.root, platform);
+  const nodeOk = fs.existsSync(nodeFile.path);
+  const nodeVersion = nodeOk && platform === process.platform ? process.version : "";
+  add({
+    id: "node",
+    label: "Node runtime",
+    ok: nodeOk,
+    detail: nodeOk
+      ? `${nodeVersion || "found"} at ${nodeFile.path}`
+      : `Missing ${nodeFile.path}. ${nodeInstallGesture(platform)}`,
   });
 
   const modelFiles = countByExtension(paths.llmModels, ".gguf");
@@ -190,6 +219,17 @@ function checkInstallation({ root, platform = process.platform, arch = process.a
     freeFraction: disk.totalBytes ? Math.max(0, Math.min(1, free / disk.totalBytes)) : null,
     minimumFreeBytes: MIN_FREE_BYTES,
     models: { count: modelFiles.length, names: modelFiles },
+    node: {
+      ok: nodeOk,
+      path: nodeFile.path,
+      version: nodeVersion,
+      source: nodeOk ? "bundled" : "missing",
+    },
+    installGesture: {
+      node: nodeInstallGesture(platform),
+      models: "Open Model Manager, choose Qwen2.5 0.5B (0.5 GB), press Download, wait for the end, then press Load.",
+      space: `Free at least ${formatBytes(MIN_FREE_BYTES)} on the USB drive, or copy the studio to a larger drive.`,
+    },
     backend: backend.selected,
     checks,
     summary: failed.length === 0
@@ -235,6 +275,7 @@ function writeInstallReport(report, { root, now = new Date(), version = "" } = {
     `Folder: ${report.root}`,
     `Platform: ${report.platform}/${report.arch}`,
     `Summary: ${report.summary}`,
+    `Node runtime: ${report.node?.ok ? (report.node.version || "found") : "missing"}${report.node?.path ? ` (${report.node.path})` : ""}`,
     `Free space: ${report.freeSize}${report.totalBytes ? ` of ${formatBytes(report.totalBytes)}` : ""}`,
     `Text models: ${report.models?.count || 0}${report.models?.names?.length ? ` (${report.models.names.join(", ")})` : ""}`,
     ...(report.checks || []).filter((check) => check.id === "port").map((check) => `Port: ${check.detail}`),
@@ -248,4 +289,4 @@ function writeInstallReport(report, { root, now = new Date(), version = "" } = {
   return { ok: true, name, path: filePath, text, createdAt: now.toISOString() };
 }
 
-module.exports = { checkInstallation, diskSpaceFor, formatBytes, MIN_FREE_BYTES, probeLocalPort, writeInstallReport };
+module.exports = { checkInstallation, diskSpaceFor, formatBytes, MIN_FREE_BYTES, nodeRuntimeFor, probeLocalPort, writeInstallReport };

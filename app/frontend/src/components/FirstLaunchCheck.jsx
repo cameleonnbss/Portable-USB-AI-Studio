@@ -1,0 +1,163 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * First launch on an unknown computer: show the three things a copied studio
+ * needs, and the exact gesture when one is missing. It only reads the report.
+ */
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle, ArrowRight, CheckCircle2, Cpu, FolderDown, HardDrive,
+  LoaderCircle, RefreshCw, X,
+} from "lucide-react";
+import { getInstallCheck } from "../services/api";
+import { firstLaunchView } from "../utils/firstLaunch.mjs";
+import { firstLaunchLanguage } from "../utils/firstLaunchCopy.mjs";
+import "./FirstLaunchCheck.css";
+
+function savedLanguage(language) {
+  if (language) return firstLaunchLanguage(language);
+  try {
+    const saved = localStorage.getItem("ui_language");
+    if (saved) return firstLaunchLanguage(saved);
+  } catch (_) {}
+  const html = typeof document !== "undefined" ? document.documentElement.lang : "";
+  return firstLaunchLanguage(html || (typeof navigator !== "undefined" ? navigator.language : "en"));
+}
+
+const ICONS = { node: Cpu, space: HardDrive, models: FolderDown };
+
+export default function FirstLaunchCheck({ open = false, onClose = () => {}, platform = "", language = "" }) {
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const lang = savedLanguage(language);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setReport(await getInstallCheck());
+    } catch (err) {
+      setError(err?.message || String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    getInstallCheck()
+      .then((payload) => { if (!cancelled) setReport(payload); })
+      .catch((err) => { if (!cancelled) setError(err?.message || String(err)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const view = report ? firstLaunchView(report, { language: lang, platform }) : null;
+  const copy = view?.copy || firstLaunchView({}, { language: lang }).copy;
+
+  return (
+    <div className="first-launch-backdrop" role="presentation">
+      <section
+        className="first-launch-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="first-launch-title"
+        aria-describedby="first-launch-intro"
+      >
+        <header className="first-launch-head">
+          <div>
+            <span className="first-launch-eyebrow">{copy.eyebrow}</span>
+            <h2 id="first-launch-title">{copy.title}</h2>
+            <p id="first-launch-intro">{copy.intro}</p>
+          </div>
+          <button type="button" className="first-launch-close" onClick={onClose} aria-label={copy.close} title={copy.close}>
+            <X size={19} />
+          </button>
+        </header>
+
+        {loading && !view && (
+          <div className="first-launch-loading" role="status">
+            <LoaderCircle size={20} className="progress-spinner" />
+            <span>{copy.checking}</span>
+          </div>
+        )}
+
+        {error && !view && (
+          <div className="first-launch-error" role="alert">
+            <AlertTriangle size={19} />
+            <div>
+              <strong>{copy.errorTitle}</strong>
+              <p>{error}</p>
+            </div>
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={load} disabled={loading}>
+              <RefreshCw size={14} /> {copy.retry}
+            </button>
+          </div>
+        )}
+
+        {view && (
+          <>
+            <div className={`first-launch-status ${view.ready ? "ready" : "missing"}`} role="status">
+              {view.ready ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
+              <strong>{view.status}</strong>
+              <span>{view.ready ? copy.readyHint : copy.footer}</span>
+            </div>
+
+            <div className="first-launch-rows">
+              {view.rows.map((row) => {
+                const Icon = ICONS[row.id] || Cpu;
+                return (
+                  <article key={row.id} className={`first-launch-row ${row.ok ? "ok" : "missing"}`}>
+                    <span className="first-launch-row-icon" aria-hidden="true"><Icon size={19} /></span>
+                    <div className="first-launch-row-main">
+                      <div className="first-launch-row-title">
+                        <span>{row.label}</span>
+                        {row.ok
+                          ? <CheckCircle2 size={15} aria-label={copy.nodeFound} />
+                          : <AlertTriangle size={15} aria-label={copy.nodeMissing} />}
+                      </div>
+                      <p className="first-launch-row-value">{row.value}</p>
+                      {!row.ok && row.action && (
+                        <p className="first-launch-action">
+                          <ArrowRight size={14} aria-hidden="true" />
+                          <span>{row.action}</span>
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <footer className="first-launch-footer">
+              <button type="button" className="m3-btn m3-btn-text" onClick={load} disabled={loading}>
+                <RefreshCw size={14} className={loading ? "progress-spinner" : ""} /> {copy.recheck}
+              </button>
+              <button type="button" className="m3-btn m3-btn-filled" onClick={onClose}>
+                {copy.continue} <ArrowRight size={15} />
+              </button>
+            </footer>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

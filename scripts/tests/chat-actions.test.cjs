@@ -95,6 +95,17 @@ test("editing keeps the old wording and answer, and restores them", async () => 
   assert.equal(restoreRevisionPlan(edited, 0, 9), null);
 });
 
+test("a stopped local tail is dropped before a recovered job is shown", async () => {
+  const { withoutStreamingTail } = await actionsPromise;
+  const base = [{ role: "user", content: "Question" }];
+  const tail = (status) => [...base, { role: "assistant", content: "Partial", generationStats: { status } }];
+  assert.deepEqual(withoutStreamingTail(tail("stopped")), base);
+  assert.deepEqual(withoutStreamingTail(tail("streaming")), base);
+  assert.deepEqual(withoutStreamingTail(base), base);
+  const cut = [{ role: "assistant", content: "Cut", generationStats: { status: "interrupted" } }];
+  assert.deepEqual(withoutStreamingTail(cut), cut, "an interrupted answer is kept for Continue");
+});
+
 test("the live label always shows elapsed time and token count", async () => {
   const { formatElapsed, generationStatusText } = await actionsPromise;
   assert.equal(formatElapsed(0), "0.0 s");

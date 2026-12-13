@@ -25,6 +25,7 @@ import {
   setSetupLanguage,
   saveSetupApiKeys,
 } from "../services/api";
+import { tr, useLanguage } from "../i18n";
 import "./StudioControl.css";
 
 const STEPS = ["Welcome", "Language", "Models", "Permissions", "Ready"];
@@ -53,6 +54,7 @@ function gb(value) {
 }
 
 export default function SetupWizard({ open = false, onClose = () => {}, showAlert = async () => {} }) {
+  useLanguage();
   const [step, setStep] = useState(0);
   const [wizard, setWizard] = useState(null);
   const [capabilities, setCapabilities] = useState([]);
@@ -115,11 +117,11 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
       await downloadSuggestedModel(entry.id);
       setDownloaded((previous) => [...previous, entry.id]);
       await showAlert({
-        title: "Download started",
-        message: `${entry.name} (${gb(entry.sizeGb)}) is downloading in the background. You can close this wizard; the Model Manager shows progress.`,
+        title: tr("Download started"),
+        message: `${entry.name} (${gb(entry.sizeGb)})`,
       });
     } catch (err) {
-      await showAlert({ title: "Download failed", message: err.message, danger: true });
+      await showAlert({ title: tr("Download failed"), message: err.message, danger: true });
     } finally {
       setDownloading("");
     }
@@ -132,11 +134,11 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
       const result = await downloadAllSuggestedModels(ids);
       setDownloaded((previous) => [...previous, ...ids]);
       await showAlert({
-        title: "Downloads queued",
-        message: result.message || `${result.queued || 0} model(s) queued. The Model Manager shows progress.`,
+        title: tr("Downloads queued"),
+        message: result.message || `${result.queued || 0}`,
       });
     } catch (err) {
-      await showAlert({ title: "Download failed", message: err.message, danger: true });
+      await showAlert({ title: tr("Download failed"), message: err.message, danger: true });
     } finally {
       setDownloading("");
     }
@@ -167,48 +169,48 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
         <div className="sc-modal-head">
           <div>
             <h2 id="setup-title">
-              {step === 0 && <><Baby size={20} /> Welcome to your studio</>}
-              {step === 1 && <><Globe size={20} /> Choose your language</>}
-              {step === 2 && <><Download size={20} /> Build your model shelf</>}
-              {step === 3 && <><ShieldCheck size={20} /> What the agent may do</>}
-              {step === 4 && <><Rocket size={20} /> You're all set</>}
+              {step === 0 && <><Baby size={20} /> {tr("Welcome to your studio")}</>}
+              {step === 1 && <><Globe size={20} /> {tr("Choose your language")}</>}
+              {step === 2 && <><Download size={20} /> {tr("Build your model shelf")}</>}
+              {step === 3 && <><ShieldCheck size={20} /> {tr("What the agent may do")}</>}
+              {step === 4 && <><Rocket size={20} /> {tr("You're all set")}</>}
             </h2>
             <p>
-              {step === 0 && "Everything runs on this stick. No account, no cloud, no telemetry."}
-              {step === 1 && "The studio proposes models and voice that speak it, and speaks it back to you."}
-              {step === 2 && "Chat, code, uncensored, MoE, vision, images, speech and video — download what fits."}
-              {step === 3 && "Every permission is reversible in the Control Center."}
-              {step === 4 && "The same page stays available under Control Center."}
+              {step === 0 && tr("Everything runs on this stick. No account, no cloud, no telemetry.")}
+              {step === 1 && tr("The studio proposes models and voice that speak it, and speaks it back to you.")}
+              {step === 2 && tr("Chat, code, uncensored, MoE, vision, images, speech and video — download what fits.")}
+              {step === 3 && tr("Every permission is reversible in the Control Center.")}
+              {step === 4 && tr("The same page stays available under Control Center.")}
             </p>
           </div>
-          <button type="button" className="sc-btn" onClick={() => onClose(false)} aria-label="Close setup">
+          <button type="button" className="sc-btn" onClick={() => onClose(false)} aria-label={tr("Close setup")}>
             <X size={16} />
           </button>
         </div>
 
         <div className="sc-steps">
           {STEPS.map((label, index) => (
-            <div key={label} className={`sc-step-dot ${index <= step ? "done" : ""}`} title={label} />
+            <div key={label} className={`sc-step-dot ${index <= step ? "done" : ""}`} title={tr(label)} />
           ))}
         </div>
 
         <div className="sc-modal-body">
-          {error && <p className="sc-error">{error}</p>}
+          {error && <p className="sc-error">{tr(error)}</p>}
 
           {step === 0 && (
             <>
               <div className="sc-hero" style={{ padding: "18px" }}>
-                <h2 style={{ fontSize: "1.05rem" }}><Sparkles size={18} /> This PC</h2>
-                <p>Models load and unload automatically, so an 8 GB laptop is not offered a 24B model.</p>
+                <h2 style={{ fontSize: "1.05rem" }}><Sparkles size={18} /> {tr("This PC")}</h2>
+                <p>{tr("Models load and unload automatically, so an 8 GB laptop is not offered a 24B model.")}</p>
                 <div className="sc-hero-chips">
                   <span className="sc-chip"><Cpu size={12} /> {hardware.cpu || "CPU"}</span>
-                  <span className="sc-chip"><HardDrive size={12} /> {hardware.ramGb ? `${gb(hardware.ramGb)} RAM` : "RAM unknown"}</span>
-                  <span className="sc-chip">{hardware.vramGb ? `${gb(hardware.vramGb)} VRAM` : "CPU inference"}</span>
+                  <span className="sc-chip"><HardDrive size={12} /> {hardware.ramGb ? `${gb(hardware.ramGb)} RAM` : tr("RAM unknown")}</span>
+                  <span className="sc-chip">{hardware.vramGb ? `${gb(hardware.vramGb)} VRAM` : tr("CPU inference")}</span>
                   <span className="sc-chip">{wizard?.version ? `v${wizard.version}` : ""}</span>
                 </div>
               </div>
               <div className="sc-card">
-                <h3><CheckCircle2 size={16} /> What is already installed</h3>
+                <h3><CheckCircle2 size={16} /> {tr("What is already installed")}</h3>
                 {(wizard?.components || []).map((component) => (
                   <div key={component.id} className="sc-row">
                     {component.installed ? <CheckCircle2 size={16} style={{ color: "var(--md-sys-color-success)" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
@@ -217,7 +219,7 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                 ))}
               </div>
               <a className="sc-link" href={wizard?.repoUrl || "https://github.com/cameleonnbss/Portable-USB-AI-Studio"} target="_blank" rel="noreferrer">
-                <ExternalLink size={14} style={{ verticalAlign: "-2px" }} /> Read the project on GitHub
+                <ExternalLink size={14} style={{ verticalAlign: "-2px" }} /> {tr("Read the project on GitHub")}
               </a>
             </>
           )}
@@ -238,7 +240,7 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                 ))}
               </div>
               <p className="sc-sub" style={{ marginTop: 14 }}>
-                This language picks the default chat models, the voice input, the replies, and the language Jarvis answers in. English models stay available.
+                {tr("This language picks the default chat models, the voice input, the replies, and the language Jarvis answers in. English models stay available.")}
               </p>
             </>
           )}
@@ -247,15 +249,15 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
             <>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                 <p className="sc-sub" style={{ margin: 0 }}>
-                  {wizard ? `${wizard.counts.text} text and ${wizard.counts.image} image models already on this stick.` : ""}
+                  {wizard ? `${wizard.counts.text} ${tr("text")} / ${wizard.counts.image} ${tr("image")} ${tr("models already on this stick.")}` : ""}
                 </p>
                 <button type="button" className="sc-btn primary" disabled={downloading === "all" || catalog.recommended.length === 0} onClick={downloadEverything}>
                   {downloading === "all" ? <LoaderCircle size={14} className="progress-spinner" /> : <Layers size={14} />}
-                  Download everything recommended ({gb(catalog.totalGb)})
+                  {tr("Download everything recommended")} ({gb(catalog.totalGb)})
                 </button>
               </div>
 
-              {catalog.groups.length === 0 && <p className="sc-empty">No suggestion fits this machine — import a smaller GGUF from the Model Manager.</p>}
+              {catalog.groups.length === 0 && <p className="sc-empty">{tr("No suggestion fits this machine — import a smaller GGUF from the Model Manager.")}</p>}
 
               {catalog.groups.map((group) => (
                 <div key={group.id} style={{ marginTop: 14 }}>
@@ -268,13 +270,13 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                       <div className="sc-suggestion-main">
                         <b>{entry.name}</b>
                         <span>{entry.why}</span>
-                        <span>≈ {gb(entry.sizeGb)} · needs {entry.minRamGb} GB RAM</span>
+                        <span>≈ {gb(entry.sizeGb)} · {tr("needs")} {entry.minRamGb} GB RAM</span>
                       </div>
                       {installed(entry) ? (
-                        <span className="sc-ok">Installed</span>
+                        <span className="sc-ok">{tr("Installed")}</span>
                       ) : (
                         <button type="button" className="sc-btn" disabled={Boolean(downloading)} onClick={() => download(entry)}>
-                          {downloading === entry.id ? <LoaderCircle size={14} className="progress-spinner" /> : <Download size={14} />} Download
+                          {downloading === entry.id ? <LoaderCircle size={14} className="progress-spinner" /> : <Download size={14} />} {tr("Download")}
                         </button>
                       )}
                     </div>
@@ -287,18 +289,18 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
           {step === 3 && (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <p className="sc-sub" style={{ margin: 0 }}>Everything is on by default so the agent can work for a long time without stopping.</p>
+                <p className="sc-sub" style={{ margin: 0 }}>{tr("Everything is on by default so the agent can work for a long time without stopping.")}</p>
                 <button type="button" className="sc-btn" onClick={() => setGranted(capabilities.filter((entry) => KEY_CAPABILITIES.includes(entry.id)).map((entry) => entry.id))}>
-                  Allow everything
+                  {tr("Allow everything")}
                 </button>
               </div>
               {capabilities.filter((entry) => KEY_CAPABILITIES.includes(entry.id)).map((entry) => (
                 <div className="sc-perm" key={entry.id}>
                   <div className="sc-perm-label">
-                    <b>{entry.label}</b>
-                    <span>{entry.description}</span>
+                    <b>{tr(entry.label)}</b>
+                    <span>{tr(entry.description)}</span>
                   </div>
-                  <span className={`sc-risk ${entry.risk}`}>{entry.risk}</span>
+                  <span className={`sc-risk ${entry.risk}`}>{tr(entry.risk)}</span>
                   <label className="sc-switch">
                     <input type="checkbox" checked={granted.includes(entry.id)} onChange={() => toggle(entry.id)} aria-label={entry.label} />
                     <span />
@@ -307,8 +309,8 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
               ))}
 
               <div className="sc-card" style={{ marginTop: 14 }}>
-                <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}><KeyRound size={15} /> Cloud API keys (optional)</h3>
-                <p className="sc-sub">Only if you want a cloud model next to the local ones. Keys stay on this stick.</p>
+                <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}><KeyRound size={15} /> {tr("Cloud API keys (optional)")}</h3>
+                <p className="sc-sub">{tr("Only if you want a cloud model next to the local ones. Keys stay on this stick.")}</p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8 }}>
                   {API_KEY_FIELDS.map(([id, label]) => (
                     <label key={id} className="sc-sub">
@@ -334,13 +336,13 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
                 <div key={entry.id} className="sc-row">
                   {entry.done ? <CheckCircle2 size={16} style={{ color: "var(--md-sys-color-success)" }} /> : <Circle size={16} style={{ opacity: 0.5 }} />}
                   <div className="sc-row-main">
-                    <div className="sc-row-title">{entry.label}{entry.optional ? " (optional)" : ""}</div>
+                    <div className="sc-row-title">{tr(entry.label)}{entry.optional ? ` (${tr("optional")})` : ""}</div>
                     <div className="sc-row-meta"><span>{entry.detail}</span></div>
                   </div>
                 </div>
               ))}
               <p className="sc-sub">
-                Next: open <b>Studio Agent</b> for memory, skills, connectors and the phone link, or <b>Control Center</b> to load the best model automatically.
+                {tr("Next: open Studio Agent for memory, skills, connectors and the phone link, or Control Center to load the best model automatically.")}
               </p>
             </>
           )}
@@ -348,16 +350,16 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
 
         <div className="sc-modal-foot">
           <button type="button" className="sc-btn" onClick={() => { if (step === 0) onClose(false); else setStep(step - 1); }}>
-            <ArrowLeft size={14} /> {step === 0 ? "Skip" : "Back"}
+            <ArrowLeft size={14} /> {step === 0 ? tr("Skip") : tr("Back")}
           </button>
           <span className="sc-sub">{step + 1} / {STEPS.length}</span>
           {step < STEPS.length - 1 ? (
             <button type="button" className="sc-btn primary" onClick={() => setStep(step + 1)}>
-              Continue <ArrowRight size={14} />
+              {tr("Continue")} <ArrowRight size={14} />
             </button>
           ) : (
             <button type="button" className="sc-btn primary" onClick={finish} disabled={saving}>
-              {saving ? <LoaderCircle size={14} className="progress-spinner" /> : <Rocket size={14} />} Finish
+              {saving ? <LoaderCircle size={14} className="progress-spinner" /> : <Rocket size={14} />} {tr("Finish")}
             </button>
           )}
         </div>

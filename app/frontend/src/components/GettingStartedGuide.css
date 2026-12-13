@@ -11,7 +11,7 @@
 }
 
 .guide-panel {
-  width: min(1040px, 100%);
+  width: min(780px, 100%);
   max-height: calc(100vh - 48px);
   overflow: auto;
   padding: 30px;
@@ -73,7 +73,7 @@
 
 .guide-columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 20px;
 }
 

@@ -5,11 +5,11 @@
  */
 
 // First-run guide. It shows once per browser profile, then stays available
-// from the Help link. Both languages are on screen at the same time so a
-// beginner never has to find a language switch first.
+// from the Help link. It follows the interface language: French or English.
 
 import React, { useEffect } from "react";
 import { Usb, Play, Download, MessageSquare, X, ArrowRight } from "lucide-react";
+import { useLanguage } from "../i18n";
 import "./GettingStartedGuide.css";
 
 const STEPS_FR = [
@@ -58,7 +58,42 @@ const STEPS_EN = [
   },
 ];
 
-function Steps({ language, steps }) {
+const COPY = {
+  en: {
+    eyebrow: "Local AI Studio",
+    title: "Get started",
+    intro: "Four steps, no technical knowledge needed.",
+    close: "Close",
+    language: "English",
+    shortcutsTitle: "Keyboard shortcuts",
+    shortcutSend: "Send the message",
+    shortcutLine: "New line",
+    shortcutSearch: "Search conversations (in Text Chat)",
+    shortcutStop: "Stop generation",
+    mac: "On macOS, use ⌘ instead of Ctrl. Outside Text Chat, Ctrl + K opens the command palette.",
+    help: "Open this guide again from the Help link in the menu.",
+    closeBtn: "Close",
+    modelsBtn: "Model Manager",
+  },
+  fr: {
+    eyebrow: "Studio IA local",
+    title: "Bien démarrer",
+    intro: "Quatre étapes, sans connaissance technique.",
+    close: "Fermer",
+    language: "Français",
+    shortcutsTitle: "Raccourcis clavier",
+    shortcutSend: "Envoyer le message",
+    shortcutLine: "Nouvelle ligne",
+    shortcutSearch: "Chercher dans les conversations (dans Chat)",
+    shortcutStop: "Arrêter la génération",
+    mac: "Sur macOS, utilisez ⌘ au lieu de Ctrl. En dehors de Chat, Ctrl + K ouvre la palette de commandes.",
+    help: "Ce guide reste accessible par le lien Aide dans le menu.",
+    closeBtn: "Fermer",
+    modelsBtn: "Gestionnaire de modèles",
+  },
+};
+
+function Steps({ steps }) {
   return (
     <ol className="guide-steps">
       {steps.map((step, index) => {
@@ -81,6 +116,10 @@ function Steps({ language, steps }) {
 }
 
 export default function GettingStartedGuide({ open = false, onClose = () => {}, onOpenModels = () => {} }) {
+  const language = useLanguage();
+  const french = language === "fr";
+  const copy = french ? COPY.fr : COPY.en;
+
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
@@ -102,59 +141,44 @@ export default function GettingStartedGuide({ open = false, onClose = () => {}, 
       >
         <div className="guide-header">
           <div>
-            <div className="guide-eyebrow">Local AI Studio</div>
-            <h2 className="guide-title" id="getting-started-title">
-              Bien démarrer <span aria-hidden="true">·</span> Get started
-            </h2>
-            <p className="guide-intro">
-              Quatre étapes, sans connaissance technique. Four steps, no technical knowledge needed.
-            </p>
+            <div className="guide-eyebrow">{copy.eyebrow}</div>
+            <h2 className="guide-title" id="getting-started-title">{copy.title}</h2>
+            <p className="guide-intro">{copy.intro}</p>
           </div>
-          <button className="guide-close" type="button" onClick={onClose} aria-label="Fermer / Close">
+          <button className="guide-close" type="button" onClick={onClose} aria-label={copy.close}>
             <X size={22} />
           </button>
         </div>
 
         <div className="guide-columns">
-          <section className="guide-column" lang="fr" aria-labelledby="guide-fr">
+          <section className="guide-column" lang={french ? "fr" : "en"} aria-labelledby="guide-language">
             <div className="guide-language">
-              <span className="guide-language-dot" aria-hidden="true">FR</span>
-              <h3 id="guide-fr">Français</h3>
+              <span className="guide-language-dot" aria-hidden="true">{french ? "FR" : "EN"}</span>
+              <h3 id="guide-language">{copy.language}</h3>
             </div>
-            <Steps language="fr" steps={STEPS_FR} />
-          </section>
-
-          <section className="guide-column" lang="en" aria-labelledby="guide-en">
-            <div className="guide-language">
-              <span className="guide-language-dot" aria-hidden="true">EN</span>
-              <h3 id="guide-en">English</h3>
-            </div>
-            <Steps language="en" steps={STEPS_EN} />
+            <Steps steps={french ? STEPS_FR : STEPS_EN} />
           </section>
         </div>
 
         <section className="guide-shortcuts" aria-labelledby="guide-shortcuts-title">
-          <h3 id="guide-shortcuts-title">Raccourcis clavier · Keyboard shortcuts</h3>
+          <h3 id="guide-shortcuts-title">{copy.shortcutsTitle}</h3>
           <div className="guide-shortcuts-grid">
-            <div><kbd>Entrée</kbd><span>Envoyer le message · Send the message</span></div>
-            <div><kbd>Maj + Entrée</kbd><span>Nouvelle ligne · New line</span></div>
-            <div><kbd>Ctrl + K</kbd><span>Chercher dans les conversations (dans Chat) · Search conversations (in Text Chat)</span></div>
-            <div><kbd>Échap</kbd><span>Arrêter la génération · Stop generation</span></div>
+            <div><kbd>{french ? "Entrée" : "Enter"}</kbd><span>{copy.shortcutSend}</span></div>
+            <div><kbd>{french ? "Maj + Entrée" : "Shift + Enter"}</kbd><span>{copy.shortcutLine}</span></div>
+            <div><kbd>Ctrl + K</kbd><span>{copy.shortcutSearch}</span></div>
+            <div><kbd>{french ? "Échap" : "Escape"}</kbd><span>{copy.shortcutStop}</span></div>
           </div>
-          <p>Sur macOS, utilisez <kbd>⌘</kbd> au lieu de Ctrl. En dehors de Chat, Ctrl + K ouvre la palette de commandes.</p>
+          <p>{copy.mac}</p>
         </section>
 
         <div className="guide-footer">
-          <p className="guide-help-hint">
-            Ce guide reste accessible par le lien <strong>Aide</strong> dans le menu. /
-            Open it again from the <strong>Help</strong> link in the menu.
-          </p>
+          <p className="guide-help-hint">{copy.help}</p>
           <div className="guide-actions">
             <button className="m3-btn m3-btn-outlined" type="button" onClick={onClose}>
-              Fermer / Close
+              {copy.closeBtn}
             </button>
             <button className="m3-btn m3-btn-filled" type="button" onClick={onOpenModels}>
-              Gestionnaire de modèles / Model Manager
+              {copy.modelsBtn}
               <ArrowRight size={16} />
             </button>
           </div>

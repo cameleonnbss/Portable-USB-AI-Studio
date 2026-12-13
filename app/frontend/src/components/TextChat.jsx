@@ -27,7 +27,7 @@ import {
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
 import GuidedModels from "./GuidedModels";
-import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
+import { buildConversationHtml, buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import {
   ATTACHMENT_LIMITS,
@@ -59,7 +59,7 @@ import {
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
 
-import { canEditMessage, editPlan, regenerationPlan, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan } from "../utils/chatActions.mjs";
+import { canEditMessage, editPlan, regenerationPlan, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail } from "../utils/chatActions.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -383,6 +383,9 @@ function TextChat({
   const abortControllerRef = useRef(null);
   const activeJobRef = useRef(null);
   const resumeJobCheckedRef = useRef(new Set());
+  // A recovered job is newer than the browser copy. Keep its text while the
+  // conversation list catches up, so hydration cannot put the stopped tail back.
+  const recoveredJobRef = useRef({ id: "", content: "" });
   const modelChangeSeqRef = useRef(0);
   const modelsFolderWasUnavailableRef = useRef(false);
   // rAF batching: accumulate token updates and flush once per frame
@@ -716,7 +719,16 @@ function TextChat({
     if (activeConversationId) {
       const conv = conversations.find(c => c.id === activeConversationId);
       if (conv) {
-        setMessages(conv.messages);
+        const recovered = recoveredJobRef.current;
+        const recoveredLast = conv.messages[conv.messages.length - 1];
+        const convHasRecovered = recovered.id === activeConversationId
+          && recovered.content
+          && String(recoveredLast?.content || "").trim() === recovered.content.trim();
+        if (recovered.id !== activeConversationId) recoveredJobRef.current = { id: "", content: "" };
+        if (!recovered.id || convHasRecovered) {
+          setMessages(conv.messages);
+          if (convHasRecovered) recoveredJobRef.current = { id: "", content: "" };
+        }
         const savedSettings = sanitizeChatSettings(conv.chatSettings);
         if (settingsConversationRef.current !== activeConversationId) {
           settingsConversationRef.current = activeConversationId;
@@ -767,10 +779,33 @@ function TextChat({
       } catch (_) {
         return;
       }
-      if (cancelled || !job || !["starting", "running"].includes(job.status)) return;
+      if (cancelled || !job || !["starting", "running", "done"].includes(job.status)) return;
 
       const convId = activeConversationId;
-      const baseMessages = conversations.find((conversation) => conversation.id === convId)?.messages || messages;
+      const stored = conversations.find((conversation) => conversation.id === convId)?.messages || messages;
+      // The closed tab wrote a stopped partial answer locally. The server job
+      // is complete, so replace that tail instead of adding a second answer.
+      const baseMessages = withoutStreamingTail(stored);
+
+      if (job.status === "done") {
+        const processed = processMessageContent(job.content || "", job.reasoning || "", deepThinkEnabled);
+        recoveredJobRef.current = { id: convId, content: processed.content };
+        const last = baseMessages[baseMessages.length - 1];
+        const alreadySaved = last?.role === "assistant"
+          && String(last.content || "").trim() === processed.content.trim();
+        const finalMessages = alreadySaved ? baseMessages : [...baseMessages, {
+          role: "assistant",
+          content: processed.content,
+          reasoning: processed.reasoning,
+          generationStats: { ...(job.generationStats || {}), status: "complete" },
+          webSources: job.webSources || [],
+        }];
+        setMessages(finalMessages);
+        saveChatState(convId, finalMessages, conversationModel);
+        return;
+      }
+
+      recoveredJobRef.current = { id: convId, content: "" };
       const controller = new AbortController();
       abortControllerRef.current = controller;
       activeJobRef.current = job.id;
@@ -814,6 +849,7 @@ function TextChat({
           },
         });
         const processed = processMessageContent(final.content || "", final.reasoning || "", deepThinkEnabled);
+        recoveredJobRef.current = { id: convId, content: processed.content };
         const finalMessages = [...baseMessages, {
           role: "assistant",
           content: processed.content,
@@ -1885,6 +1921,37 @@ function TextChat({
     showAlert?.({ title: "Conversation exported", message: filename });
   }, [messages, conversations, activeConversationId, deepThinkEnabled, showAlert]);
 
+  const exportHtml = useCallback(async () => {
+    if (messages.length === 0) return;
+    const title = conversations.find((conversation) => conversation.id === activeConversationId)?.title || "Conversation";
+    let fontDataUrl = "";
+    try {
+      const response = await fetch("/fonts/outfit-latin.woff2");
+      if (response.ok) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        }
+        fontDataUrl = `data:font/woff2;base64,${btoa(binary)}`;
+      }
+    } catch (_) {
+      // The system font stack still renders the page on a normal computer.
+    }
+    const html = buildConversationHtml(messages, {
+      title,
+      fontDataUrl,
+      process: (message) => processMessageContent(
+        Array.isArray(message.content) ? "" : (message.content || ""),
+        message.reasoning || "",
+        deepThinkEnabled
+      ),
+    });
+    const filename = conversationFilename(title, new Date(), "html");
+    downloadTextFile(html, filename, "text/html;charset=utf-8");
+    showAlert?.({ title: "Conversation exported", message: `${filename} — ${tr("one file, works offline")}` });
+  }, [messages, conversations, activeConversationId, deepThinkEnabled, showAlert]);
+
   const exportJson = useCallback(() => {
     if (messages.length === 0) return;
     const saved = conversations.find((conversation) => conversation.id === activeConversationId);
@@ -2140,7 +2207,7 @@ function TextChat({
                 title="Export this conversation"
               >
                 <Download size={14} />
-                <span>Export</span>
+                <span>{tr("Export")}</span>
                 <ChevronDown size={12} />
               </button>
               {showExportMenu && (
@@ -2151,6 +2218,13 @@ function TextChat({
                     onClick={() => { setShowExportMenu(false); exportMarkdown(); }}
                   >
                     Markdown (.md)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setShowExportMenu(false); exportHtml(); }}
+                  >
+                    {tr("Standalone HTML (.html)")}
                   </button>
                   <button
                     type="button"

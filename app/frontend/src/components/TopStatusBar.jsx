@@ -7,6 +7,7 @@
 import React, { memo, useState, useRef, useEffect } from "react";
 import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft, Search } from "lucide-react";
 import { THEMES } from "../themes";
+import { tr, useLanguage } from "../i18n";
 import ActivityCenter from "./ActivityCenter";
 
 const truncateModelName = (name) => {
@@ -37,6 +38,7 @@ function TopStatusBar({
   showTheme = true,
   onNavigate = null
 }) {
+  useLanguage();
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const menuRef = useRef(null);
 
@@ -61,11 +63,11 @@ function TopStatusBar({
   const cloudModelName = isCloudModel ? isLlmLoaded.slice("Cloud:".length).trim() : "";
 
   const getStatusText = () => {
-    if (isCloudModel) return "Cloud API";
-    if (isLlmLoaded) return "Model Loaded (Text)";
-    if (activeModel) return "Model Loaded (Image)";
-    if (serverRunning) return "Server Active";
-    return "Local Mode";
+    if (isCloudModel) return tr("Cloud API");
+    if (isLlmLoaded) return tr("Model Loaded (Text)");
+    if (activeModel) return tr("Model Loaded (Image)");
+    if (serverRunning) return tr("Server Active");
+    return tr("Local Mode");
   };
 
   const getStatusClass = () => {
@@ -82,8 +84,8 @@ function TopStatusBar({
         <button
           onClick={onToggleSidebar}
           className="sidebar-toggle-btn"
-          title={sidebarVisible ? "Collapse Sidebar" : "Expand Sidebar (Ctrl+B)"}
-          aria-label={sidebarVisible ? "Collapse sidebar" : "Expand sidebar"}
+          title={sidebarVisible ? tr("Collapse Sidebar") : tr("Expand Sidebar (Ctrl+B)")}
+          aria-label={sidebarVisible ? tr("Collapse sidebar") : tr("Expand sidebar")}
         >
           {sidebarVisible ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />}
         </button>
@@ -92,8 +94,8 @@ function TopStatusBar({
           <button
             onClick={onOpenPalette}
             className="sidebar-toggle-btn"
-            title="Search tabs and commands (Ctrl+K)"
-            aria-label="Open the command palette"
+            title={tr("Search tabs and commands (Ctrl+K)")}
+            aria-label={tr("Open the command palette")}
           >
             <Search size={18} />
           </button>
@@ -126,7 +128,7 @@ function TopStatusBar({
         <button
           className="theme-toggle-btn"
           onClick={() => setTheme(isDark ? "light" : "dark")}
-          title={`Switch to ${isDark ? "light" : "dark"} theme`}
+          title={isDark ? tr("Switch to light theme") : tr("Switch to dark theme")}
         >
           {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
@@ -135,7 +137,7 @@ function TopStatusBar({
           <button
             className={`theme-toggle-btn ${showThemeMenu ? "active" : ""}`}
             onClick={() => setShowThemeMenu(!showThemeMenu)}
-            title="Choose a custom color theme"
+            title={tr("Choose a custom color theme")}
             style={{ marginRight: "12px" }}
           >
             <Palette size={18} />
@@ -143,7 +145,7 @@ function TopStatusBar({
           
           {showThemeMenu && (
             <div className="theme-dropdown-menu">
-              <div className="theme-dropdown-header">Select Theme</div>
+              <div className="theme-dropdown-header">{tr("Select Theme")}</div>
               <div className="theme-dropdown-divider"></div>
               {THEMES.map((t) => {
                 const isActive = theme === t.id;
@@ -179,20 +181,20 @@ function TopStatusBar({
             style={{ height: "34px", padding: "0 14px" }}
             onClick={onStopServer}
             disabled={isStoppingServer}
-            title="Stop local model server"
+            title={tr("Stop local model server")}
           >
             {isStoppingServer ? <RefreshCw className="progress-spinner" size={14} /> : <Square size={14} />}
-            <span>{isStoppingServer ? "Stopping" : "Stop Server"}</span>
+            <span>{isStoppingServer ? tr("Stopping") : tr("Stop Server")}</span>
           </button>
         )}
 
         {/* CPU Telemetry Chip */}
-        <div className="telemetry-chip" title="CPU Utilization">
+        <div className="telemetry-chip" title={tr("CPU Utilization")}>
           <span>CPU: {Number.isFinite(Number(telemetry.cpu_usage)) ? telemetry.cpu_usage : "--"}%</span>
         </div>
 
         {/* RAM Telemetry Chip */}
-        <div className="telemetry-chip" title="System Memory Usage">
+        <div className="telemetry-chip" title={tr("System Memory Usage")}>
           <span>RAM: {formatGb(telemetry.ram_used_gb)} / {formatGb(telemetry.ram_total_gb)} GB</span>
         </div>
 

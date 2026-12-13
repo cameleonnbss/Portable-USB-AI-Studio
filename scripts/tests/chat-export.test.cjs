@@ -72,6 +72,127 @@ test("the export handles attachment content and errors", async () => {
   assert.match(markdown, /_Error: Model stopped_/);
 });
 
+test("the HTML export is one self-contained page with no external resource", async () => {
+  const { buildConversationHtml } = await load();
+  const html = buildConversationHtml([
+    { role: "user", content: "Hello there\nSecond line" },
+    {
+      role: "assistant",
+      content: "The answer.",
+      reasoning: "Step one, step two.",
+      webSources: [{ title: "Docs", url: "https://example.com/docs" }],
+    },
+    { role: "system", content: "Be brief." },
+  ], { title: "Greeting", exportedAt: new Date("2026-12-11T10:00:00Z") });
+
+  assert.match(html, /^<!doctype html>/i);
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /<meta charset="utf-8">/);
+  assert.match(html, /<style>[\s\S]*<\/style>/);
+  assert.doesNotMatch(html, /<script\b/i);
+  assert.doesNotMatch(html, /<link\b/i);
+  assert.doesNotMatch(html, /\bsrc\s*=/i);
+  assert.doesNotMatch(html, /@import/i);
+  assert.doesNotMatch(html, /url\(/i);
+
+  const hrefs = [...html.matchAll(/\bhref="([^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(hrefs, ["https://example.com/docs"]);
+  for (const href of hrefs) assert.match(href, /^https:\/\/example\.com\//);
+
+  assert.match(html, /class="message message-user"/);
+  assert.match(html, /class="message message-assistant"/);
+  assert.match(html, /class="message message-system"/);
+  assert.match(html, /Hello there\nSecond line/);
+  assert.match(html, /The answer\./);
+  assert.match(html, /Be brief\./);
+  assert.match(html, /<details><summary>Thinking<\/summary>/);
+  assert.match(html, /Step one, step two\./);
+  assert.match(html, /<a href="https:\/\/example\.com\/docs" rel="noreferrer">Docs<\/a>/);
+});
+
+test("the HTML export escapes tags, quotes and ampersands in title and messages", async () => {
+  const { buildConversationHtml } = await load();
+  const attack = `<script>alert("x")</script> & 'quotes' > <img src=x onerror=y>`;
+  const html = buildConversationHtml([
+    { role: "user", content: attack },
+    { role: "assistant", content: "Safe", error: `Model <stopped> & "retry"` },
+  ], { title: `<Chat & "quotes">`, exportedAt: new Date("2026-12-11T10:00:00Z") });
+
+  assert.doesNotMatch(html, /<script>/i);
+  assert.doesNotMatch(html, /<img\b/i);
+  assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;quotes&#39; &gt; &lt;img src=x onerror=y&gt;"));
+  assert.ok(html.includes("&lt;Chat &amp; &quot;quotes&quot;&gt;"));
+  assert.ok(html.includes("Error: Model &lt;stopped&gt; &amp; &quot;retry&quot;"));
+  // The escaped text is visible, but it never becomes an element or an attribute.
+  const body = html.slice(html.indexOf("<body>"));
+  assert.equal((body.match(/<script\b/gi) || []).length, 0);
+  assert.equal((body.match(/<img\b/gi) || []).length, 0);
+});
+
+test("the HTML export keeps attachments, errors and unsafe source links readable", async () => {
+  const { buildConversationHtml } = await load();
+  const html = buildConversationHtml([
+    {
+      role: "user",
+      content: [{ type: "text", text: "What is this?" }, { type: "image_url", image_url: { url: "data:image/png;base64,xx" } }],
+      attachments: [{ name: "atlas-notes.md", type: "document", pages: 2, truncated: true }],
+    },
+    {
+      role: "assistant",
+      content: "",
+      error: "Model stopped",
+      webSources: [
+        { title: "<Docs>", url: "https://example.com/?a=1&b=2" },
+        { title: "Unsafe", url: "javascript:alert(1)" },
+      ],
+    },
+  ], { title: "Attachments", exportedAt: new Date("2026-12-11T10:00:00Z") });
+
+  assert.match(html, /What is this\?/);
+  assert.match(html, /\[Attached image\]/);
+  assert.match(html, /atlas-notes\.md \(2 pages\) \[truncated\]/);
+  assert.match(html, /<p class="error">Error: Model stopped<\/p>/);
+  assert.match(html, /<a href="https:\/\/example\.com\/\?a=1&amp;b=2" rel="noreferrer">&lt;Docs&gt;<\/a>/);
+  assert.match(html, /Unsafe/);
+  assert.doesNotMatch(html, /javascript:/i);
+});
+
+test("the HTML export can embed the studio font and still needs no network", async () => {
+  const { buildConversationHtml } = await load();
+  const html = buildConversationHtml([{ role: "user", content: "Offline text" }], {
+    title: "Offline",
+    exportedAt: new Date("2026-12-13T10:00:00Z"),
+    fontDataUrl: "data:font/woff2;base64,AAAA",
+  });
+  assert.match(html, /@font-face \{ font-family: 'StudioExport'/);
+  assert.match(html, /data:font\/woff2;base64,AAAA/);
+  assert.doesNotMatch(html, /<script/i);
+  assert.doesNotMatch(html, /<link/i);
+  assert.equal((html.match(/https?:\/\//gi) || []).length, 0);
+  const bare = buildConversationHtml([{ role: "user", content: "Offline text" }], { title: "Bare" });
+  assert.doesNotMatch(bare, /@font-face/);
+  assert.match(bare, /system-ui/);
+});
+
+test("the HTML export uses the processed content and keeps the filename helper", async () => {
+  const { buildConversationHtml, conversationFilename } = await load();
+  const html = buildConversationHtml([
+    {
+      role: "assistant",
+      content: "<|think|>hidden<|/think|>Visible",
+      reasoning: "separate",
+    },
+  ], {
+    title: "Code",
+    exportedAt: new Date("2026-12-11T10:00:00Z"),
+    process: (message) => ({ content: message.reasoning === "separate" ? "Visible" : message.content, reasoning: message.reasoning }),
+  });
+  assert.match(html, /Visible/);
+  assert.doesNotMatch(html, /<\|think\|>/);
+  assert.match(html, /separate/);
+  assert.equal(conversationFilename("My chat / 2026", new Date("2026-12-11T10:00:00Z"), "html"), "My-chat-2026-2026-12-11.html");
+});
+
 test("the filename is safe and dated", async () => {
   const { conversationFilename } = await load();
   assert.equal(conversationFilename("My chat / 2026", new Date("2026-12-11T10:00:00Z")), "My-chat-2026-2026-12-11.md");

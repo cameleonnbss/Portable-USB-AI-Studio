@@ -114,6 +114,23 @@ export function restoreRevisionPlan(messages, index, revisionIndex, at = Date.no
   };
 }
 
+/**
+ * A tab can close while the last answer is still marked stopped or streaming in
+ * the browser copy. The server job is the source of truth, so drop that tail
+ * before the recovered answer is shown. A deliberate "interrupted" answer is
+ * kept: it is the prefix a continuation must merge with.
+ */
+export function withoutStreamingTail(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  const last = list[list.length - 1];
+  if (last?.role !== "assistant") return [...list];
+  const status = last.generationStats?.status;
+  if (status === "starting" || status === "streaming" || status === "stopped") {
+    return list.slice(0, -1);
+  }
+  return [...list];
+}
+
 /** Short, stable label for the live generation bar. */
 export function formatElapsed(totalSeconds) {
   const seconds = Math.max(0, Number(totalSeconds) || 0);
