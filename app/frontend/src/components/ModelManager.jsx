@@ -1836,7 +1836,15 @@ function ModelManager({
       setActiveLlmModel(modelId);
       setLlmRunning(true);
     } catch (err) {
-      showAlert({ title: "Model Load Failed", message: err.message || String(err), danger: true });
+      if (err.code === "MODEL_CORRUPTED") {
+        showAlert({
+          title: "Model File Damaged",
+          message: err.message,
+          danger: true,
+        });
+      } else {
+        showAlert({ title: "Model Load Failed", message: err.message || String(err), danger: true });
+      }
     } finally {
       setModelLoadProgress(null);
       setLoadingModelId(null);

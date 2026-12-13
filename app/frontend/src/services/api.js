@@ -82,7 +82,11 @@ async function readJsonResponse(res, fallbackMessage = "The local server returne
     if (data.error === "Unknown API endpoint") {
       throw new Error("Restart the image generator so the local server loads the latest API.");
     }
-    throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+    const error = new Error(data.error || `Request failed (HTTP ${res.status})`);
+    error.code = data.code || "";
+    error.status = res.status;
+    error.details = data;
+    throw error;
   }
   return data;
 }

@@ -4,6 +4,54 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.55.0] — 2026-12-13
+
+### Fixed and added
+
+- **q4_0 KV cache is disabled.** It made Qwen2.5 1.5B return unreadable text
+  while q8_0 and f16 answered normally. The option is removed from Settings and
+  the server now refuses q4_0 for every caller, including saved settings and
+  internal fallback profiles. It loads q8_0 instead and returns a visible
+  notice: “The q4_0 KV cache is disabled because it can produce unreadable
+  text. The model uses q8_0 instead.” A real `/api/llm/start` request with both
+  cache fields set to q4_0 returned `cacheTypeK: q8_0`, `cacheTypeV: q8_0` and
+  that notice. Settings now shows only Q8_0 and F16, with the reason.
+- **Message actions.** Copy writes the answer to the clipboard and shows
+  “Copied”. Edit loads a sent user message back into the composer and warns that
+  later messages will be removed. Regenerate reruns the last answer with a fresh
+  seed, so a fixed seed does not repeat the same text. In the real UI, copying
+  returned “Hello! It's nice to meet you too!”; editing “Say hello…” into “Say
+  goodbye…” replaced both rows and answered “Goodbye, with love and farewell.”;
+  regenerate changed a random-number answer from **92** to **999**.
+  Captures: `shots/proof-copy-1.55.png`,
+  `shots/proof-edit-banner-1.55.png`,
+  `shots/proof-edit-result-1.55.png`, `shots/proof-regenerate-1.55.png`.
+- **Live generation status and a working Stop.** A bar above the composer shows
+  elapsed time and tokens while the model thinks or writes, with its own Stop
+  button. During a real 400-word story request it showed “Writing · 1.9 s · 50
+  tokens”, then Stop left the partial text with “Stopped · 74 tokens”. The
+  llama.cpp slot reported `is_processing: false` after the stop. Captures:
+  `shots/proof-live-indicator-1.55.png`, `shots/proof-stop-1.55.png`.
+- **SHA-256 checked at model load.** Downloads now write a `.sha256.json`
+  sidecar. Every load hashes the file and compares it with that checksum before
+  the current model is unloaded. Imported models get a checksum on their first
+  load and are checked on every later load. A deliberately damaged
+  2,052-byte `.gguf` returned HTTP 409 with `code: MODEL_CORRUPTED` and:
+  “The model file broken-test.gguf is damaged: its SHA-256 does not match the
+  checksum saved for it. Download it again from Model Manager.”
+  The chat shows a dialog with **Open Model Manager**. The loaded model stays
+  active if the user chooses Later. Capture:
+  `shots/proof-corrupt-model-1.55.png`.
+
+### Checks
+
+- `npm test`: **474/474**, including 12 new tests for q4_0 refusal, message
+  action plans, checksum sidecars and a changed file at load.
+- Frontend build: pass.
+- Not tested: a real corrupt 1.5B download end to end, or a physical second
+  device. The 1.5B q4_0 failure was reproduced on this machine; the fix is
+  enforced before the backend starts.
+
 ## [1.54.0] — 2026-12-13
 
 ### Added and verified

@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -52,6 +52,8 @@ import {
   removePrompt,
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
+
+import { canEditMessage, editPlan, regenerationPlan, generationStatusText } from "../utils/chatActions.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -289,6 +291,8 @@ function TextChat({
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [isBusy, setIsBusy] = useState(false);
+  const [editingIndex, setEditingIndex] = useState(null);
+  const [generationElapsed, setGenerationElapsed] = useState(0);
   const [showConversationPanel, setShowConversationPanel] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef(null);
@@ -369,6 +373,7 @@ function TextChat({
   const prevMessagesLengthRef = useRef(0);
   const followGenerationRef = useRef(false);
   const abortControllerRef = useRef(null);
+  const modelChangeSeqRef = useRef(0);
   // rAF batching: accumulate token updates and flush once per frame
   const tokenBufferRef = useRef(null);
   const rafRef = useRef(null);
@@ -842,6 +847,85 @@ function TextChat({
     }
   };
 
+  // Live timer while the model is thinking or writing. It ticks even before
+  // the first token, when no message update would otherwise refresh the view.
+  const lastChatMessage = messages[messages.length - 1];
+  const isLiveGeneration = Boolean(
+    isBusy
+    && !loadingModel
+    && lastChatMessage?.role === "assistant"
+    && ["starting", "streaming"].includes(lastChatMessage?.generationStats?.status),
+  );
+  const liveTokens = Number(lastChatMessage?.generationStats?.tokens) || 0;
+
+  useEffect(() => {
+    if (!isLiveGeneration) {
+      setGenerationElapsed(0);
+      return undefined;
+    }
+    const started = performance.now();
+    setGenerationElapsed(0);
+    const timer = setInterval(() => {
+      setGenerationElapsed((performance.now() - started) / 1000);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [isLiveGeneration]);
+
+  const beginEditMessage = (index) => {
+    if (isBusy) return;
+    const plan = editPlan(messages, index);
+    if (!plan) return;
+    setEditingIndex(index);
+    setAttachments([]);
+    setInput(plan.text);
+    setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 0);
+  };
+
+  const cancelEditMessage = () => {
+    setEditingIndex(null);
+    setInput("");
+  };
+
+  const handleRegenerate = (index) => {
+    if (isBusy) return;
+    if (!cloudActive && !status.ready) {
+      showAlert({ title: "No Model Loaded", message: "Load a text model before regenerating an answer.", danger: true });
+      return;
+    }
+    const plan = regenerationPlan(messages, index);
+    if (!plan) return;
+    setEditingIndex(null);
+    setInput("");
+    if (cloudActive) {
+      sendCloudMessage(plan.prompt, { baseMessages: plan.baseMessages });
+    } else {
+      // A fresh seed makes Regenerate a new sample even when the saved seed is fixed.
+      sendMessage(plan.prompt, {
+        baseMessages: plan.baseMessages,
+        seed: Math.floor(Math.random() * 2147483647),
+      });
+    }
+  };
+
+  const handleSend = () => {
+    const text = input.trim();
+    if (!text) return;
+    if (editingIndex !== null) {
+      const plan = editPlan(messages, editingIndex);
+      if (!plan) return;
+      setEditingIndex(null);
+      if (cloudActive) {
+        sendCloudMessage(text, { baseMessages: plan.baseMessages });
+      } else if (status.ready) {
+        sendMessage(text, { baseMessages: plan.baseMessages });
+      }
+      return;
+    }
+    sendMessage();
+  };
+
   useEffect(() => {
     const container = chatMessagesRef.current;
     if (!container) return;
@@ -865,6 +949,7 @@ function TextChat({
   }, [messages, isBusy, loadingModel]);
 
   const handleModelChange = async (filename) => {
+    const seq = ++modelChangeSeqRef.current;
     setCloudActive(false);
     if (!filename) {
       if (status.ready) {
@@ -911,6 +996,9 @@ function TextChat({
         preferredBackend: textSettings?.preferredBackend,
       });
       setStatus({ ...status, ...result, ready: true, running: true, settings: result.settings });
+      if (result.settings?.kvCacheNotice) {
+        showAlert({ title: "KV Cache Changed", message: result.settings.kvCacheNotice });
+      }
       // Keep the visible conversation when it loads a model from its own
       // settings. Only a brand-new chat starts with an empty message list.
       if (!activeConversationId) {
@@ -918,8 +1006,24 @@ function TextChat({
         setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
       }
     } catch (err) {
-      if (loadingModelRef.current === filename) {
-        showAlert({ title: "Text Model Load Failed", message: err.message, danger: true });
+      if (seq === modelChangeSeqRef.current) {
+        if (err.code === "MODEL_CORRUPTED") {
+          // Keep using the model that was already loaded. Only the damaged
+          // choice is refused.
+          const keepModel = status.settings?.model || "";
+          setSelectedModel(keepModel);
+          if (keepModel) localStorage.setItem("selectedLlmModel", keepModel);
+          const openModels = await showConfirm({
+            title: "Model File Damaged",
+            message: err.message,
+            confirmLabel: "Open Model Manager",
+            cancelLabel: "Later",
+            danger: true,
+          });
+          if (openModels && onNavigate) onNavigate("models");
+        } else {
+          showAlert({ title: "Text Model Load Failed", message: err.message, danger: true });
+        }
       }
     } finally {
       setLoadingModel(null);
@@ -969,7 +1073,7 @@ function TextChat({
     }
   };
 
-  const sendCloudMessage = async (text) => {
+  const sendCloudMessage = async (text, { baseMessages = messages } = {}) => {
     if (!cloudKey.trim()) {
       showAlert?.({ title: "API key needed", message: "Enter the API key again. The key stays in this tab only.", danger: true });
       return;
@@ -988,7 +1092,7 @@ function TextChat({
     }
 
     const userMessage = { role: "user", content: text };
-    const nextMessages = [...messages, userMessage];
+    const nextMessages = [...baseMessages, userMessage];
     const firstTitle = isNew ? (text.slice(0, 26) + (text.length > 26 ? "..." : "")) : null;
     saveChatState(convId, nextMessages, `cloud:${cloud.model}`, firstTitle);
     setMessages([...nextMessages, {
@@ -1028,7 +1132,7 @@ function TextChat({
 
     try {
       const systemPrompt = resolveSystemPrompt(chatSettings, textSettings?.systemPrompt, "You are a helpful AI assistant.");
-      const history = messages
+      const history = baseMessages
         .filter((message) => !message.error && !message.streamError && (message.role === "user" || message.role === "assistant"))
         .map((message) => ({
           role: message.role,
@@ -1161,7 +1265,7 @@ function TextChat({
     }
   };
 
-  const sendMessage = async (overrideText) => {
+  const sendMessage = async (overrideText, { baseMessages = messages, seed = undefined } = {}) => {
     const text = String(overrideText ?? input).trim();
     const hasAttachments = attachments.length > 0;
     if ((!text && !hasAttachments) || isBusy || attachmentReading) return;
@@ -1189,7 +1293,7 @@ function TextChat({
     const attachmentMetadata = buildAttachmentMetadata(attachments, attachmentContext.truncatedNames);
 
     const imageAttachments = attachments.filter(att => att.type === "image");
-    const conversationHasImage = messages.some(messageContainsImage);
+    const conversationHasImage = baseMessages.some(messageContainsImage);
     const requestHasImage = imageAttachments.length > 0 || conversationHasImage;
     const visionInstruction = requestHasImage
       ? "For images in this conversation: answer in natural language, describe the actual image content, and read visible text carefully when relevant. If the user asks a follow-up like \"what is this\" or \"explain\", treat it as referring to the most recent image unless they say otherwise. Do not output raw JSON, arrays, bounding boxes, OCR layout objects, UI class names, or detection labels unless the user explicitly asks for that format."
@@ -1242,8 +1346,8 @@ function TextChat({
       content: userMessageContent,
       ...(attachmentMetadata.length > 0 ? { attachments: attachmentMetadata } : {}),
     };
-    const nextMessages = [...messages, userMessage];
-    const requestConversationMessages = [...messages, { role: "user", content: requestUserMessageContent }];
+    const nextMessages = [...baseMessages, userMessage];
+    const requestConversationMessages = [...baseMessages, { role: "user", content: requestUserMessageContent }];
     followGenerationRef.current = true;
     setMessages(nextMessages);
     setInput("");
@@ -1305,7 +1409,7 @@ function TextChat({
         topK: textSettings?.topK,
         minP: textSettings?.minP,
         repeatPenalty: textSettings?.repeatPenalty,
-        seed: textSettings?.seed,
+        seed: seed ?? textSettings?.seed,
         enableThinking: thinkingEnabled,
         useWeb: useWebSearch,
         timeFilter: webTimeFilter,
@@ -1443,10 +1547,12 @@ function TextChat({
             const lastMsg = updated[updated.length - 1];
             updated[updated.length - 1] = {
               ...lastMsg,
+              content: String(lastMsg.content || "").trim() || "Stopped before the model sent any text.",
+              stopped: true,
               generationStats: lastMsg.generationStats ? {
                 ...lastMsg.generationStats,
-                status: "complete",
-              } : null
+                status: "stopped",
+              } : { status: "stopped", tokens: 0, seconds: (performance.now() - requestStartedAt) / 1000 }
             };
             saveChatState(convId, updated, conversationModel);
           }
@@ -2170,6 +2276,28 @@ function TextChat({
                             text={messageText(message)}
                             onError={(err) => showAlert?.({ title: "Copy failed", message: err.message || String(err), danger: true })}
                           />
+                          {message.role === "user" && canEditMessage(message) && !isBusy && (
+                            <button
+                              type="button"
+                              className="chat-copy-btn"
+                              onClick={() => beginEditMessage(index)}
+                              title="Edit this message and send it again"
+                            >
+                              <Pencil size={12} />
+                              <span>Edit</span>
+                            </button>
+                          )}
+                          {message.role === "assistant" && !isBusy && regenerationPlan(messages, index) && (
+                            <button
+                              type="button"
+                              className="chat-copy-btn"
+                              onClick={() => handleRegenerate(index)}
+                              title="Generate this answer again"
+                            >
+                              <RotateCcw size={12} />
+                              <span>Regenerate</span>
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2183,6 +2311,26 @@ function TextChat({
 
         {/* ─── Composer ───────────────────────────────────────── */}
         <div className="chat-composer">
+          {isLiveGeneration && (
+            <div className="chat-live-indicator" role="status" aria-live="polite">
+              <LoaderCircle size={14} className="progress-spinner" />
+              <span>{generationStatusText({
+                status: lastChatMessage?.generationStats?.status,
+                tokens: liveTokens,
+                elapsedSeconds: generationElapsed,
+              })}</span>
+              <button type="button" className="chat-live-stop" onClick={handleStopGeneration} title="Stop the answer now">
+                <Square size={11} fill="currentColor" /> Stop
+              </button>
+            </div>
+          )}
+          {editingIndex !== null && (
+            <div className="chat-edit-banner" role="status">
+              <Pencil size={13} />
+              <span>Editing your message. The next answer starts from here; later messages are removed.</span>
+              <button type="button" onClick={cancelEditMessage}>Cancel</button>
+            </div>
+          )}
           {/* Attachment previews */}
           {attachmentReading && (
             <div style={{ display: "flex", alignItems: "center", gap: "7px", paddingBottom: "8px", fontSize: "0.78rem", color: "var(--md-sys-color-outline)" }}>
@@ -2249,10 +2397,10 @@ function TextChat({
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
-                    sendMessage();
+                    handleSend();
                   }
                 }}
-                placeholder={cloudActive ? "Message the API model... (Shift+Enter for new line)" : status.ready ? "Message your local model... (Shift+Enter for new line)" : "Choose a model or API above to begin"}
+                placeholder={editingIndex !== null ? "Edit your message, then press Enter..." : cloudActive ? "Message the API model... (Shift+Enter for new line)" : status.ready ? "Message your local model... (Shift+Enter for new line)" : "Choose a model or API above to begin"}
                 disabled={(!status.ready && !cloudActive) || isBusy}
                 rows={1}
               />
@@ -2361,7 +2509,7 @@ function TextChat({
                 ) : (
                   <button
                     className="chat-composer-send-btn"
-                    onClick={() => sendMessage()}
+                    onClick={handleSend}
                     disabled={(!input.trim() && attachments.length === 0) || isBusy || attachmentReading || (!status.ready && !cloudActive)}
                     title="Send message"
                   >

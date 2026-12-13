@@ -1199,6 +1199,73 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   outline-offset: 2px;
 }
 
+/* Live generation bar: elapsed time and tokens before/while text arrives. */
+.chat-live-indicator {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 9px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 32%, var(--border-color));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, var(--md-sys-color-surface-variant));
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.chat-live-indicator > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-live-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 45%, transparent);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--md-sys-color-error) 12%, transparent);
+  color: var(--md-sys-color-error);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.chat-live-stop:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error) 20%, transparent);
+}
+
+.chat-edit-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-warning, #f59e0b) 36%, var(--border-color));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--md-sys-color-warning, #f59e0b) 9%, var(--md-sys-color-surface-variant));
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.76rem;
+}
+
+.chat-edit-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-edit-banner button {
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
 /* The sidebar history rows are divs with role="button": show the tab stop. */
 .sidebar-history-item:focus-visible {
   outline: 2px solid var(--md-sys-color-primary);

@@ -36,7 +36,8 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
-const { verifyModelFile } = require("./model-verify.cjs");
+const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
+const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
 const networkSecurity = require("./network-security.cjs");
 const cloudChat = require("./cloud-chat.cjs");
@@ -5891,8 +5892,8 @@ function buildLlmLoadProfiles(settings = {}, backend = {}) {
       contextSize: safeContext,
       gpuLayers: isCpu ? 0 : 0,
       flashAttn: false,
-      cacheTypeK: "q4_0",
-      cacheTypeV: "q4_0",
+      cacheTypeK: "q8_0",
+      cacheTypeV: "q8_0",
       batchSize: 256,
       ubatchSize: 256,
       enableThinking: false,
@@ -5948,6 +5949,7 @@ async function startLlm(settings = {}) {
         });
         return;
       } catch (err) {
+        if (err.code === "MODEL_CORRUPTED") throw err;
         const message = err.message || String(err);
         failures.push({
           backend: backend.mode,
@@ -5980,6 +5982,15 @@ async function startLlmWithBackend(settings = {}, backend) {
     throw new Error("llama.cpp is not installed. Run the platform setup script to install the text backend.");
   }
 
+  // A complete file can still be damaged. Check it before the current model is
+  // unloaded, so a bad file never leaves the user without a working model.
+  const integrity = await verifyModelAtLoad(modelPath);
+  if (integrity.baselineCreated) {
+    console.log(`  [llm] First load of ${filename}: SHA-256 ${integrity.sha256.slice(0, 12)}… recorded.`);
+  } else {
+    console.log(`  [llm] SHA-256 verified for ${filename}: ${integrity.sha256.slice(0, 12)}…`);
+  }
+
   assertNoOtherActiveRuntime("text", filename);
   await killBackend();
   await killOpenVinoWorker();
@@ -6001,8 +6012,12 @@ async function startLlmWithBackend(settings = {}, backend) {
   const requestedGpuLayers = Number.isFinite(Number(loadProfile.gpuLayers ?? settings.gpuLayers)) ? Number(loadProfile.gpuLayers ?? settings.gpuLayers) : -1;
   const effectiveGpuLayers = isSyclBackend ? getStableSyclGpuLayers(filename, requestedGpuLayers) : requestedGpuLayers;
   const effectiveFlashAttn = isSyclBackend ? false : (loadProfile.flashAttn ?? (settings.flashAttn !== false));
-  const effectiveCacheTypeK = isSyclBackend ? "q4_0" : loadProfile.cacheTypeK || settings.cacheTypeK || llmSettings.cacheTypeK || "q8_0";
-  const effectiveCacheTypeV = isSyclBackend ? "q4_0" : loadProfile.cacheTypeV || settings.cacheTypeV || llmSettings.cacheTypeV || "q8_0";
+  const requestedCacheTypeK = isSyclBackend ? "q8_0" : loadProfile.cacheTypeK || settings.cacheTypeK || llmSettings.cacheTypeK || "q8_0";
+  const requestedCacheTypeV = isSyclBackend ? "q8_0" : loadProfile.cacheTypeV || settings.cacheTypeV || llmSettings.cacheTypeV || "q8_0";
+  const safeCache = applySafeKvCache({ cacheTypeK: requestedCacheTypeK, cacheTypeV: requestedCacheTypeV });
+  const effectiveCacheTypeK = safeCache.cacheTypeK;
+  const effectiveCacheTypeV = safeCache.cacheTypeV;
+  if (safeCache.kvCacheNotice) console.log(`  [llm] ${safeCache.kvCacheNotice}`);
   const effectiveBatchSize = isSyclBackend ? Math.min(256, Number(loadProfile.batchSize ?? settings.batchSize) || llmSettings.batchSize || 512) : Number(loadProfile.batchSize ?? settings.batchSize) || llmSettings.batchSize || 512;
   const effectiveUbatchSize = isSyclBackend ? Math.min(256, Number(loadProfile.ubatchSize ?? settings.ubatchSize) || llmSettings.ubatchSize || 512) : Number(loadProfile.ubatchSize ?? settings.ubatchSize) || llmSettings.ubatchSize || 512;
   const effectiveEnableThinking = isSyclBackend && effectiveGpuLayers === 0 ? false : (loadProfile.enableThinking ?? (settings.enableThinking === true));
@@ -6023,6 +6038,9 @@ async function startLlmWithBackend(settings = {}, backend) {
     flashAttn: effectiveFlashAttn,
     cacheTypeK: effectiveCacheTypeK,
     cacheTypeV: effectiveCacheTypeV,
+    kvCacheNotice: safeCache.kvCacheNotice,
+    modelSha256: integrity.sha256,
+    modelSha256Source: integrity.expectedSource,
     mlock: settings.mlock || llmSettings.mlock || false,
     mmap: settings.mmap !== false && llmSettings.mmap !== false,
     cachePrompt: settings.cachePrompt !== false && llmSettings.cachePrompt !== false,
@@ -7023,6 +7041,9 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
         downloadState.verified = check.shaVerified || check.sizeVerified;
         downloadState.actualSha256 = check.sha256;
         downloadState.bytes = check.bytes;
+        if (check.shaVerified) {
+          writeExpectedChecksum(destPath, { sha256: check.sha256, sizeBytes: check.bytes, source: "download" });
+        }
         console.log(`  [download] Verified ${filename}: ${formatBytes(check.bytes)}${check.shaVerified ? ` sha256 ${check.sha256.slice(0, 12)}…` : ""}`);
       } catch (verifyErr) {
         try { fs.unlinkSync(destPath); } catch (_) {}
@@ -10453,7 +10474,7 @@ async function handleRequest(req, res) {
       return json(res, 200, { ok: true, ready: llmReady, port: PORT_LLM, settings: llmSettings });
     } catch (err) {
       llmError = err.message || String(err);
-      if (err.code !== "MODEL_ALREADY_ACTIVE") {
+      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED"].includes(err.code)) {
         await runExclusiveLlmOperation(() => killLlm());
       }
       return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null });

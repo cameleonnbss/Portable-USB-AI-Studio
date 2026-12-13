@@ -1433,7 +1433,7 @@ function Settings({
                   <span className="m3-slider-label">KV Cache</span>
                 </div>
                 <div className="m3-segmented-button">
-                  {["q4_0", "q8_0", "f16"].map((type) => (
+                  {["q8_0", "f16"].map((type) => (
                     <button
                       key={type}
                       className={`m3-segment-item ${(pendingTextSettings.cacheTypeK || "q8_0") === type ? "active" : ""}`}
@@ -1446,6 +1446,9 @@ function Settings({
                     </button>
                   ))}
                 </div>
+                <p style={{ margin: "8px 0 0", fontSize: "0.72rem", color: "var(--md-sys-color-outline)", lineHeight: 1.5 }}>
+                  q4_0 is disabled. It can produce unreadable answers. Use q8_0 or f16.
+                </p>
               </div>
 
               {hasPendingChanges && (

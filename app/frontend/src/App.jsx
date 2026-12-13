@@ -283,6 +283,8 @@ function App() {
           enableThinking: parsed.enableThinking === true,
           maxTokens: !parsed.maxTokens || parsed.maxTokens === 384 ? 1024 : parsed.maxTokens,
           responseTokenMode: parsed.responseTokenMode || "auto",
+          cacheTypeK: parsed.cacheTypeK === "q4_0" ? "q8_0" : parsed.cacheTypeK,
+          cacheTypeV: parsed.cacheTypeV === "q4_0" ? "q8_0" : parsed.cacheTypeV,
         };
       } catch (_) {}
     }
