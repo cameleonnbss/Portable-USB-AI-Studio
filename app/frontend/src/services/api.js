@@ -1026,6 +1026,18 @@ export async function testLocalLlm() {
   return await readJsonResponse(res, "The local model test returned an invalid response.");
 }
 
+export async function extractPdfText(file) {
+  const res = await fetch("/api/llm/extract-pdf", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/pdf",
+      "X-Filename": encodeURIComponent(file?.name || "document.pdf"),
+    },
+    body: file,
+  });
+  return await readJsonResponse(res, "The local PDF reader returned an invalid response.");
+}
+
 export async function importLlmModel(file, onProgress, signal) {
   return await uploadModelFileToEndpoint(file, "/api/llm/import-model", onProgress, signal);
 }

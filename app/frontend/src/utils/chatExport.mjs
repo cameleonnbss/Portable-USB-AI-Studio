@@ -14,6 +14,13 @@ function roleLabel(role) {
   return role ? String(role) : "Message";
 }
 
+function attachmentSummary(message) {
+  const attachments = Array.isArray(message?.attachments) ? message.attachments : [];
+  return attachments
+    .filter((item) => item && item.name)
+    .map((item) => `${item.name}${item.pages ? ` (${item.pages} pages)` : ""}${item.truncated ? " [truncated]" : ""}`);
+}
+
 function messageContent(message) {
   if (Array.isArray(message?.content)) {
     return message.content
@@ -57,6 +64,12 @@ export function buildConversationMarkdown(messages, { title = "Conversation", pr
     const reasoning = String(processed.reasoning || message?.reasoning || "").trim();
 
     lines.push(`## ${roleLabel(message?.role)}`, "");
+    const savedAttachments = attachmentSummary(message);
+    if (savedAttachments.length > 0) {
+      lines.push("**Attachments:**", "");
+      for (const name of savedAttachments) lines.push(`- ${name}`);
+      lines.push("");
+    }
     if (reasoning) {
       lines.push("<details>", "<summary>Thinking</summary>", "", reasoning, "", "</details>", "");
     }

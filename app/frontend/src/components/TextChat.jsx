@@ -4,8 +4,8 @@
  * Licensed under the MIT License — see the LICENSE file for details.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud } from "lucide-react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -17,11 +17,24 @@ import {
   startLlm,
   stopLlm,
   testCloudConnection,
+  extractPdfText,
 } from "../services/api";
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
 import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
 import { buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
+import {
+  ATTACHMENT_LIMITS,
+  attachmentValidationError,
+  buildAttachmentContext,
+  buildAttachmentMetadata,
+  estimateDraftTokens,
+  estimateTokens as estimateTextTokens,
+  formatAttachmentBytes,
+  isPdfFile,
+  isSupportedTextFile,
+  truncateForContext,
+} from "../utils/chatAttachments.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -110,6 +123,36 @@ function ChatThinkingSection({ reasoning, timeElapsed, isComplete }) {
           {reasoning}
         </div>
       )}
+    </div>
+  );
+}
+
+function AttachmentBadges({ attachments }) {
+  const items = Array.isArray(attachments) ? attachments : [];
+  if (items.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "6px" }}>
+      {items.map((attachment, index) => (
+        <span
+          key={`${attachment.name}-${index}`}
+          title={`${attachment.name}${attachment.pages ? ` · ${attachment.pages} pages` : ""}${attachment.truncated ? " · truncated" : ""}`}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: "5px", maxWidth: "100%",
+            padding: "4px 8px", borderRadius: "6px", fontSize: "0.73rem",
+            background: "var(--md-sys-color-surface-variant)",
+            border: "1px solid var(--border-color)",
+            color: "var(--md-sys-color-on-surface-variant)",
+          }}
+        >
+          {attachment.type === "image" ? <span>🖼️</span> : <FileText size={12} style={{ flexShrink: 0 }} />}
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{attachment.name}</span>
+          <span style={{ opacity: 0.65, flexShrink: 0 }}>{formatAttachmentBytes(attachment.sizeBytes)}</span>
+          {attachment.pages ? <span style={{ opacity: 0.65, flexShrink: 0 }}>{attachment.pages}p</span> : null}
+          {attachment.truncated ? (
+            <span style={{ color: "var(--md-sys-color-error)", fontWeight: 700, flexShrink: 0 }}>truncated</span>
+          ) : null}
+        </span>
+      ))}
     </div>
   );
 }
@@ -300,7 +343,7 @@ function TextChat({
     if (available <= 0) return 64;
     return clamp(available, Math.min(preferredMinimum, available), 4096);
   };
-  
+
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
   const completedDownloadRef = useRef("");
@@ -316,7 +359,25 @@ function TextChat({
   const statsDebounceRef = useRef(null);
 
   const [attachments, setAttachments] = useState([]);
+  const [attachmentReading, setAttachmentReading] = useState(false);
   const fileInputRef = useRef(null);
+
+  const attachmentDraft = useMemo(() => buildAttachmentContext(attachments), [attachments]);
+  const draftMessageTokens = useMemo(
+    () => estimateTextTokens(input) + estimateTextTokens(attachmentDraft.text) + (attachments.length > 0 ? 8 : 0),
+    [input, attachmentDraft.text, attachments.length]
+  );
+  const draftTotalTokens = useMemo(
+    () => estimateDraftTokens({
+      draft: input,
+      messages,
+      attachmentContext: attachmentDraft.text,
+      systemPrompt: textSettings?.systemPrompt || "You are a helpful local AI assistant.",
+    }),
+    [input, messages, attachmentDraft.text, textSettings?.systemPrompt]
+  );
+  const modelContextLimit = Number(status.settings?.contextSize || textSettings?.contextSize || 4096);
+  const draftOverContext = draftTotalTokens > modelContextLimit;
   const supportsVision = Boolean(status.ready && status.settings?.supportsVision);
   const supportsThinking = Boolean(status.ready && status.settings?.supportsThinking);
   const deepThinkEnabled = status.ready
@@ -358,10 +419,6 @@ function TextChat({
     return /\.(jpe?g|png|webp)$/i.test(file.name) || file.type.startsWith("image/");
   };
 
-  const isTextFile = (file) => {
-    return /\.(txt|md|csv|js|jsx|ts|tsx|py|json|css|html|java|cpp|c|h|rs|go|sh|bat|xml|yaml|yml)$/i.test(file.name) || file.type.startsWith("text/");
-  };
-
   const optimizeImageForVision = (file, maxSide = 1024, quality = 0.92) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
@@ -393,58 +450,116 @@ function TextChat({
     reader.readAsDataURL(file);
   });
 
-  const handleFileChange = (e) => {
-    const files = Array.from(e.target.files);
-    if (!files || files.length === 0) return;
-
-    files.forEach((file) => {
-      if (isImage(file)) {
-        optimizeImageForVision(file)
-          .then((image) => {
-          setAttachments((prev) => [
-            ...prev,
-            {
-              id: Math.random().toString(36).substring(7),
-              file,
-              type: "image",
-              name: file.name,
-                dataUrl: image.previewDataUrl,
-                sendDataUrl: image.sendDataUrl,
-                width: image.width,
-                height: image.height,
-                originalWidth: image.originalWidth,
-                originalHeight: image.originalHeight,
-            },
-          ]);
-          })
-          .catch((err) => {
-            showAlert({ title: "Image Error", message: err.message || String(err), danger: true });
-          });
-      } else if (isTextFile(file)) {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          setAttachments((prev) => [
-            ...prev,
-            {
-              id: Math.random().toString(36).substring(7),
-              file,
-              type: "document",
-              name: file.name,
-              content: event.target.result,
-            },
-          ]);
-        };
-        reader.readAsText(file);
-      } else {
-        showAlert({
-          title: "Unsupported File",
-          message: `File "${file.name}" is not supported. Please select an image (JPEG, PNG, WEBP) or a text/code file.`,
-          danger: true,
-        });
-      }
-    });
-
+  const handleFileChange = async (e) => {
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
+    if (files.length === 0) return;
+
+    setAttachmentReading(true);
+    let working = [...attachments];
+    const errors = [];
+    const totalBytes = () => working.reduce((sum, item) => sum + (Number(item.sizeBytes) || 0), 0);
+
+    for (const file of files) {
+      try {
+        if (isImage(file)) {
+          if (!supportsVision) {
+            errors.push(`"${file.name}" is an image. Load a vision model (GGUF + mmproj) to attach images. Text and PDF files work with any text model.`);
+            continue;
+          }
+          if (working.length >= ATTACHMENT_LIMITS.maxFiles) {
+            errors.push(`You can attach ${ATTACHMENT_LIMITS.maxFiles} files per message. Remove one first.`);
+            continue;
+          }
+          if (file.size > ATTACHMENT_LIMITS.maxFileBytes) {
+            errors.push(`"${file.name}" is ${formatAttachmentBytes(file.size)}. The limit is ${formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} per file.`);
+            continue;
+          }
+          if (totalBytes() + file.size > ATTACHMENT_LIMITS.maxTotalBytes) {
+            errors.push(`"${file.name}" would exceed the ${formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total limit.`);
+            continue;
+          }
+          const image = await optimizeImageForVision(file);
+          working = [...working, {
+            id: Math.random().toString(36).substring(7),
+            type: "image",
+            name: file.name,
+            mime: file.type || "image/*",
+            sizeBytes: file.size,
+            dataUrl: image.previewDataUrl,
+            sendDataUrl: image.sendDataUrl,
+            width: image.width,
+            height: image.height,
+            originalWidth: image.originalWidth,
+            originalHeight: image.originalHeight,
+          }];
+          continue;
+        }
+
+        const validation = attachmentValidationError(file, working);
+        if (validation) {
+          errors.push(validation);
+          continue;
+        }
+
+        if (isPdfFile(file.name, file.type)) {
+          const result = await extractPdfText(file);
+          if (!result?.hasText) {
+            errors.push(`"${file.name}": ${result?.reason || "This PDF has no extractable text. It may be a scan or an image-only PDF."}`);
+            continue;
+          }
+          const cut = truncateForContext(result.text);
+          working = [...working, {
+            id: Math.random().toString(36).substring(7),
+            type: "document",
+            source: "pdf",
+            name: file.name,
+            mime: "application/pdf",
+            sizeBytes: file.size,
+            pages: Number(result.pages) || 0,
+            content: cut.text,
+            truncated: cut.truncated,
+            originalChars: cut.originalChars,
+          }];
+          continue;
+        }
+
+        if (isSupportedTextFile(file.name, file.type)) {
+          const raw = await file.text();
+          if (raw.includes("\u0000")) {
+            errors.push(`"${file.name}" looks like a binary file. Add a text or code file instead.`);
+            continue;
+          }
+          const cut = truncateForContext(raw);
+          working = [...working, {
+            id: Math.random().toString(36).substring(7),
+            type: "document",
+            source: "text",
+            name: file.name,
+            mime: file.type || "text/plain",
+            sizeBytes: file.size,
+            content: cut.text,
+            truncated: cut.truncated,
+            originalChars: cut.originalChars,
+          }];
+          continue;
+        }
+
+        errors.push(`"${file.name}" is not supported. Add a text/code file (.txt, .md, .json, .csv, .py, .js, .c, .sh, …) or a PDF.`);
+      } catch (err) {
+        errors.push(`"${file.name}": ${err.message || String(err)}`);
+      }
+    }
+
+    setAttachments(working);
+    setAttachmentReading(false);
+    if (errors.length > 0) {
+      showAlert({
+        title: errors.length === 1 ? "File Not Added" : "Some Files Were Not Added",
+        message: errors.join("\n\n"),
+        danger: true,
+      });
+    }
   };
 
   useEffect(() => {
@@ -928,7 +1043,7 @@ function TextChat({
   const sendMessage = async (overrideText) => {
     const text = String(overrideText ?? input).trim();
     const hasAttachments = attachments.length > 0;
-    if ((!text && !hasAttachments) || isBusy) return;
+    if ((!text && !hasAttachments) || isBusy || attachmentReading) return;
     if (cloudActive) return sendCloudMessage(text);
     if (!status.ready) return;
 
@@ -940,11 +1055,9 @@ function TextChat({
       isNew = true;
     }
 
-    // Delimited context blocks for document attachments
-    let documentContext = "";
-    attachments.filter(att => att.type === "document").forEach((att) => {
-      documentContext += `\n[Attached File: ${att.name}]\n${att.content}\n`;
-    });
+    const documentAttachments = attachments.filter((att) => att.type === "document");
+    const attachmentContext = buildAttachmentContext(attachments);
+    const attachmentMetadata = buildAttachmentMetadata(attachments, attachmentContext.truncatedNames);
 
     const imageAttachments = attachments.filter(att => att.type === "image");
     const conversationHasImage = messages.some(messageContainsImage);
@@ -952,17 +1065,16 @@ function TextChat({
     const visionInstruction = requestHasImage
       ? "For images in this conversation: answer in natural language, describe the actual image content, and read visible text carefully when relevant. If the user asks a follow-up like \"what is this\" or \"explain\", treat it as referring to the most recent image unless they say otherwise. Do not output raw JSON, arrays, bounding boxes, OCR layout objects, UI class names, or detection labels unless the user explicitly asks for that format."
       : "";
-    const requestText = imageAttachments.length > 0
-      ? (text && text !== "?" ? text : "Describe what is visible in the image.")
-      : text;
-    const displayText = text || (imageAttachments.length > 0 ? "Describe what is visible in the image." : "");
+    const fallbackPrompt = imageAttachments.length > 0
+      ? "Describe what is visible in the image."
+      : (documentAttachments.length > 0 ? "Please review the attached file(s)." : "");
+    const requestText = (text && text !== "?" ? text : "") || fallbackPrompt;
+    const displayText = text || fallbackPrompt;
     const requestCombinedText = [
       requestText,
-      documentContext,
+      attachmentContext.text,
     ].filter(Boolean).join("\n\n").trim();
-    const displayCombinedText = documentContext
-      ? [displayText, documentContext].filter(Boolean).join("\n\n").trim()
-      : displayText;
+    const displayCombinedText = displayText;
 
     let userMessageContent;
     let requestUserMessageContent;
@@ -996,7 +1108,12 @@ function TextChat({
       requestUserMessageContent = requestCombinedText;
     }
 
-    const nextMessages = [...messages, { role: "user", content: userMessageContent }];
+    const userMessage = {
+      role: "user",
+      content: userMessageContent,
+      ...(attachmentMetadata.length > 0 ? { attachments: attachmentMetadata } : {}),
+    };
+    const nextMessages = [...messages, userMessage];
     const requestConversationMessages = [...messages, { role: "user", content: requestUserMessageContent }];
     followGenerationRef.current = true;
     setMessages(nextMessages);
@@ -1578,6 +1695,7 @@ function TextChat({
                       <span className="chat-sender-label">
                         {message.role === "user" ? "You" : (message.generationStats?.cloud || cloudActive) ? "Cloud AI" : "Local AI"}
                       </span>
+                      {message.role === "user" && <AttachmentBadges attachments={message.attachments} />}
                       {message.role === "assistant" && displayReasoning && deepThinkEnabled && (
                         <ThinkingBlock
                           reasoning={displayReasoning}
@@ -1684,6 +1802,11 @@ function TextChat({
         {/* ─── Composer ───────────────────────────────────────── */}
         <div className="chat-composer">
           {/* Attachment previews */}
+          {attachmentReading && (
+            <div style={{ display: "flex", alignItems: "center", gap: "7px", paddingBottom: "8px", fontSize: "0.78rem", color: "var(--md-sys-color-outline)" }}>
+              <LoaderCircle size={13} className="progress-spinner" /> Reading files on this machine…
+            </div>
+          )}
           {attachments.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", paddingBottom: "10px" }}>
               {attachments.map((att) => (
@@ -1697,11 +1820,14 @@ function TextChat({
                   {att.type === "image" ? (
                     <img src={att.dataUrl} alt={att.name} style={{ width: "24px", height: "24px", objectFit: "cover", borderRadius: "3px" }} />
                   ) : (
-                    <span style={{ fontWeight: 600 }}>📄</span>
+                    <FileText size={14} style={{ flexShrink: 0 }} />
                   )}
                   <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--md-sys-color-on-surface-variant)" }} title={att.name}>
                     {att.name}
                   </span>
+                  {att.truncated && (
+                    <span style={{ color: "var(--md-sys-color-error)", fontSize: "0.68rem", fontWeight: 700, flexShrink: 0 }}>truncated</span>
+                  )}
                   <button
                     onClick={() => setAttachments(prev => prev.filter(item => item.id !== att.id))}
                     style={{
@@ -1714,6 +1840,19 @@ function TextChat({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {draftOverContext && (
+            <div role="alert" style={{
+              display: "flex", alignItems: "flex-start", gap: "8px", marginBottom: "8px",
+              padding: "7px 10px", borderRadius: "8px", fontSize: "0.76rem", lineHeight: 1.35,
+              background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)",
+            }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>
+                This message needs about <b>{draftTotalTokens.toLocaleString()} tokens</b>, but the loaded model accepts <b>{modelContextLimit.toLocaleString()}</b>. Remove a file or shorten the text before sending.
+              </span>
             </div>
           )}
 
@@ -1739,14 +1878,21 @@ function TextChat({
 
             <div className="chat-composer-toolbar">
               <div className="chat-composer-toolbar-left">
-                <input type="file" ref={fileInputRef} style={{ display: "none" }} multiple onChange={handleFileChange} />
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  style={{ display: "none" }}
+                  multiple
+                  accept=".txt,.md,.markdown,.json,.jsonl,.csv,.tsv,.log,.py,.js,.jsx,.mjs,.cjs,.ts,.tsx,.c,.h,.cpp,.cc,.hpp,.cs,.java,.kt,.go,.rs,.rb,.php,.swift,.lua,.sh,.bash,.zsh,.bat,.ps1,.sql,.html,.css,.scss,.xml,.yaml,.yml,.toml,.ini,.conf,.vue,.svelte,.pdf,application/pdf,image/jpeg,image/png,image/webp"
+                  onChange={handleFileChange}
+                />
                 <button
                   className="chat-composer-attach-btn"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={!supportsVision || isBusy || cloudActive}
-                  title={cloudActive ? "Cloud chat is text only" : supportsVision ? "Attach files or images" : visionStatus}
+                  disabled={isBusy || cloudActive || attachmentReading}
+                  title={cloudActive ? "Cloud chat is text only" : attachmentReading ? "Reading files…" : "Attach text, code or PDF files (max 5 · 10 MB each · 25 MB total)"}
                 >
-                  <Paperclip size={17} />
+                  {attachmentReading ? <LoaderCircle size={17} className="progress-spinner" /> : <Paperclip size={17} />}
                 </button>
                 {pluginGate("webSearch") && (
                 <button
@@ -1834,7 +1980,7 @@ function TextChat({
                   <button
                     className="chat-composer-send-btn"
                     onClick={() => sendMessage()}
-                    disabled={(!input.trim() && attachments.length === 0) || isBusy || (!status.ready && !cloudActive)}
+                    disabled={(!input.trim() && attachments.length === 0) || isBusy || attachmentReading || (!status.ready && !cloudActive)}
                     title="Send message"
                   >
                     <Send size={17} />
@@ -1843,7 +1989,17 @@ function TextChat({
               </div>
             </div>
           </div>
-          <div className="chat-composer-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</div>
+          <div className="chat-composer-hint" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "6px", fontSize: "0.67rem", color: "var(--md-sys-color-outline)", paddingTop: "5px" }}>
+            <span>Files: max {ATTACHMENT_LIMITS.maxFiles} · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} each · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total</span>
+            {status.ready && (
+              <span
+                style={{ fontWeight: 700, color: draftOverContext ? "var(--md-sys-color-error)" : "var(--md-sys-color-outline)" }}
+                title="Estimated from the draft, the files, the system prompt and the conversation. About 4 characters per token."
+              >
+                ≈ {draftMessageTokens.toLocaleString()} msg · {draftTotalTokens.toLocaleString()} / {modelContextLimit.toLocaleString()} ctx tokens
+              </span>
+            )}
+          </div>
         </div>
       </section>
       {showConversationPanel && (

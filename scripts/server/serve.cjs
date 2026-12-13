@@ -37,6 +37,7 @@ const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
 const { verifyModelFile } = require("./model-verify.cjs");
+const { extractPdfText } = require("./pdf-text.cjs");
 const networkSecurity = require("./network-security.cjs");
 const cloudChat = require("./cloud-chat.cjs");
 const activityLib = require("./activity.cjs");
@@ -4280,14 +4281,14 @@ async function stopSpeech() {
   speechTranscriptionState = { active: false, phase: "", progress: 0, model: "", filename: "" };
 }
 
-function readBinaryBody(req, limitBytes = 250 * 1024 * 1024) {
+function readBinaryBody(req, limitBytes = 250 * 1024 * 1024, label = "Audio file") {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let bytes = 0;
     req.on("data", (chunk) => {
       bytes += chunk.length;
       if (bytes > limitBytes) {
-        reject(new Error(`Audio file is too large. Limit is ${Math.round(limitBytes / (1024 * 1024))} MB.`));
+        reject(new Error(`${label} is too large. Limit is ${Math.round(limitBytes / (1024 * 1024))} MB.`));
         req.destroy();
         return;
       }
@@ -4297,6 +4298,8 @@ function readBinaryBody(req, limitBytes = 250 * 1024 * 1024) {
     req.on("error", reject);
   });
 }
+
+const MAX_PDF_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 function isWaveBuffer(buffer) {
   return buffer?.length > 44 &&
@@ -11162,6 +11165,32 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
     await doLlmChat(req, res, body);
     return;
+  }
+
+  // POST /api/llm/extract-pdf — read a PDF's text layer on this machine.
+  // The PDF is processed in memory and is never written or sent elsewhere.
+  if (req.url === "/api/llm/extract-pdf" && req.method === "POST") {
+    const declared = Number(req.headers["content-length"]) || 0;
+    if (declared > MAX_PDF_ATTACHMENT_BYTES) {
+      return json(res, 413, {
+        ok: false,
+        error: `PDF is too large. Limit is ${Math.round(MAX_PDF_ATTACHMENT_BYTES / (1024 * 1024))} MB per file.`,
+      });
+    }
+    try {
+      const buffer = await readBinaryBody(req, MAX_PDF_ATTACHMENT_BYTES, "PDF");
+      const result = extractPdfText(buffer);
+      return json(res, 200, {
+        ok: true,
+        filename: (() => {
+          try { return decodeURIComponent(String(req.headers["x-filename"] || "document.pdf")).slice(0, 240); }
+          catch (_) { return "document.pdf"; }
+        })(),
+        ...result,
+      });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
   }
 
   // POST /api/llm/test-local — one real, short generation on the loaded model.

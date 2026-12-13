@@ -58,11 +58,17 @@ test("the export writes thinking in a details block and sources as links", async
 test("the export handles attachment content and errors", async () => {
   const { buildConversationMarkdown } = await load();
   const markdown = buildConversationMarkdown([
-    { role: "user", content: [{ type: "text", text: "What is this?" }, { type: "image_url", image_url: { url: "data:image/png;base64,xx" } }] },
+    {
+      role: "user",
+      content: [{ type: "text", text: "What is this?" }, { type: "image_url", image_url: { url: "data:image/png;base64,xx" } }],
+      attachments: [{ name: "atlas-notes.md", type: "document", sizeBytes: 128, truncated: false }],
+    },
     { role: "assistant", content: "", error: "Model stopped" },
   ], { title: "Attachments", exportedAt: new Date("2026-12-11T10:00:00Z") });
   assert.match(markdown, /What is this\?/);
   assert.match(markdown, /\[Attached image\]/);
+  assert.match(markdown, /\*\*Attachments:\*\*/);
+  assert.match(markdown, /atlas-notes\.md/);
   assert.match(markdown, /_Error: Model stopped_/);
 });
 
