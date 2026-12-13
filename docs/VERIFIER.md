@@ -1,6 +1,6 @@
 # Vérifier le studio sur votre PC
 
-Ce guide contient **8 étapes**. Chaque étape donne le résultat attendu.
+Ce guide contient **10 étapes**. Chaque étape donne le résultat attendu.
 Faites-les dans l’ordre. Si un résultat diffère, notez l’étape et le message affiché.
 
 ## 1. Télécharger les fichiers
