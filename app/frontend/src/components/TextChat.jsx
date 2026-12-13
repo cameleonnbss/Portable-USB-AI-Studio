@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud, SlidersHorizontal, BookOpen, RotateCcw } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -35,6 +35,20 @@ import {
   isSupportedTextFile,
   truncateForContext,
 } from "../utils/chatAttachments.mjs";
+import {
+  CHAT_SETTINGS_DEFAULTS,
+  CHAT_SETTINGS_LIMITS,
+  isDefaultChatSettings,
+  resolveSystemPrompt,
+  sanitizeChatSettings,
+} from "../utils/chatSettings.mjs";
+import {
+  addPrompt,
+  findPrompt,
+  loadPromptLibrary,
+  removePrompt,
+  savePromptLibrary,
+} from "../utils/promptLibrary.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -361,6 +375,12 @@ function TextChat({
   const [attachments, setAttachments] = useState([]);
   const [attachmentReading, setAttachmentReading] = useState(false);
   const fileInputRef = useRef(null);
+  const [chatSettings, setChatSettings] = useState(CHAT_SETTINGS_DEFAULTS);
+  const chatSettingsRef = useRef(CHAT_SETTINGS_DEFAULTS);
+  const [showChatSettings, setShowChatSettings] = useState(false);
+  const [promptLibrary, setPromptLibrary] = useState(() => loadPromptLibrary());
+  const [selectedPromptId, setSelectedPromptId] = useState("");
+  const [promptName, setPromptName] = useState("");
 
   const attachmentDraft = useMemo(() => buildAttachmentContext(attachments), [attachments]);
   const draftMessageTokens = useMemo(
@@ -372,12 +392,36 @@ function TextChat({
       draft: input,
       messages,
       attachmentContext: attachmentDraft.text,
-      systemPrompt: textSettings?.systemPrompt || "You are a helpful local AI assistant.",
+      systemPrompt: resolveSystemPrompt(chatSettings, textSettings?.systemPrompt),
     }),
-    [input, messages, attachmentDraft.text, textSettings?.systemPrompt]
+    [input, messages, attachmentDraft.text, textSettings?.systemPrompt, chatSettings.systemPrompt]
   );
   const modelContextLimit = Number(status.settings?.contextSize || textSettings?.contextSize || 4096);
   const draftOverContext = draftTotalTokens > modelContextLimit;
+  const conversationModel = cloudActive
+    ? `cloud:${cloud.model || ""}`
+    : (chatSettings.model || status.settings?.model || selectedModel || "");
+
+  useEffect(() => {
+    chatSettingsRef.current = chatSettings;
+  }, [chatSettings]);
+
+  const saveChatState = (id, msgs, modelName, newTitle = null) => (
+    saveConversationState(id, msgs, modelName, newTitle, chatSettingsRef.current)
+  );
+
+  const applyChatSettings = (patch, { persist = true } = {}) => {
+    const next = sanitizeChatSettings({ ...chatSettingsRef.current, ...patch });
+    chatSettingsRef.current = next;
+    setChatSettings(next);
+    if (persist && activeConversationId) {
+      const savedModel = cloudActive
+        ? `cloud:${cloud.model || ""}`
+        : (next.model || status.settings?.model || selectedModel || "");
+      saveConversationState(activeConversationId, messages, savedModel, null, next);
+    }
+    return next;
+  };
   const supportsVision = Boolean(status.ready && status.settings?.supportsVision);
   const supportsThinking = Boolean(status.ready && status.settings?.supportsThinking);
   const deepThinkEnabled = status.ready
@@ -628,8 +672,12 @@ function TextChat({
       const conv = conversations.find(c => c.id === activeConversationId);
       if (conv) {
         setMessages(conv.messages);
-        if (conv.model && models.some(m => m.filename === conv.model)) {
-          setSelectedModel(conv.model);
+        const savedSettings = sanitizeChatSettings(conv.chatSettings);
+        chatSettingsRef.current = savedSettings;
+        setChatSettings(savedSettings);
+        const preferredModel = savedSettings.model || conv.model;
+        if (preferredModel && models.some(m => m.filename === preferredModel)) {
+          setSelectedModel(preferredModel);
         }
         const total = conv.messages.reduce((sum, m) => {
           const text = Array.isArray(m.content)
@@ -645,6 +693,8 @@ function TextChat({
       }
     } else {
       setMessages([]);
+      chatSettingsRef.current = CHAT_SETTINGS_DEFAULTS;
+      setChatSettings(CHAT_SETTINGS_DEFAULTS);
       setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     }
   }, [activeConversationId, conversations, models, isBusy]);
@@ -668,6 +718,7 @@ function TextChat({
         id: activeConversationId,
         title: existing?.title || "Chat Session",
         model: cloudActive ? `cloud:${cloud.model || ""}` : existing?.model || selectedModel,
+        chatSettings: sanitizeChatSettings(chatSettingsRef.current),
         createdAt: existing?.createdAt,
         messages: flushedMessages,
         timestamp: Date.now(),
@@ -800,8 +851,12 @@ function TextChat({
         preferredBackend: textSettings?.preferredBackend,
       });
       setStatus({ ...status, ...result, ready: true, running: true, settings: result.settings });
-      setMessages([]);
-      setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
+      // Keep the visible conversation when it loads a model from its own
+      // settings. Only a brand-new chat starts with an empty message list.
+      if (!activeConversationId) {
+        setMessages([]);
+        setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
+      }
     } catch (err) {
       if (loadingModelRef.current === filename) {
         showAlert({ title: "Text Model Load Failed", message: err.message, danger: true });
@@ -875,7 +930,7 @@ function TextChat({
     const userMessage = { role: "user", content: text };
     const nextMessages = [...messages, userMessage];
     const firstTitle = isNew ? (text.slice(0, 26) + (text.length > 26 ? "..." : "")) : null;
-    saveConversationState(convId, nextMessages, `cloud:${cloud.model}`, firstTitle);
+    saveChatState(convId, nextMessages, `cloud:${cloud.model}`, firstTitle);
     setMessages([...nextMessages, {
       role: "assistant",
       content: "",
@@ -912,7 +967,7 @@ function TextChat({
     };
 
     try {
-      const systemPrompt = textSettings?.systemPrompt || "You are a helpful AI assistant.";
+      const systemPrompt = resolveSystemPrompt(chatSettings, textSettings?.systemPrompt, "You are a helpful AI assistant.");
       const history = messages
         .filter((message) => !message.error && !message.streamError && (message.role === "user" || message.role === "assistant"))
         .map((message) => ({
@@ -927,8 +982,8 @@ function TextChat({
         { ...cloud, apiKey: cloudKey },
         [{ role: "system", content: systemPrompt }, ...history, userMessage],
         {
-          temperature: textSettings?.temperature ?? 0.7,
-          maxTokens: textSettings?.maxTokens || 1024,
+          temperature: chatSettings.temperature,
+          maxTokens: chatSettings.maxTokens,
           signal: controller.signal,
         },
         (event) => {
@@ -955,7 +1010,7 @@ function TextChat({
         },
       }];
       setMessages(finalMessages);
-      saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+      saveChatState(convId, finalMessages, `cloud:${cloud.model}`);
       if (voiceReply && content) speakReply(content);
     } catch (err) {
       const seconds = (performance.now() - started) / 1000;
@@ -968,7 +1023,7 @@ function TextChat({
           generationStats: { status: "stopped", tokens: estimateTokens(partial), seconds, cloud: true },
         }];
         setMessages(finalMessages);
-        saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+        saveChatState(convId, finalMessages, `cloud:${cloud.model}`);
       } else {
         const finalMessages = [...nextMessages, {
           role: "assistant",
@@ -977,7 +1032,7 @@ function TextChat({
           generationStats: { status: "error", tokens: estimateTokens(partial), seconds, cloud: true },
         }];
         setMessages(finalMessages);
-        saveConversationState(convId, finalMessages, `cloud:${cloud.model}`);
+        saveChatState(convId, finalMessages, `cloud:${cloud.model}`);
       }
     } finally {
       if (abortControllerRef.current === controller) abortControllerRef.current = null;
@@ -994,6 +1049,10 @@ function TextChat({
 
   const handleNewChat = () => {
     setActiveConversationId(null);
+    chatSettingsRef.current = CHAT_SETTINGS_DEFAULTS;
+    setChatSettings(CHAT_SETTINGS_DEFAULTS);
+    setSelectedPromptId("");
+    setPromptName("");
   };
 
   const speakReply = (textToSpeak) => {
@@ -1046,6 +1105,14 @@ function TextChat({
     if ((!text && !hasAttachments) || isBusy || attachmentReading) return;
     if (cloudActive) return sendCloudMessage(text);
     if (!status.ready) return;
+    if (chatSettings.model && status.settings?.model && chatSettings.model !== status.settings.model) {
+      showAlert({
+        title: "Model Not Loaded",
+        message: `This conversation uses ${chatSettings.model}. Load it with the Load Model button above before sending.`,
+        danger: true,
+      });
+      return;
+    }
 
     let convId = activeConversationId;
     let isNew = false;
@@ -1122,7 +1189,7 @@ function TextChat({
 
     const displayTitleText = text || (imageAttachments.length > 0 ? "Sent Image" : "Sent File");
     const firstTitle = isNew ? (displayTitleText.slice(0, 26) + (displayTitleText.length > 26 ? "..." : "")) : null;
-    saveConversationState(convId, nextMessages, selectedModel, firstTitle);
+    saveChatState(convId, nextMessages, conversationModel, firstTitle);
 
     const requestStartedAt = performance.now();
     setMessages([...nextMessages, {
@@ -1135,7 +1202,7 @@ function TextChat({
     abortControllerRef.current = controller;
 
     try {
-      const systemPrompt = textSettings?.systemPrompt || "You are a helpful local AI assistant.";
+      const systemPrompt = resolveSystemPrompt(chatSettings, textSettings?.systemPrompt);
       const combinedSystemPrompt = [
         systemPrompt.trim(),
         visionInstruction,
@@ -1166,13 +1233,11 @@ function TextChat({
       let thinkingDuration = 0;
 
       const thinkingEnabled = deepThinkEnabled;
-      const manualMaxTokens = textSettings?.maxTokens || 1024;
-      const effectiveMaxTokens = textSettings?.responseTokenMode === "manual"
-        ? (thinkingEnabled ? Math.max(manualMaxTokens, 1024) : manualMaxTokens)
-        : getAutoMaxResponseTokens(promptTokenEstimate, thinkingEnabled);
+      const availableForReply = Math.max(16, modelContextLimit - promptTokenEstimate - 64);
+      const effectiveMaxTokens = Math.min(chatSettings.maxTokens, availableForReply);
 
       const response = await streamChatWithLlm(requestMessages, {
-        temperature: textSettings?.temperature || 0.7,
+        temperature: chatSettings.temperature,
         maxTokens: effectiveMaxTokens,
         topP: textSettings?.topP,
         topK: textSettings?.topK,
@@ -1284,7 +1349,7 @@ function TextChat({
         webSources: response.webSources || [],
       }];
       setMessages(finalMessages);
-      saveConversationState(convId, finalMessages, selectedModel);
+      saveChatState(convId, finalMessages, conversationModel);
       if (voiceReply && processed.content) {
         speakReply(processed.content);
       }
@@ -1321,14 +1386,14 @@ function TextChat({
                 status: "complete",
               } : null
             };
-            saveConversationState(convId, updated, selectedModel);
+            saveChatState(convId, updated, conversationModel);
           }
           return updated;
         });
       } else {
         const finalMessages = [...nextMessages, { role: "assistant", content: `Error: ${err.message}`, error: true }];
         setMessages(finalMessages);
-        saveConversationState(convId, finalMessages, selectedModel);
+        saveChatState(convId, finalMessages, conversationModel);
       }
     } finally {
       setIsBusy(false);
@@ -1377,18 +1442,62 @@ function TextChat({
       model: saved?.model || (cloudActive ? `cloud:${cloud.model || ""}` : selectedModel),
       createdAt: saved?.createdAt,
       timestamp: saved?.timestamp || Date.now(),
+      chatSettings: sanitizeChatSettings(chatSettings),
       messages,
     };
     const filename = conversationFilename(title, new Date(), "json");
     downloadTextFile(buildConversationJsonExport(conversation), filename, "application/json;charset=utf-8");
     showAlert?.({ title: "Conversation exported", message: filename });
-  }, [messages, conversations, activeConversationId, cloudActive, cloud.model, selectedModel, showAlert]);
+  }, [messages, conversations, activeConversationId, cloudActive, cloud.model, selectedModel, chatSettings, showAlert]);
+
+  const handleApplyPrompt = () => {
+    const item = findPrompt(promptLibrary, selectedPromptId);
+    if (!item) return;
+    applyChatSettings({ systemPrompt: item.prompt });
+  };
+
+  const handleSavePrompt = () => {
+    if (!chatSettings.systemPrompt.trim()) {
+      showAlert({ title: "Nothing to save", message: "Write a system instruction first.", danger: true });
+      return;
+    }
+    try {
+      const result = addPrompt(promptLibrary, { name: promptName, prompt: chatSettings.systemPrompt });
+      const saved = savePromptLibrary(result.library);
+      setPromptLibrary(saved);
+      setSelectedPromptId(result.item.id);
+      setPromptName("");
+    } catch (err) {
+      showAlert({ title: "Instruction not saved", message: err.message || String(err), danger: true });
+    }
+  };
+
+  const handleDeletePrompt = async () => {
+    const item = findPrompt(promptLibrary, selectedPromptId);
+    if (!item) return;
+    const ok = await showConfirm({
+      title: "Delete this instruction?",
+      message: `Delete "${item.name}" from the library? Conversations already using it keep their prompt.`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    const next = removePrompt(promptLibrary, item.id);
+    setPromptLibrary(savePromptLibrary(next));
+    setSelectedPromptId("");
+  };
+
+  const handleResetChatSettings = () => {
+    applyChatSettings(CHAT_SETTINGS_DEFAULTS);
+    setSelectedPromptId("");
+    setPromptName("");
+  };
 
   const handleClearChat = () => {
     setMessages([]);
     setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     if (activeConversationId) {
-      saveConversationState(activeConversationId, [], selectedModel);
+      saveChatState(activeConversationId, [], conversationModel);
     }
   };
 
@@ -1581,6 +1690,155 @@ function TextChat({
               <span>Clear</span>
             </button>
           </div>
+        </div>
+
+        {/* ─── Per-conversation instructions and settings ─────── */}
+        <div className="chat-conversation-settings">
+          <button
+            type="button"
+            className="chat-conversation-settings-toggle"
+            onClick={() => setShowChatSettings((value) => !value)}
+            aria-expanded={showChatSettings}
+            title="System instructions, temperature, reply length and local model for this conversation"
+          >
+            <SlidersHorizontal size={14} />
+            <span>Instructions &amp; settings</span>
+            {chatSettings.systemPrompt.trim() && (
+              <span className="chat-settings-badge">Instruction active</span>
+            )}
+            <span className="chat-settings-summary">
+              temp {chatSettings.temperature.toFixed(1)} · {chatSettings.maxTokens.toLocaleString()} tokens
+              {!cloudActive && chatSettings.model ? ` · ${chatSettings.model}` : ""}
+            </span>
+            <ChevronDown size={14} className={`chat-model-select-arrow ${showChatSettings ? "open" : ""}`} style={{ marginLeft: "auto" }} />
+          </button>
+
+          {showChatSettings && (
+            <div className="chat-conversation-settings-panel">
+              <div className="chat-settings-grid">
+                <div>
+                  <label className="chat-settings-label" htmlFor="chat-system-prompt">System instructions for this conversation</label>
+                  <textarea
+                    id="chat-system-prompt"
+                    className="chat-settings-textarea"
+                    value={chatSettings.systemPrompt}
+                    onChange={(event) => applyChatSettings({ systemPrompt: event.target.value })}
+                    placeholder="Empty by default. Example: Answer in French and keep code unchanged."
+                    rows={4}
+                    maxLength={CHAT_SETTINGS_LIMITS.maxPromptChars}
+                  />
+                  <div className="chat-settings-help">Saved with this conversation. It replaces the general system prompt while it is not empty.</div>
+
+                  <div className="chat-prompt-library">
+                    <div className="chat-settings-label"><BookOpen size={13} style={{ verticalAlign: "-2px", marginRight: "5px" }} />Instruction library</div>
+                    <div className="chat-prompt-library-row">
+                      <select
+                        value={selectedPromptId}
+                        onChange={(event) => setSelectedPromptId(event.target.value)}
+                        aria-label="Saved instructions"
+                        className="chat-settings-select"
+                      >
+                        <option value="">Choose a saved instruction…</option>
+                        {promptLibrary.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                      </select>
+                      <button type="button" className="m3-btn m3-btn-tonal" onClick={handleApplyPrompt} disabled={!selectedPromptId}>Apply</button>
+                      <button type="button" className="m3-btn m3-btn-outlined chat-settings-danger" onClick={handleDeletePrompt} disabled={!selectedPromptId} title="Delete this instruction"><Trash2 size={13} /></button>
+                    </div>
+                    <div className="chat-prompt-library-row">
+                      <input
+                        className="chat-settings-input"
+                        value={promptName}
+                        onChange={(event) => setPromptName(event.target.value)}
+                        placeholder="Name this instruction"
+                        maxLength={80}
+                        aria-label="Instruction name"
+                      />
+                      <button type="button" className="m3-btn m3-btn-outlined" onClick={handleSavePrompt}>Save current</button>
+                    </div>
+                    <div className="chat-settings-help">Reusing a name updates that instruction. The four examples work offline.</div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="chat-settings-label">Reply behaviour</div>
+                  <div className="chat-settings-field">
+                    <div className="chat-settings-field-head">
+                      <label htmlFor="chat-temperature">Temperature</label>
+                      <span>{chatSettings.temperature.toFixed(1)}</span>
+                    </div>
+                    <input
+                      id="chat-temperature"
+                      type="range"
+                      min={CHAT_SETTINGS_LIMITS.minTemperature}
+                      max={CHAT_SETTINGS_LIMITS.maxTemperature}
+                      step="0.1"
+                      value={chatSettings.temperature}
+                      onChange={(event) => applyChatSettings({ temperature: Number(event.target.value) })}
+                    />
+                    <div className="chat-settings-help">Low is focused, high is creative.</div>
+                  </div>
+
+                  <div className="chat-settings-field">
+                    <div className="chat-settings-field-head">
+                      <label htmlFor="chat-max-tokens">Maximum reply length</label>
+                      <span>{chatSettings.maxTokens.toLocaleString()} tokens</span>
+                    </div>
+                    <input
+                      id="chat-max-tokens"
+                      type="number"
+                      min={CHAT_SETTINGS_LIMITS.minMaxTokens}
+                      max={CHAT_SETTINGS_LIMITS.maxMaxTokens}
+                      step="16"
+                      value={chatSettings.maxTokens}
+                      onChange={(event) => applyChatSettings({ maxTokens: Number(event.target.value) })}
+                      className="chat-settings-input"
+                    />
+                    <div className="chat-settings-help">The model also stops at the context limit.</div>
+                  </div>
+
+                  <div className="chat-settings-field">
+                    <div className="chat-settings-field-head">
+                      <label htmlFor="chat-local-model">Local model</label>
+                    </div>
+                    <select
+                      id="chat-local-model"
+                      value={chatSettings.model}
+                      onChange={(event) => applyChatSettings({ model: event.target.value })}
+                      disabled={cloudActive}
+                      className="chat-settings-select"
+                    >
+                      <option value="">Current loaded model</option>
+                      {models.map((model) => (
+                        <option key={model.filename} value={model.filename}>{model.filename}</option>
+                      ))}
+                      {chatSettings.model && !models.some((model) => model.filename === chatSettings.model) && (
+                        <option value={chatSettings.model}>{chatSettings.model}</option>
+                      )}
+                    </select>
+                    {cloudActive ? (
+                      <div className="chat-settings-help">API chat uses the cloud model above. This local choice is ignored.</div>
+                    ) : chatSettings.model && status.settings?.model !== chatSettings.model ? (
+                      <div className="chat-settings-help chat-settings-warn">
+                        This model is not loaded.{" "}
+                        <button type="button" className="chat-settings-link" onClick={() => handleModelChange(chatSettings.model)} disabled={isBusy}>Load it</button>
+                      </div>
+                    ) : (
+                      <div className="chat-settings-help">Saved with this conversation. “Current loaded model” follows the selector above.</div>
+                    )}
+                  </div>
+
+                  <div className="chat-settings-actions">
+                    <button type="button" className="m3-btn m3-btn-outlined" onClick={handleResetChatSettings}>
+                      <RotateCcw size={13} /> Reset to defaults
+                    </button>
+                    {!isDefaultChatSettings(chatSettings) && <span className="chat-settings-help">Defaults: empty instruction, 0.7, 1,024 tokens.</span>}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ─── Messages area ──────────────────────────────────── */}

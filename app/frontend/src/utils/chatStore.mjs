@@ -9,6 +9,8 @@
  * fast local mirror and the migration path from the old unversioned key.
  */
 
+import { sanitizeChatSettings } from "./chatSettings.mjs";
+
 export const CHAT_STORE_VERSION = 2;
 export const CHAT_STORE_KEY = "studio.chat.store";
 export const LEGACY_CHAT_KEY = "chat_conversations";
@@ -91,6 +93,7 @@ export function sanitizeConversation(conversation, now = Date.now()) {
     id,
     title: String(conversation.title || "Chat Session").trim().slice(0, 160) || "Chat Session",
     model: String(conversation.model || ""),
+    chatSettings: sanitizeChatSettings(conversation.chatSettings),
     messages,
     timestamp,
     createdAt: typeof conversation.createdAt === "string"

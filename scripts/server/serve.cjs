@@ -7582,6 +7582,18 @@ function sanitizeChatMessageForStorage(message) {
   };
 }
 
+function sanitizeChatSettingsForStorage(value = {}) {
+  const source = value && typeof value === "object" ? value : {};
+  const temperature = Number(source.temperature);
+  const maxTokens = Number(source.maxTokens);
+  return {
+    systemPrompt: String(source.systemPrompt ?? "").slice(0, 8000),
+    temperature: Number.isFinite(temperature) ? Math.min(2, Math.max(0, temperature)) : 0.7,
+    maxTokens: Number.isFinite(maxTokens) ? Math.min(8192, Math.max(16, Math.round(maxTokens))) : 1024,
+    model: String(source.model ?? "").trim().slice(0, 260),
+  };
+}
+
 function sanitizeChatConversationForStorage(conversation = {}) {
   const now = Date.now();
   const id = safeOutputName(conversation.id || `chat_${now}`) || `chat_${now}`;
@@ -7593,6 +7605,7 @@ function sanitizeChatConversationForStorage(conversation = {}) {
     id,
     title: String(conversation.title || "Chat Session").slice(0, 160),
     model: String(conversation.model || ""),
+    chatSettings: sanitizeChatSettingsForStorage(conversation.chatSettings),
     messages,
     timestamp,
     createdAt: conversation.createdAt || new Date(timestamp).toISOString(),

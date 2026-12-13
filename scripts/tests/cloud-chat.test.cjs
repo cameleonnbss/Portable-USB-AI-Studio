@@ -12,8 +12,30 @@ const test = require("node:test");
 const cloud = require("../server/cloud-chat.cjs");
 
 function startFakeProvider() {
-  const state = { aborted: 0 };
+  const state = { aborted: 0, lastBody: null };
   const server = http.createServer((req, res) => {
+    if (req.url === "/settings/chat/completions") {
+      let raw = "";
+      req.on("data", (chunk) => { raw += chunk; });
+      req.on("end", () => {
+        state.lastBody = JSON.parse(raw);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "SETTINGS-OK" } }] }));
+      });
+      return;
+    }
+    if (req.url === "/stream-settings/chat/completions") {
+      let raw = "";
+      req.on("data", (chunk) => { raw += chunk; });
+      req.on("end", () => {
+        state.lastBody = JSON.parse(raw);
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "STREAM-SETTINGS-OK" } }] })}\n\n`);
+        res.write("data: [DONE]\n\n");
+        res.end();
+      });
+      return;
+    }
     if (req.url === "/v1/chat/completions") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
@@ -148,6 +170,44 @@ test("chat returns the text and the usage", async (t) => {
   ]);
   assert.equal(result.content, "OK");
   assert.equal(result.usage.total_tokens, 3);
+});
+
+test("per-conversation settings reach the provider and local model choice does not", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const result = await cloud.chat(
+    config(`http://127.0.0.1:${fake.port}/settings`),
+    [
+      { role: "system", content: "Your name is Nova." },
+      { role: "user", content: "What is your name?" },
+    ],
+    { maxTokens: 8192, temperature: 1.3 },
+  );
+  assert.equal(result.content, "SETTINGS-OK");
+  assert.equal(fake.state.lastBody.messages[0].content, "Your name is Nova.");
+  assert.equal(fake.state.lastBody.max_tokens, 8192);
+  assert.equal(fake.state.lastBody.temperature, 1.3);
+  assert.equal("localModel" in fake.state.lastBody, false);
+  assert.equal("chatSettings" in fake.state.lastBody, false);
+});
+
+test("the streaming path sends the same settings", async (t) => {
+  const fake = await startFakeProvider();
+  t.after(() => fake.close());
+  const pieces = [];
+  const result = await cloud.streamChat(
+    config(`http://127.0.0.1:${fake.port}/stream-settings`),
+    [
+      { role: "system", content: "Your name is Nova." },
+      { role: "user", content: "What is your name?" },
+    ],
+    { maxTokens: 256, temperature: 1.3, onEvent: (event) => { if (event.type === "delta") pieces.push(event.content); } },
+  );
+  assert.equal(result.content, "STREAM-SETTINGS-OK");
+  assert.equal(pieces.join(""), "STREAM-SETTINGS-OK");
+  assert.equal(fake.state.lastBody.max_tokens, 256);
+  assert.equal(fake.state.lastBody.temperature, 1.3);
+  assert.equal(fake.state.lastBody.messages[0].content, "Your name is Nova.");
 });
 
 test("a bad key is named clearly and never echoed", async (t) => {

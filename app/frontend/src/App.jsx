@@ -48,6 +48,7 @@ import {
   forgetActiveConversationId,
   clearChatStore,
 } from "./utils/chatStore.mjs";
+import { sanitizeChatSettings } from "./utils/chatSettings.mjs";
 import "./App.css";
 import "./ui.css";
 
@@ -490,10 +491,13 @@ function App() {
     };
   }, []);
 
-  const saveConversationState = useCallback((id, msgs, modelName, newTitle = null) => {
+  const saveConversationState = useCallback((id, msgs, modelName, newTitle = null, chatSettings = null) => {
     setConversations((prev) => {
       const existing = prev.find((conversation) => conversation.id === id);
       const timestamp = Date.now();
+      const settings = chatSettings
+        ? sanitizeChatSettings(chatSettings)
+        : existing?.chatSettings;
       const conversation = existing
         ? {
             ...existing,
@@ -501,6 +505,7 @@ function App() {
             timestamp,
             model: modelName,
             ...(newTitle ? { title: newTitle } : {}),
+            ...(settings ? { chatSettings: settings } : {}),
           }
         : {
             id,
@@ -508,6 +513,7 @@ function App() {
             model: modelName,
             messages: msgs,
             timestamp,
+            ...(settings ? { chatSettings: settings } : {}),
           };
       const raw = existing
         ? prev.map((item) => (item.id === id ? conversation : item))

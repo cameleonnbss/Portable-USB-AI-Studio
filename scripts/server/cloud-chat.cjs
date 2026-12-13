@@ -167,7 +167,7 @@ async function requestChat(config, messages, options = {}) {
   const body = JSON.stringify({
     model: config.model,
     messages,
-    max_tokens: Math.max(1, Math.min(4096, Number(maxTokens) || 512)),
+    max_tokens: Math.max(1, Math.min(8192, Number(maxTokens) || 512)),
     temperature: Math.max(0, Math.min(2, Number(temperature) || 0)),
     stream: false,
   });
@@ -320,7 +320,7 @@ async function streamChat(config, messages, options = {}) {
         body: JSON.stringify({
           model: config.model,
           messages: safeMessages,
-          max_tokens: Math.max(1, Math.min(4096, Number(maxTokens) || 1024)),
+          max_tokens: Math.max(1, Math.min(8192, Number(maxTokens) || 1024)),
           temperature: Math.max(0, Math.min(2, Number(temperature) || 0)),
           stream: true,
         }),

@@ -4,6 +4,68 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.52.0] — 2026-12-13
+
+### Added
+
+- **A system-instruction field for each conversation.** The collapsed
+  “Instructions & settings” panel holds a prompt that is saved with the
+  conversation in the browser and in the app folder. It is empty by default;
+  when empty the general prompt or the assistant default is used.
+- **A reusable instruction library.** Four examples are ready on a fresh
+  install: *Répondre en français*, *Expliquer simplement*, *Relire du code* and
+  *Résumer un document*. You can name and save the current instruction, apply a
+  saved one, update it by reusing its name, and delete it. The library survives
+  a reload.
+- **Advanced settings saved per conversation:** temperature (0–2), maximum
+  reply length (16–8,192 tokens) and local model choice. Defaults are **0.7**,
+  **1,024 tokens** and the current local model. A **Reset to defaults** button
+  restores them.
+- **The settings follow the provider.** Local chat sends the instruction,
+  temperature, reply limit and uses the chosen local model. OpenAI-compatible
+  chat sends the instruction, temperature and reply limit; the local model
+  choice is disabled in the panel with a clear note. The server stores the
+  settings and the client never sends the local model name to an API provider.
+- **Chat settings are kept on disk.** `sanitizeChatConversationForStorage`
+  clamps the prompt to 8,000 characters, temperature to 0–2 and reply length to
+  16–8,192 tokens before writing the conversation JSON.
+- 13 new tests: settings defaults/clamps/prompt priority/store round trip,
+  prompt-library examples/create/update/delete/persistence, and cloud request
+  fields (normal and streaming) without a local model field.
+
+### Verified
+
+- `npm test`: **448/448**. Frontend build: passes.
+- Real local model Qwen2.5 0.5B Instruct. Without an instruction, “What is your
+  name?” answered: “This question doesn't have a single answer, but should be
+  answered based on context.” With the instruction “Your name is Nova. When
+  asked your name, answer only Nova.” the same question answered **“My name is
+  Nova.”** (6 tokens, 223 ms).
+- The instruction was saved as **Nom : Nova**, then applied from the library to
+  a second conversation. That conversation also answered **“My name is Nova.”**
+  (6 tokens, 102 ms).
+- Advanced settings on that second conversation: temperature **1.3**, maximum
+  **256 tokens**, local model **qwen2.5-1.5b-instruct-q4_k_m.gguf**. After a
+  page reload the panel showed the same four values; the server conversation
+  JSON also contained them. **Reset to defaults** restored an empty prompt,
+  0.7 and 1,024 tokens.
+- API path, using a local OpenAI-compatible fake provider and a test key:
+  connection test passed; the answer was **“CLOUD-NOVA | system=Your name is
+  Nova. Answer only Nova. | temp=1.3 | max=256”**. The provider request body
+  contained `max_tokens: 256` and `temperature: 1.3`, and did **not** contain
+  `localModel` or `chatSettings`.
+
+### Not tested
+
+- A real commercial API vendor. The API path was tested against a local
+  OpenAI-compatible server only.
+- Generation while the selected local model is 1.5B: the choice and the reload
+  are verified, but the real answers above used Qwen2.5 0.5B.
+- A system prompt near the 8,000-character cap (the clamp is unit-tested).
+- Several tabs editing the same conversation at the same time.
+- Prompt library sync between devices: it is stored in this browser's
+  localStorage.
+
 ## [1.51.0] — 2026-12-13
 
 ### Added

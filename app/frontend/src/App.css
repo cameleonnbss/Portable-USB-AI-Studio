@@ -4661,3 +4661,213 @@ html[data-theme="light-liquid-glass"] {
 .chat-export-menu button:hover {
   background: var(--md-sys-color-surface-variant);
 }
+
+/* Per-conversation instructions and advanced settings */
+.chat-conversation-settings {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface);
+}
+
+.chat-conversation-settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-conversation-settings-toggle:hover {
+  background: var(--md-sys-color-surface-variant);
+}
+
+.chat-settings-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.chat-settings-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-outline);
+  font-weight: 400;
+}
+
+.chat-conversation-settings-panel {
+  max-height: 44vh;
+  overflow: auto;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface-variant);
+}
+
+.chat-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 18px;
+}
+
+.chat-settings-label {
+  margin-bottom: 5px;
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.chat-settings-textarea,
+.chat-settings-input,
+.chat-settings-select {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.chat-settings-textarea {
+  padding: 8px 9px;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.chat-settings-input,
+.chat-settings-select {
+  height: 30px;
+  padding: 0 8px;
+}
+
+.chat-settings-help {
+  margin-top: 4px;
+  color: var(--md-sys-color-outline);
+  font-size: 0.67rem;
+  line-height: 1.35;
+}
+
+.chat-settings-warn {
+  color: var(--md-sys-color-error);
+}
+
+.chat-settings-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--md-sys-color-primary);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.chat-settings-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat-prompt-library {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.chat-prompt-library-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chat-prompt-library-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-prompt-library-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-prompt-library-row .m3-btn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+}
+
+.chat-settings-danger {
+  color: var(--md-sys-color-error);
+}
+
+.chat-settings-field {
+  margin-top: 9px;
+}
+
+.chat-settings-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.72rem;
+}
+
+.chat-settings-field-head span {
+  color: var(--md-sys-color-outline);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-settings-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--md-sys-color-primary);
+}
+
+.chat-settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chat-settings-actions .m3-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 760px) {
+  .chat-conversation-settings-panel {
+    max-height: 56vh;
+    padding: 10px 12px 12px;
+  }
+
+  .chat-settings-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .chat-settings-summary {
+    display: none;
+  }
+}
