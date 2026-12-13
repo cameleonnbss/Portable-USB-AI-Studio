@@ -58,6 +58,43 @@ test("regenerate is offered only for the last answer and starts at its question"
   assert.equal(regenerationPlan(MESSAGES, 2), null, "a user message is not an answer");
 });
 
+test("a cut answer resumes from its last full sentence", async () => {
+  const { lastCompleteSentence, interruptedPlan } = await actionsPromise;
+  assert.equal(lastCompleteSentence("Une phrase. Puis une cou"), "Une phrase.");
+  const messages = [
+    { role: "user", content: "Raconte" },
+    { role: "assistant", content: "Début. Milieu cou", generationStats: { status: "interrupted" } },
+  ];
+  const plan = interruptedPlan(messages, 1);
+  assert.equal(plan.prefix, "Début.");
+  assert.equal(plan.baseMessages.length, 1);
+  assert.equal(interruptedPlan(messages, 0), null);
+  assert.equal(interruptedPlan([{ role: "assistant", content: "Done.", generationStats: { status: "complete" } }], 0), null);
+});
+
+test("editing keeps the old wording and answer, and restores them", async () => {
+  const { editRevision, restoreRevisionPlan } = await actionsPromise;
+  const messages = [
+    { role: "user", content: "Old question" },
+    { role: "assistant", content: "Old answer" },
+    { role: "assistant", content: "New answer" },
+  ];
+  const revision = editRevision(messages, 0, 123);
+  assert.deepEqual(revision, { text: "Old question", answer: "Old answer", at: 123 });
+
+  const edited = [
+    { role: "user", content: "New question", editHistory: [revision] },
+    { role: "assistant", content: "New answer" },
+  ];
+  const restore = restoreRevisionPlan(edited, 0, 0, 456);
+  assert.equal(restore.restored.text, "Old question");
+  assert.equal(restore.messages[0].content, "Old question");
+  assert.equal(restore.messages[1].content, "Old answer");
+  assert.equal(restore.messages[0].editHistory.length, 2, "the current wording stays in the history");
+  assert.equal(restore.messages[0].editHistory[1].text, "New question");
+  assert.equal(restoreRevisionPlan(edited, 0, 9), null);
+});
+
 test("the live label always shows elapsed time and token count", async () => {
   const { formatElapsed, generationStatusText } = await actionsPromise;
   assert.equal(formatElapsed(0), "0.0 s");

@@ -31,6 +31,7 @@ import {
   deleteLlmModel,
   importLlmModel,
   getLlmStatus,
+  getInstallCheck,
   searchHuggingFaceModels,
   listSpeechModels,
   startSpeech,
@@ -770,6 +771,7 @@ function ModelManager({
   const [localTestResult, setLocalTestResult] = useState(null);
   const [isTestingLocal, setIsTestingLocal] = useState(false);
   const [benchmarkModelId, setBenchmarkModelId] = useState(null);
+  const [spaceReport, setSpaceReport] = useState(null);
   const [loadingModelId, setLoadingModelId] = useState(null);
   const [modelLoadProgress, setModelLoadProgress] = useState(null);
   const [importProgress, setImportProgress] = useState(null); // null when not importing
@@ -2216,35 +2218,47 @@ function ModelManager({
   };
 
   const handleDeleteModel = async (filename) => {
+    const target = displayedLocalModels.find((model) => model.filename === filename);
+    const sizeBytes = Number(target?.sizeBytes) || 0;
     if (await showConfirm({
       title: "Delete Model?",
-      message: `Delete "${filename}" from your drive?`,
+      message: `Delete "${filename}" (${formatBytes(sizeBytes)}) from your drive? This frees that real size on disk.`,
       confirmLabel: "Delete",
       danger: true,
     })) {
       try {
+        let result = null;
         if (activeModelType === "image") {
-          await deleteModel(filename);
+          result = await deleteModel(filename);
           if (activeModel === filename) {
             await handleUnloadModel();
           }
         } else if (activeModelType === "text") {
-          await deleteLlmModel(filename);
+          result = await deleteLlmModel(filename);
           if (activeLlmModel === filename) {
             await handleUnloadModel();
           }
         } else if (activeModelType === "speech") {
-          await deleteSpeechModel(filename);
+          result = await deleteSpeechModel(filename);
           if (activeSpeechModel === filename) {
             await handleUnloadModel();
           }
         } else {
-          await deleteTtsModel(filename);
+          result = await deleteTtsModel(filename);
           if (activeTtsModel === filename) {
             await handleUnloadModel();
           }
         }
         await fetchModels();
+        let before = result?.diskBefore || null;
+        let after = result?.diskAfter || null;
+        if (!after) {
+          try {
+            after = await getInstallCheck();
+            before = before || after;
+          } catch (_) {}
+        }
+        setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, before, after });
       } catch (err) {
         console.error("Failed to delete model:", err);
         showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
@@ -2620,6 +2634,38 @@ function ModelManager({
               <div className="model-progress-fill" style={{ width: `${unloadProgress.progress}%`, background: "var(--md-sys-color-error)", transition: "width 0.15s ease" }}></div>
             </div>
           </div>
+        </div>
+      )}
+
+      {spaceReport && spaceReport.after && (
+        <div className="model-space-report" role="status">
+          <div className="model-space-head">
+            <HardDrive size={15} />
+            <strong>{spaceReport.filename}</strong>
+            <span>{formatBytes(spaceReport.sizeBytes)} {tr("deleted")}</span>
+          </div>
+          {[
+            { label: tr("Before"), report: spaceReport.before },
+            { label: tr("After"), report: spaceReport.after },
+          ].map(({ label, report }) => {
+            const total = Number(report.totalBytes) || 0;
+            const free = Number(report.freeBytes) || 0;
+            const freeLabel = report.freeSize || formatBytes(free);
+            const freePercent = total > 0 ? Math.max(0, Math.min(100, (free / total) * 100)) : 0;
+            return (
+              <div className="model-space-row" key={label}>
+                <span className="model-space-label">{label}</span>
+                <div className="model-space-track" aria-label={`${label}: ${freeLabel} free of ${formatBytes(total)}`}>
+                  <div className="model-space-used" style={{ width: `${100 - freePercent}%` }} />
+                </div>
+                <span className="model-space-value">{freeLabel} {tr("free")}</span>
+              </div>
+            );
+          })}
+          <div className="model-space-delta">
+            {tr("Space freed:")} <b>{formatBytes(Math.max(0, Number(spaceReport.after.freeBytes) - Number(spaceReport.before.freeBytes)))}</b>
+          </div>
+          <button type="button" className="model-space-close" onClick={() => setSpaceReport(null)} aria-label={tr("Close")}><X size={13} /></button>
         </div>
       )}
 

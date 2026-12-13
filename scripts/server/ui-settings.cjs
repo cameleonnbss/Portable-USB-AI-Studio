@@ -128,7 +128,9 @@ function writeUiSettings(projectRoot, patch = {}) {
   // not rewrite the file: a restored copy then keeps the exact same bytes.
   const { savedAt: previousSavedAt, ...currentValues } = current;
   if (JSON.stringify(currentValues) === JSON.stringify(merged)) return current;
-  merged.savedAt = new Date().toISOString();
+  // Two changes in the same millisecond must still get different stamps.
+  const previousStamp = Date.parse(current.savedAt || "") || 0;
+  merged.savedAt = new Date(Math.max(Date.now(), previousStamp + 1)).toISOString();
   const serialized = JSON.stringify(merged, null, 2);
   if (Buffer.byteLength(serialized, "utf8") > MAX_SETTINGS_BYTES) {
     throw new Error("UI settings are too large to save.");

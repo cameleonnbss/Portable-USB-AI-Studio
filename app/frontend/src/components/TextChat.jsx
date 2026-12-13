@@ -59,7 +59,7 @@ import {
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
 
-import { canEditMessage, editPlan, regenerationPlan, generationStatusText } from "../utils/chatActions.mjs";
+import { canEditMessage, editPlan, regenerationPlan, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan } from "../utils/chatActions.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -980,6 +980,22 @@ function TextChat({
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel")) return;
+      let closed = false;
+      if (guidedOpen) { setGuidedOpen(false); closed = true; }
+      else if (showChatSettings) { setShowChatSettings(false); closed = true; }
+      else if (showExportMenu) { setShowExportMenu(false); closed = true; }
+      else if (showModelMenu) { setShowModelMenu(false); closed = true; }
+      else if (editingIndex !== null) { cancelEditMessage(); closed = true; }
+      if (closed) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [guidedOpen, showChatSettings, showExportMenu, showModelMenu, editingIndex]);
+
+  useEffect(() => {
     if (!isBusy) return undefined;
     const onKeyDown = (event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -1034,6 +1050,28 @@ function TextChat({
     setInput("");
   };
 
+  const handleContinueInterrupted = (index) => {
+    if (isBusy) return;
+    if (!cloudActive && !status.ready) {
+      showAlert({ title: "No Model Loaded", message: "Load the text model before continuing this answer.", danger: true });
+      return;
+    }
+    const plan = interruptedPlan(messages, index);
+    if (!plan) return;
+    sendMessage("", {
+      baseMessages: plan.baseMessages,
+      continuation: { prefix: plan.prefix },
+    });
+  };
+
+  const restoreEditVersion = (index, revisionIndex) => {
+    if (isBusy) return;
+    const plan = restoreRevisionPlan(messages, index, revisionIndex);
+    if (!plan) return;
+    setMessages(plan.messages);
+    if (activeConversationId) saveChatState(activeConversationId, plan.messages, conversationModel);
+  };
+
   const handleRegenerate = (index) => {
     if (isBusy) return;
     if (!cloudActive && !status.ready) {
@@ -1062,10 +1100,14 @@ function TextChat({
       const plan = editPlan(messages, editingIndex);
       if (!plan) return;
       setEditingIndex(null);
+      const revision = editRevision(messages, editingIndex);
+      const editHistory = revision
+        ? [...(Array.isArray(messages[editingIndex]?.editHistory) ? messages[editingIndex].editHistory : []), revision]
+        : null;
       if (cloudActive) {
-        sendCloudMessage(text, { baseMessages: plan.baseMessages });
+        sendCloudMessage(text, { baseMessages: plan.baseMessages, editHistory });
       } else if (status.ready) {
-        sendMessage(text, { baseMessages: plan.baseMessages });
+        sendMessage(text, { baseMessages: plan.baseMessages, editHistory });
       }
       return;
     }
@@ -1219,7 +1261,7 @@ function TextChat({
     }
   };
 
-  const sendCloudMessage = async (text, { baseMessages = messages } = {}) => {
+  const sendCloudMessage = async (text, { baseMessages = messages, editHistory = null } = {}) => {
     if (!cloudKey.trim()) {
       showAlert?.({ title: "API key needed", message: "Enter the API key again. The key stays in this tab only.", danger: true });
       return;
@@ -1237,7 +1279,7 @@ function TextChat({
       isNew = true;
     }
 
-    const userMessage = { role: "user", content: text };
+    const userMessage = { role: "user", content: text, ...(editHistory?.length ? { editHistory } : {}) };
     const nextMessages = [...baseMessages, userMessage];
     const firstTitle = isNew ? (text.slice(0, 26) + (text.length > 26 ? "..." : "")) : null;
     saveChatState(convId, nextMessages, `cloud:${cloud.model}`, firstTitle);
@@ -1436,10 +1478,11 @@ function TextChat({
     }
   };
 
-  const sendMessage = async (overrideText, { baseMessages = messages, seed = undefined } = {}) => {
-    const text = String(overrideText ?? input).trim();
+  const sendMessage = async (overrideText, { baseMessages = messages, seed = undefined, editHistory = null, continuation = null } = {}) => {
+    const isContinuation = Boolean(continuation && typeof continuation.prefix === "string");
+    const text = isContinuation ? "" : String(overrideText ?? input).trim();
     const hasAttachments = attachments.length > 0;
-    if ((!text && !hasAttachments) || isBusy || attachmentReading) return;
+    if ((!text && !hasAttachments && !isContinuation) || isBusy || attachmentReading) return;
     if (cloudActive) return sendCloudMessage(text);
     if (!status.ready) {
       // No model yet: show the three-model shelf instead of a dead send button.
@@ -1534,13 +1577,28 @@ function TextChat({
       requestUserMessageContent = requestCombinedText;
     }
 
+    const continuationPrefix = isContinuation ? String(continuation.prefix || "").trimEnd() : "";
+    const continuationResume = continuationPrefix ? `${continuationPrefix} ` : "";
     const userMessage = {
       role: "user",
       content: userMessageContent,
       ...(attachmentMetadata.length > 0 ? { attachments: attachmentMetadata } : {}),
+      ...(editHistory?.length ? { editHistory } : {}),
     };
-    const nextMessages = [...baseMessages, userMessage];
-    const requestConversationMessages = [...baseMessages, { role: "user", content: requestUserMessageContent }];
+    const nextMessages = isContinuation
+      ? [...baseMessages, {
+          role: "assistant",
+          content: continuationPrefix,
+          generationStats: { status: "starting", tokens: 0, tokensPerSecond: 0, seconds: 0, resumed: true },
+        }]
+      : [...baseMessages, userMessage];
+    const requestConversationMessages = isContinuation
+      ? [
+          ...baseMessages,
+          { role: "assistant", content: continuationPrefix },
+          { role: "user", content: "Continue this answer from exactly where it stopped. Do not repeat the text already written." },
+        ]
+      : [...baseMessages, { role: "user", content: requestUserMessageContent }];
     followGenerationRef.current = true;
     setMessages(nextMessages);
     setInput("");
@@ -1551,11 +1609,15 @@ function TextChat({
     saveChatState(convId, nextMessages, conversationModel, firstTitle);
 
     const requestStartedAt = performance.now();
-    setMessages([...nextMessages, {
-      role: "assistant",
-      content: "",
-      generationStats: { status: "starting", tokens: 0, tokensPerSecond: 0, seconds: 0, vision: requestHasImage, web: useWebSearch },
-    }]);
+    setMessages(isContinuation
+      ? nextMessages.map((message, index) => index === nextMessages.length - 1
+        ? { ...message, generationStats: { ...message.generationStats, vision: requestHasImage, web: useWebSearch } }
+        : message)
+      : [...nextMessages, {
+          role: "assistant",
+          content: "",
+          generationStats: { status: "starting", tokens: 0, tokensPerSecond: 0, seconds: 0, vision: requestHasImage, web: useWebSearch },
+        }]);
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -1610,6 +1672,7 @@ function TextChat({
           pinned: savedConversation?.pinned === true,
           messages: nextMessages,
         },
+        continuation: isContinuation,
         messages: requestMessages,
         options: {
           temperature: chatSettings.temperature,
@@ -1672,7 +1735,7 @@ function TextChat({
                   if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
                     updated[updated.length - 1] = {
                       ...updated[updated.length - 1],
-                      content: buffer.content,
+                      content: isContinuation ? `${continuationResume}${buffer.content}` : buffer.content,
                       reasoning: buffer.reasoning,
                       thinkingDuration: buffer.thinkingDuration,
                       generationStats: buffer.stats,
@@ -1710,14 +1773,17 @@ function TextChat({
       };
       
       const processed = processMessageContent(response.content || rawAssistantText || assistantText, response.reasoning || assistantReasoning, deepThinkEnabled);
-      const finalMessages = [...nextMessages, {
+      const finalAnswer = {
         role: "assistant",
-        content: processed.content,
+        content: isContinuation ? `${continuationResume}${processed.content}` : processed.content,
         reasoning: processed.reasoning,
         thinkingDuration: finalThinkingDuration,
         generationStats,
         webSources: response.webSources || [],
-      }];
+      };
+      const finalMessages = isContinuation
+        ? [...baseMessages, finalAnswer]
+        : [...nextMessages, finalAnswer];
       setMessages(finalMessages);
       saveChatState(convId, finalMessages, conversationModel);
       if (voiceReply && processed.content) {
@@ -1766,8 +1832,18 @@ function TextChat({
           }
           return updated;
         });
+      } else if (/lost this answer|Failed to fetch|fetch failed|ECONNREFUSED|NetworkError/i.test(err.message || "")) {
+        // The server stopped while this tab was waiting. Keep the words that
+        // arrived and offer Continue instead of an error bubble.
+        const interrupted = nextMessages.map((message, index) => index === nextMessages.length - 1 && message.role === "assistant"
+          ? { ...message, interrupted: true, interruptedAt: new Date().toISOString(), generationStats: { ...(message.generationStats || {}), status: "interrupted" } }
+          : message);
+        setMessages(interrupted);
+        saveChatState(convId, interrupted, conversationModel);
       } else {
-        const finalMessages = [...nextMessages, { role: "assistant", content: `Error: ${err.message}`, error: true }];
+        const finalMessages = isContinuation
+          ? [...baseMessages, { role: "assistant", content: `${continuationResume}\n\nError: ${err.message}`, error: true }]
+          : [...nextMessages, { role: "assistant", content: `Error: ${err.message}`, error: true }];
         setMessages(finalMessages);
         saveChatState(convId, finalMessages, conversationModel);
       }
@@ -2440,6 +2516,17 @@ function TextChat({
                           {message.streamError}
                         </div>
                       )}
+                      {message.role === "assistant" && (message.interrupted === true || message.generationStats?.status === "interrupted") && (
+                        <div className="chat-interrupted" role="status">
+                          <div>
+                            <strong>{tr("Interrupted here")}</strong>
+                            <span>{tr("The server stopped. The last full sentence is kept.")}</span>
+                          </div>
+                          <button type="button" className="m3-btn m3-btn-filled" onClick={() => handleContinueInterrupted(index)} disabled={isBusy || (!cloudActive && !status.ready)}>
+                            <RotateCcw size={13} /> {tr("Continue")}
+                          </button>
+                        </div>
+                      )}
                       {message.role === "assistant" && Array.isArray(message.webSources) && message.webSources.length > 0 && (
                         <div style={{
                           marginTop: "8px",
@@ -2521,6 +2608,22 @@ function TextChat({
                             </button>
                           )}
                         </div>
+                      )}
+                      {message.role === "user" && Array.isArray(message.editHistory) && message.editHistory.length > 0 && (
+                        <details className="chat-edit-history">
+                          <summary>{message.editHistory.length} {message.editHistory.length === 1 ? tr("older version") : tr("older versions")}</summary>
+                          {message.editHistory.map((revision, revisionIndex) => (
+                            <div className="chat-edit-history-row" key={`${revision.at || revisionIndex}-${revisionIndex}`}>
+                              <div>
+                                <b>{tr("You wrote:")}</b> {String(revision.text || "").slice(0, 180)}
+                                {revision.answer && <div className="chat-edit-history-answer"><b>{tr("Old answer:")}</b> {String(revision.answer).slice(0, 220)}</div>}
+                              </div>
+                              <button type="button" className="m3-btn m3-btn-outlined" onClick={() => restoreEditVersion(index, revisionIndex)} disabled={isBusy}>
+                                {tr("Restore")}
+                              </button>
+                            </div>
+                          ))}
+                        </details>
                       )}
                     </div>
                   </div>

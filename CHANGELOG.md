@@ -4,6 +4,41 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.62.0] — 2026-12-13
+
+### A conversation that survives a stop, an edit, a deletion and a small screen
+
+- **A cut answer says so and can continue.** During a real 400-word story the
+  server was killed with `SIGKILL` after **220 characters** were written. The
+  periodic checkpoint had saved the partial text. On restart the message
+  became **Interrompu ici**, with the last full sentence kept, and **Continuer**
+  produced one assistant message ending at **314 characters**, status
+  `complete`. Proof: `shots/interrupted-1.62.png`, `shots/continued-1.62.png`.
+- **Editing keeps the old answer.** A message asking for a 400-word story was
+  changed to a 30-word cat story. The new answer arrived (17 tokens) and the
+  old wording plus its full answer stayed in **1 ancienne version**. One click
+  on **Restaurer** put the old answer back; the file then held **2 versions**
+  (old and new) and one assistant answer. Proof: `shots/edit-history-1.62.png`,
+  `shots/edit-restored-1.62.png`.
+- **Deleting a model shows the real space.** A 120 MB test model was deleted
+  from Model Manager after a confirmation that named **120.0 MB**. The file was
+  gone, free space moved from **25.3 GB to 25.4 GB**, and two bars showed the
+  state before and after with **Espace libéré : 120.0 MB**. The figures come
+  from `statfs` around the `unlink`, not from a guess. Proof:
+  `shots/model-delete-space-1.62.png`.
+- **360 px and the keyboard.** At **360 px** the page width equaled the window
+  width (**scrollWidth 360**, no horizontal scroll). Enter opened the guided
+  model picker, Shift+Enter inserted a new line, and Escape closed both the
+  conversation panel and the guided picker. Proof: `shots/mobile-chat-1.62.png`,
+  `shots/mobile-guided-1.62.png`.
+
+### Checks
+
+- `npm test`: **536 pass, 0 fail** (8 new tests: interruption files, partial
+  checkpoint, continuation merge, cut-sentence rule, edit history, restore,
+  disk totals, report version).
+- `npm run build` in `app/frontend`: success.
+
 ## [1.61.0] — 2026-12-13
 
 ### First model: a guided shelf, a real check, a memory warning, a clean history

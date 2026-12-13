@@ -43,10 +43,11 @@ const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
 const { planDownloadSpace, diskSpaceError } = require("./disk-space.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
-const { checkInstallation, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
+const { checkInstallation, diskSpaceFor, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
 const guidedModelsLib = require("./guided-models.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
+const chatInterruptions = require("./chat-interruptions.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
@@ -10383,6 +10384,9 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
 const chatJobs = createChatJobManager({
   generate: generateChatJobAnswer,
   saveConversation: (conversation) => saveChatConversation(conversation),
+  // A crash must leave the text written so far on disk, not only in memory.
+  savePartial: (conversation) => saveChatConversation(conversation),
+  partialIntervalMs: 400,
 });
 
 async function handleRequest(req, res) {
@@ -10997,8 +11001,11 @@ async function handleRequest(req, res) {
     }
     if (speechSettings.model === filename) await stopSpeech();
     try {
+      const sizeBytes = fs.statSync(modelPath).size;
+      const diskBefore = diskSpaceFor(SPEECH_MODELS);
       fs.unlinkSync(modelPath);
-      return json(res, 200, { ok: true });
+      const diskAfter = diskSpaceFor(SPEECH_MODELS);
+      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, { ok: false, error: err.code === "ENOENT" ? "Speech model not found" : err.message });
     }
@@ -11132,8 +11139,11 @@ async function handleRequest(req, res) {
     }
     if (ttsSettings.model === filename) await stopTts();
     try {
+      const sizeBytes = fs.statSync(modelPath).size;
+      const diskBefore = diskSpaceFor(TTS_MODELS);
       fs.unlinkSync(modelPath);
-      return json(res, 200, { ok: true });
+      const diskAfter = diskSpaceFor(TTS_MODELS);
+      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, { ok: false, error: err.code === "ENOENT" ? "TTS model not found" : err.message });
     }
@@ -11570,7 +11580,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const conversation = body.conversation && typeof body.conversation === "object" ? body.conversation : {};
     const conversationId = String(body.conversationId || conversation.id || "");
     if (!conversationId) return json(res, 400, { ok: false, error: "A conversation id is required." });
-    const job = chatJobs.start({ conversationId, conversation, messages, options: body.options || {} });
+    const job = chatJobs.start({
+      conversationId,
+      conversation,
+      continuation: body.continuation === true,
+      messages,
+      options: body.options || {},
+    });
     chatJobs.prune();
     console.log(`  [api] Chat job started: ${job.id} (${conversationId})`);
     return json(res, 202, { ok: true, job });
@@ -12412,8 +12428,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
     if (llmSettings.model === filename && llmProc) await killLlm();
     try {
+      const sizeBytes = fs.statSync(modelPath).size;
+      const diskBefore = diskSpaceFor(LLM_MODELS);
       fs.unlinkSync(modelPath);
-      return json(res, 200, { ok: true });
+      const diskAfter = diskSpaceFor(LLM_MODELS);
+      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, {
         ok: false,
@@ -12434,15 +12453,17 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const modelPath = path.join(MODELS, safeFilename);
     
     try {
+      const diskBefore = diskSpaceFor(MODELS);
       if (openvinoModel?.installed && openvinoModel.path && pathInside(openvinoModel.path, OPENVINO_MODELS)) {
         fs.rmSync(openvinoModel.path, { recursive: true, force: true });
         cachedBackendOptions = null;
         console.log(`  [api] Deleted OpenVINO model: ${openvinoModel.id}`);
-        return json(res, 200, { ok: true, message: `Deleted ${openvinoModel.name}` });
+        return json(res, 200, { ok: true, message: `Deleted ${openvinoModel.name}`, diskBefore, diskAfter: diskSpaceFor(MODELS) });
       } else if (fs.existsSync(modelPath)) {
+        const sizeBytes = fs.statSync(modelPath).size;
         fs.unlinkSync(modelPath);
         console.log(`  [api] Deleted model file: ${safeFilename}`);
-        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}` });
+        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}`, sizeBytes, diskBefore, diskAfter: diskSpaceFor(MODELS) });
       } else {
         return json(res, 404, { error: "Model file not found" });
       }
@@ -14375,6 +14396,16 @@ function rebindServer(enabled) {
   } catch (err) {
     console.error("  [api] Could not move the network listener:", err.message);
   }
+}
+
+// A previous process may have stopped in the middle of an answer.
+try {
+  const interrupted = chatInterruptions.markInterruptedConversations(CHAT_HISTORY);
+  if (interrupted.count > 0) {
+    console.log(`  [chat] Marked ${interrupted.count} interrupted conversation(s).`);
+  }
+} catch (err) {
+  console.error("  [chat] Could not mark interrupted conversations:", err.message || err);
 }
 
 const startupNetwork = readNetworkAccess();

@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { checkInstallation, writeInstallReport, probeLocalPort } = require("../server/install-check.cjs");
+const { checkInstallation, diskSpaceFor, writeInstallReport, probeLocalPort } = require("../server/install-check.cjs");
 
 function makeStudio() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-install-check-"));
@@ -62,6 +62,14 @@ test("a missing backend and model fail with a clear report", () => {
   }
 });
 
+test("disk space reports a real total and a consistent free/used split", () => {
+  const space = diskSpaceFor(process.cwd());
+  assert.ok(space.totalBytes > 0);
+  assert.ok(space.freeBytes >= 0);
+  assert.equal(space.usedBytes, space.totalBytes - space.freeBytes);
+  assert.ok(space.freeBytes <= space.totalBytes);
+});
+
 test("the dated report is written and names the space, the models and the port", () => {
   const root = makeStudio();
   try {
@@ -74,10 +82,10 @@ test("the dated report is written and names the space, the models and the port",
     });
     assert.equal(report.ok, true, report.summary);
     assert.equal(report.checks.find((check) => check.id === "port").ok, true);
-    const written = writeInstallReport(report, { root, now: new Date("2026-12-13T10:20:30Z"), version: "1.61.0" });
+    const written = writeInstallReport(report, { root, now: new Date("2026-12-13T10:20:30Z"), version: "1.62.0" });
     assert.match(written.name, /^installation-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/);
     const text = fs.readFileSync(written.path, "utf8");
-    assert.match(text, /Version: 1\.61\.0/);
+    assert.match(text, /Version: 1\.62\.0/);
     assert.match(text, /Free space: 2\.0 GB/);
     assert.match(text, /Text models: 1 \(qwen2\.5-0\.5b\.gguf\)/);
     assert.match(text, /Port 10086 is free/);

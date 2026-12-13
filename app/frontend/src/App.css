@@ -5445,3 +5445,152 @@ html[data-theme="light-liquid-glass"] {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* ── Interrupted answer and editable history ─────────────────────────────── */
+.chat-interrupted {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-left: 3px solid var(--md-sys-color-error);
+  border-radius: 0 9px 9px 0;
+  background: color-mix(in srgb, var(--md-sys-color-error-container) 55%, transparent);
+  color: var(--md-sys-color-on-error-container);
+  font-size: 0.78rem;
+}
+
+.chat-interrupted > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-interrupted span { opacity: 0.82; }
+
+.chat-interrupted .m3-btn {
+  height: 29px;
+  padding: 0 11px;
+  font-size: 0.74rem;
+  flex: 0 0 auto;
+}
+
+.chat-edit-history {
+  margin-top: 7px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.75rem;
+  max-width: 100%;
+}
+
+.chat-edit-history summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+.chat-edit-history-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-color);
+  overflow-wrap: anywhere;
+}
+
+.chat-edit-history-answer {
+  margin-top: 3px;
+  opacity: 0.82;
+}
+
+.chat-edit-history-row .m3-btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 0.7rem;
+  flex: 0 0 auto;
+}
+
+/* ── Model deletion: size and free space before/after ───────────────────── */
+.model-space-report {
+  position: relative;
+  margin: 10px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+  font-size: 0.78rem;
+}
+
+.model-space-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+
+.model-space-head span { color: var(--md-sys-color-on-surface-variant); }
+
+.model-space-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+}
+
+.model-space-label {
+  width: 44px;
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.model-space-track {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+}
+
+.model-space-used {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary);
+  transition: width 0.4s ease;
+}
+
+.model-space-value {
+  flex: 0 0 auto;
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-space-delta {
+  margin-top: 8px;
+  color: var(--md-sys-color-success);
+  font-weight: 700;
+}
+
+.model-space-close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}

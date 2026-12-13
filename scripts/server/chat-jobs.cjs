@@ -35,6 +35,14 @@ function publicSnapshot(job) {
   };
 }
 
+function mergeContinuation(messages, prefix, assistant) {
+  const list = Array.isArray(messages) ? messages : [];
+  const last = list[list.length - 1];
+  if (!last || last.role !== "assistant") return [...list, assistant];
+  const space = prefix && assistant.content && !/\s$/.test(prefix) ? " " : "";
+  return [...list.slice(0, -1), { ...assistant, content: `${prefix}${space}${assistant.content}` }];
+}
+
 function assistantMessage(job) {
   return {
     role: "assistant",
@@ -52,7 +60,7 @@ function assistantMessage(job) {
  * @param {() => number} [options.now]
  * @param {() => string} [options.idFactory]
  */
-function createChatJobManager({ generate, saveConversation, now = Date.now, idFactory } = {}) {
+function createChatJobManager({ generate, saveConversation, savePartial, now = Date.now, idFactory, partialIntervalMs = 500 } = {}) {
   if (typeof generate !== "function") throw new Error("A generate function is required.");
   if (typeof saveConversation !== "function") throw new Error("A saveConversation function is required.");
 
@@ -88,9 +96,14 @@ function createChatJobManager({ generate, saveConversation, now = Date.now, idFa
     job.status = "done";
     job.finishedAt = now();
     job.updatedAt = job.finishedAt;
+    const baseMessages = Array.isArray(job.conversation.messages) ? job.conversation.messages : [];
+    const assistant = assistantMessage(job);
+    const messages = job.continuation
+      ? mergeContinuation(baseMessages, baseMessages[baseMessages.length - 1]?.content || "", assistant)
+      : [...baseMessages, assistant];
     const conversation = {
       ...job.conversation,
-      messages: [...(Array.isArray(job.conversation.messages) ? job.conversation.messages : []), assistantMessage(job)],
+      messages,
       timestamp: job.finishedAt,
     };
     try {
@@ -128,9 +141,40 @@ function createChatJobManager({ generate, saveConversation, now = Date.now, idFa
       finishReason: null,
       generationStats: null,
       saved: false,
+      continuation: payload.continuation === true,
+      partialSavedAt: 0,
+      lastPartialAt: 0,
+      hasPartial: false,
       control: { cancelled: false },
     };
     jobs.set(id, job);
+
+    const partialSnapshot = (status = "streaming") => {
+      if (typeof savePartial !== "function") return;
+      const baseMessages = Array.isArray(job.conversation.messages) ? job.conversation.messages : [];
+      const assistant = {
+        role: "assistant",
+        content: job.content,
+        ...(job.reasoning ? { reasoning: job.reasoning } : {}),
+        ...(job.webSources.length ? { webSources: job.webSources } : {}),
+        generationStats: { status, tokens: job.tokens, seconds: (now() - job.startedAt) / 1000 },
+      };
+      const messages = job.continuation
+        ? mergeContinuation(baseMessages, baseMessages[baseMessages.length - 1]?.content || "", assistant)
+        : [...baseMessages, assistant];
+      try {
+        savePartial({ ...job.conversation, messages, timestamp: now() });
+        job.hasPartial = true;
+      } catch (_) {}
+    };
+
+    const persistPartial = () => {
+      if (job.control.cancelled || !job.content) return;
+      const at = now();
+      if (at - job.lastPartialAt < partialIntervalMs) return;
+      job.lastPartialAt = at;
+      partialSnapshot("streaming");
+    };
 
     const run = async () => {
       job.status = "running";
@@ -151,6 +195,7 @@ function createChatJobManager({ generate, saveConversation, now = Date.now, idFa
               else if (typeof text === "string") job.content = (job.content + text).slice(0, MAX_CONTENT_CHARS);
               job.tokens += 1;
               job.updatedAt = now();
+              persistPartial();
             },
             onReasoning: (fullReasoning) => {
               if (job.control.cancelled) return;
@@ -166,6 +211,7 @@ function createChatJobManager({ generate, saveConversation, now = Date.now, idFa
           job.status = "cancelled";
           job.finishedAt = now();
           job.updatedAt = job.finishedAt;
+          if (job.hasPartial) partialSnapshot("stopped");
           return;
         }
         complete(job, result);
@@ -178,6 +224,7 @@ function createChatJobManager({ generate, saveConversation, now = Date.now, idFa
         }
         job.finishedAt = now();
         job.updatedAt = job.finishedAt;
+        if (job.hasPartial) partialSnapshot(job.control.cancelled ? "stopped" : "interrupted");
       }
     };
 

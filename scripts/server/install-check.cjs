@@ -54,6 +54,24 @@ function freeBytesFor(target) {
   }
 }
 
+function diskSpaceFor(target) {
+  try {
+    const stats = fs.statfsSync(target);
+    const blockSize = Number(stats.bsize);
+    const total = Number(stats.blocks) * blockSize;
+    const free = Number(stats.bavail) * blockSize;
+    if (!Number.isFinite(total) || total <= 0) return { freeBytes: null, totalBytes: null, usedBytes: null };
+    const safeFree = Number.isFinite(free) && free >= 0 ? free : 0;
+    return {
+      freeBytes: safeFree,
+      totalBytes: total,
+      usedBytes: Math.max(0, total - safeFree),
+    };
+  } catch (_) {
+    return { freeBytes: null, totalBytes: null, usedBytes: null };
+  }
+}
+
 function backendChoice(paths) {
   const existing = paths.backendCandidates.filter((candidate) => fs.existsSync(candidate));
   return { existing, selected: existing[0] || null };
@@ -108,7 +126,8 @@ function checkInstallation({ root, platform = process.platform, arch = process.a
       : `No .gguf file in ${paths.llmModels}`,
   });
 
-  const free = freeBytes === undefined ? freeBytesFor(paths.root) : freeBytes;
+  const disk = freeBytes === undefined ? diskSpaceFor(paths.root) : { freeBytes, totalBytes: null, usedBytes: null };
+  const free = disk.freeBytes === undefined ? null : disk.freeBytes;
   add({
     id: "space",
     label: "Free space",
@@ -166,6 +185,9 @@ function checkInstallation({ root, platform = process.platform, arch = process.a
     arch,
     freeBytes: free,
     freeSize: free === null ? "unknown" : formatBytes(free),
+    totalBytes: disk.totalBytes,
+    usedBytes: disk.usedBytes,
+    freeFraction: disk.totalBytes ? Math.max(0, Math.min(1, free / disk.totalBytes)) : null,
     minimumFreeBytes: MIN_FREE_BYTES,
     models: { count: modelFiles.length, names: modelFiles },
     backend: backend.selected,
@@ -213,7 +235,7 @@ function writeInstallReport(report, { root, now = new Date(), version = "" } = {
     `Folder: ${report.root}`,
     `Platform: ${report.platform}/${report.arch}`,
     `Summary: ${report.summary}`,
-    `Free space: ${report.freeSize}`,
+    `Free space: ${report.freeSize}${report.totalBytes ? ` of ${formatBytes(report.totalBytes)}` : ""}`,
     `Text models: ${report.models?.count || 0}${report.models?.names?.length ? ` (${report.models.names.join(", ")})` : ""}`,
     ...(report.checks || []).filter((check) => check.id === "port").map((check) => `Port: ${check.detail}`),
     "",
@@ -226,4 +248,4 @@ function writeInstallReport(report, { root, now = new Date(), version = "" } = {
   return { ok: true, name, path: filePath, text, createdAt: now.toISOString() };
 }
 
-module.exports = { checkInstallation, formatBytes, MIN_FREE_BYTES, probeLocalPort, writeInstallReport };
+module.exports = { checkInstallation, diskSpaceFor, formatBytes, MIN_FREE_BYTES, probeLocalPort, writeInstallReport };

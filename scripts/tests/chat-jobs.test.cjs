@@ -117,6 +117,62 @@ test("cancel stops the job and keeps the partial text", async () => {
   assert.equal(saved.length, 0, "a cancelled answer is not saved by the job");
 });
 
+test("the text written so far is saved while the answer runs", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let clock = 1000;
+  const partials = [];
+  const manager = createChatJobManager({
+    generate: async (_payload, callbacks) => {
+      clock += 600;
+      callbacks.onDelta("Hello", "Hello");
+      await gate;
+      return { content: "Hello world" };
+    },
+    saveConversation: (item) => item,
+    savePartial: (item) => { partials.push(item); return item; },
+    now: () => clock,
+    partialIntervalMs: 400,
+  });
+
+  const job = manager.start({ conversationId: "chat_p", conversation: { id: "chat_p", messages: [{ role: "user", content: "Hi" }] }, messages: [{ role: "user", content: "Hi" }] });
+  await waitFor(() => partials.length === 1);
+  const partial = partials[0];
+  assert.equal(partial.messages.length, 2);
+  assert.equal(partial.messages[1].role, "assistant");
+  assert.equal(partial.messages[1].content, "Hello");
+  assert.equal(partial.messages[1].generationStats.status, "streaming");
+  release();
+  await waitFor(() => manager.get(job.id)?.status === "done");
+});
+
+test("a continuation keeps one assistant message with the old prefix", async () => {
+  const saved = [];
+  const manager = createChatJobManager({
+    generate: async () => ({ content: "more text.", finishReason: "stop" }),
+    saveConversation: (item) => { saved.push(item); return item; },
+  });
+
+  const conversation = {
+    id: "chat_cont",
+    messages: [
+      { role: "user", content: "Tell a story" },
+      { role: "assistant", content: "Once upon a time." },
+    ],
+  };
+  const job = manager.start({
+    conversationId: "chat_cont",
+    conversation,
+    continuation: true,
+    messages: [...conversation.messages, { role: "user", content: "Continue." }],
+  });
+  await waitFor(() => manager.get(job.id)?.status === "done");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].messages.length, 2);
+  assert.equal(saved[0].messages[1].role, "assistant");
+  assert.equal(saved[0].messages[1].content, "Once upon a time. more text.");
+});
+
 test("an error is reported with its message and no conversation write", async () => {
   const saved = [];
   const manager = createChatJobManager({

@@ -61,6 +61,59 @@ export function regenerationPlan(messages, index) {
   };
 }
 
+/** Text up to the last sentence-ending punctuation (keeps the punctuation). */
+export function lastCompleteSentence(text) {
+  const value = String(text || "");
+  if (!value.trim()) return "";
+  const pattern = /[.!?…](?:["'»”’)\]]*)?(?=\s|$)/g;
+  let end = -1;
+  let match;
+  while ((match = pattern.exec(value)) !== null) {
+    end = match.index + match[0].length;
+  }
+  return end > 0 ? value.slice(0, end).trim() : value.trim();
+}
+
+/** A cut answer can be resumed from its last full sentence. */
+export function interruptedPlan(messages, index) {
+  const list = Array.isArray(messages) ? messages : [];
+  const message = list[index];
+  if (!message || message.role !== "assistant") return null;
+  if (message.generationStats?.status !== "interrupted" && message.interrupted !== true) return null;
+  return {
+    index,
+    prefix: lastCompleteSentence(messageText(message)),
+    baseMessages: list.slice(0, index),
+  };
+}
+
+/** The previous wording and answer, kept when a sent message is edited. */
+export function editRevision(messages, index, at = Date.now()) {
+  const list = Array.isArray(messages) ? messages : [];
+  const message = list[index];
+  if (!canEditMessage(message)) return null;
+  const answer = list[index + 1]?.role === "assistant" ? messageText(list[index + 1]) : "";
+  return { text: String(message.content).trim(), answer, at };
+}
+
+/** Messages after a restore still hold every older wording in the history. */
+export function restoreRevisionPlan(messages, index, revisionIndex, at = Date.now()) {
+  const list = Array.isArray(messages) ? messages : [];
+  const message = list[index];
+  const revision = Array.isArray(message?.editHistory) ? message.editHistory[Number(revisionIndex)] : null;
+  if (!canEditMessage(message) || !revision) return null;
+  const current = editRevision(list, index, at);
+  const answer = list[index + 1]?.role === "assistant" ? list[index + 1] : null;
+  return {
+    messages: [
+      ...list.slice(0, index),
+      { ...message, content: revision.text, editHistory: [...message.editHistory, current] },
+      ...(answer ? [{ ...answer, content: revision.answer || "" }] : []),
+    ],
+    restored: revision,
+  };
+}
+
 /** Short, stable label for the live generation bar. */
 export function formatElapsed(totalSeconds) {
   const seconds = Math.max(0, Number(totalSeconds) || 0);
