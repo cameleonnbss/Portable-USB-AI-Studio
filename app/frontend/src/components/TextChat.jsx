@@ -19,7 +19,9 @@ import {
   testCloudConnection,
 } from "../services/api";
 import ChatStart from "./ChatStart";
+import ConversationPanel from "./ConversationPanel";
 import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
+import { buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -192,9 +194,10 @@ function TextChat({
   setConversations,
   activeConversationId,
   setActiveConversationId,
-  showHistory,
-  setShowHistory,
   saveConversationState,
+  onRenameConversation,
+  onDeleteConversation,
+  onClearConversations,
   setIsLlmLoaded,
   onNavigate,
   plugins = null
@@ -226,6 +229,9 @@ function TextChat({
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [isBusy, setIsBusy] = useState(false);
+  const [showConversationPanel, setShowConversationPanel] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const exportMenuRef = useRef(null);
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [webTimeFilter, setWebTimeFilter] = useState("any");
   const [listening, setListening] = useState(false);
@@ -527,6 +533,44 @@ function TextChat({
       setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     }
   }, [activeConversationId, conversations, models, isBusy]);
+
+  // A closed tab must not lose the last message, even if the server write did
+  // not finish. This writes the browser copy synchronously and marks a reply
+  // that was still streaming as stopped.
+  useEffect(() => {
+    const flush = () => {
+      if (!activeConversationId || messages.length === 0) return;
+      const last = messages[messages.length - 1];
+      const flushedMessages = last?.role === "assistant"
+        && ["starting", "streaming"].includes(last.generationStats?.status)
+        ? [...messages.slice(0, -1), {
+            ...last,
+            generationStats: { ...last.generationStats, status: "stopped" },
+          }]
+        : messages;
+      const existing = conversations.find((conversation) => conversation.id === activeConversationId);
+      const next = upsertConversation(conversations, {
+        id: activeConversationId,
+        title: existing?.title || "Chat Session",
+        model: cloudActive ? `cloud:${cloud.model || ""}` : existing?.model || selectedModel,
+        createdAt: existing?.createdAt,
+        messages: flushedMessages,
+        timestamp: Date.now(),
+      });
+      saveChatStore(next);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [activeConversationId, conversations, messages, selectedModel, cloudActive, cloud.model]);
+
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const closeOnOutsideClick = (event) => {
+      if (!exportMenuRef.current?.contains(event.target)) setShowExportMenu(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [showExportMenu]);
 
   const refresh = useCallback(async () => {
     const [nextModels, nextStatus] = await Promise.all([listLlmModels(), getLlmStatus()]);
@@ -1178,6 +1222,18 @@ function TextChat({
     }
   };
 
+  const downloadTextFile = (content, filename, type) => {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
   const exportMarkdown = useCallback(() => {
     if (messages.length === 0) return;
     const title = conversations.find((conversation) => conversation.id === activeConversationId)?.title || "Conversation";
@@ -1190,17 +1246,26 @@ function TextChat({
       ),
     });
     const filename = conversationFilename(title);
-    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    downloadTextFile(markdown, filename, "text/markdown;charset=utf-8");
     showAlert?.({ title: "Conversation exported", message: filename });
   }, [messages, conversations, activeConversationId, deepThinkEnabled, showAlert]);
+
+  const exportJson = useCallback(() => {
+    if (messages.length === 0) return;
+    const saved = conversations.find((conversation) => conversation.id === activeConversationId);
+    const title = saved?.title || "Conversation";
+    const conversation = {
+      id: saved?.id || activeConversationId || `chat_${Date.now()}`,
+      title,
+      model: saved?.model || (cloudActive ? `cloud:${cloud.model || ""}` : selectedModel),
+      createdAt: saved?.createdAt,
+      timestamp: saved?.timestamp || Date.now(),
+      messages,
+    };
+    const filename = conversationFilename(title, new Date(), "json");
+    downloadTextFile(buildConversationJsonExport(conversation), filename, "application/json;charset=utf-8");
+    showAlert?.({ title: "Conversation exported", message: filename });
+  }, [messages, conversations, activeConversationId, cloudActive, cloud.model, selectedModel, showAlert]);
 
   const handleClearChat = () => {
     setMessages([]);
@@ -1217,17 +1282,18 @@ function TextChat({
         <div className="text-chat-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
             <button
-              onClick={() => setShowHistory(!showHistory)}
+              onClick={() => setShowConversationPanel(true)}
               className="m3-btn m3-btn-tonal"
               style={{
                 height: "34px", width: "34px", padding: 0,
                 display: "flex", alignItems: "center", justifyContent: "center",
                 borderRadius: "var(--md-shape-corner-medium)", cursor: "pointer",
-                background: showHistory ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-surface-variant)",
-                color: showHistory ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface)",
+                background: showConversationPanel ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-surface-variant)",
+                color: showConversationPanel ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface)",
                 border: "1px solid var(--border-color)", flexShrink: 0
               }}
-              title="Toggle Chat History"
+              title="Conversations"
+              aria-label="Open conversations"
             >
               <History size={17} />
             </button>
@@ -1354,17 +1420,40 @@ function TextChat({
               );
             })()}
 
-            <button
-              className="m3-btn m3-btn-outlined chat-export-btn"
-              style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
-              onClick={exportMarkdown}
-              disabled={messages.length === 0 || isBusy}
-              aria-label="Export this conversation as Markdown"
-              title="Export this conversation as Markdown"
-            >
-              <Download size={14} />
-              <span>Export .md</span>
-            </button>
+            <div className="chat-export-wrap" ref={exportMenuRef}>
+              <button
+                className="m3-btn m3-btn-outlined chat-export-btn"
+                style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
+                onClick={() => setShowExportMenu((value) => !value)}
+                disabled={messages.length === 0 || isBusy}
+                aria-haspopup="menu"
+                aria-expanded={showExportMenu}
+                aria-label="Export this conversation"
+                title="Export this conversation"
+              >
+                <Download size={14} />
+                <span>Export</span>
+                <ChevronDown size={12} />
+              </button>
+              {showExportMenu && (
+                <div className="chat-export-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setShowExportMenu(false); exportMarkdown(); }}
+                  >
+                    Markdown (.md)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setShowExportMenu(false); exportJson(); }}
+                  >
+                    JSON (.json)
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               className="m3-btn m3-btn-outlined"
               style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
@@ -1757,6 +1846,25 @@ function TextChat({
           <div className="chat-composer-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</div>
         </div>
       </section>
+      {showConversationPanel && (
+        <ConversationPanel
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          busy={isBusy}
+          onClose={() => setShowConversationPanel(false)}
+          onNew={() => {
+            setShowConversationPanel(false);
+            handleNewChat();
+          }}
+          onOpen={(id) => {
+            setShowConversationPanel(false);
+            setActiveConversationId(id);
+          }}
+          onRename={onRenameConversation}
+          onDelete={onDeleteConversation}
+          onClearAll={onClearConversations}
+        />
+      )}
     </div>
   );
 }

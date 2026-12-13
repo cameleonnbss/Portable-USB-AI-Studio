@@ -361,6 +361,8 @@ A fresh stick opens **Text Chat**, not an empty box. The start panel has three s
 
 API replies arrive in pieces as the model writes them. A blinking caret shows the answer is still coming; **Stop** cuts the request and keeps the text already shown. If the server sends one block, the reply still appears normally.
 
+Your conversations stay on the stick. The browser keeps one copy and the app folder keeps another. After a reload, the chat you were in comes back. The **History** button opens the conversation list: start a new chat, rename it, delete it, search, or export it as Markdown or JSON. The newest 100 chats are kept. **Clear all** removes every chat after a confirmation.
+
 The API key stays in the browser tab and is sent only to the URL you entered. The setup wizard stays available in **Control Center** for hardware suggestions and permissions.
 
 ---

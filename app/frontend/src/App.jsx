@@ -35,7 +35,19 @@ import {
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup, Target, Gauge, Sparkles,
 } from "lucide-react";
-import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
+import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
+import {
+  loadChatStore,
+  saveChatStore,
+  mergeConversations,
+  limitConversations,
+  renameConversation,
+  removeConversation,
+  readActiveConversationId,
+  rememberActiveConversationId,
+  forgetActiveConversationId,
+  clearChatStore,
+} from "./utils/chatStore.mjs";
 import "./App.css";
 import "./ui.css";
 
@@ -329,9 +341,18 @@ function App() {
     localStorage.setItem("ttsSettings", JSON.stringify(ttsSettings));
   }, [ttsSettings]);
 
-  // Lifted Chat History States
-  const [conversations, setConversations] = useState([]);
-  const [activeConversationId, setActiveConversationId] = useState(null);
+  // Lifted Chat History States. The local store is read during the first
+  // render, so a reload shows the conversation before the server answers.
+  const [initialChat] = useState(() => {
+    const loaded = loadChatStore();
+    return {
+      conversations: loaded.conversations,
+      activeId: readActiveConversationId(loaded.conversations),
+    };
+  });
+  const [conversations, setConversations] = useState(initialChat.conversations);
+  const [activeConversationId, setActiveConversationId] = useState(initialChat.activeId);
+  const [chatHydrated, setChatHydrated] = useState(false);
   const [showHistory, setShowHistory] = useState(false); // Default hide
   const [sidebarVisible, setSidebarVisible] = useState(() => {
     const saved = localStorage.getItem("sidebarVisible");
@@ -414,37 +435,52 @@ function App() {
   };
 
   useEffect(() => {
+    if (!chatHydrated) return;
+    saveChatStore(conversations);
+  }, [conversations, chatHydrated]);
+
+  useEffect(() => {
+    if (!chatHydrated) return;
+    if (activeConversationId) rememberActiveConversationId(activeConversationId);
+    else forgetActiveConversationId();
+  }, [activeConversationId, chatHydrated]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadConversations() {
-      let legacyConversations = [];
-      const legacySaved = localStorage.getItem("chat_conversations");
-      if (legacySaved) {
-        try {
-          legacyConversations = JSON.parse(legacySaved);
-        } catch (_) {
-          localStorage.removeItem("chat_conversations");
-        }
-      }
-
+      const local = loadChatStore();
+      let diskConversations = [];
       try {
-        const diskConversations = await listLlmConversations();
-        const diskIds = new Set(diskConversations.map((conversation) => conversation.id));
-        const missingLegacy = legacyConversations
-          .map(sanitizeConversationForStorage)
-          .filter((conversation) => conversation.id && !diskIds.has(conversation.id));
-
-        if (missingLegacy.length > 0) {
-          await Promise.all(missingLegacy.map((conversation) => saveLlmConversation(conversation)));
-        }
-
-        const merged = [...diskConversations, ...missingLegacy]
-          .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
-        if (!cancelled) setConversations(merged);
-        if (legacySaved) localStorage.removeItem("chat_conversations");
+        diskConversations = await listLlmConversations();
       } catch (err) {
         console.warn("Could not load chat history from app folder:", err);
-        if (!cancelled && legacyConversations.length > 0) {
-          setConversations(legacyConversations.map(sanitizeConversationForStorage));
+      }
+      if (cancelled) return;
+
+      const merged = mergeConversations(local.conversations, diskConversations);
+      setConversations(merged);
+      setActiveConversationId((previous) => (
+        previous && merged.some((conversation) => conversation.id === previous)
+          ? previous
+          : readActiveConversationId(merged)
+      ));
+      setChatHydrated(true);
+
+      // The browser copy can be newer than the app folder copy (for example
+      // after a closed tab). Send those conversations back to the server.
+      const diskById = new Map(diskConversations.map((conversation) => [conversation.id, conversation]));
+      for (const conversation of merged) {
+        const remote = diskById.get(conversation.id);
+        if (!remote || Number(conversation.timestamp) > Number(remote.timestamp)) {
+          persistConversation(conversation);
+        }
+      }
+      const kept = new Set(merged.map((conversation) => conversation.id));
+      for (const conversation of diskConversations) {
+        if (!kept.has(conversation.id)) {
+          deleteLlmConversation(conversation.id).catch((err) => {
+            console.warn("Could not prune old chat history:", err);
+          });
         }
       }
     }
@@ -456,46 +492,89 @@ function App() {
 
   const saveConversationState = useCallback((id, msgs, modelName, newTitle = null) => {
     setConversations((prev) => {
-      const list = [...prev];
-      const idx = list.findIndex(c => c.id === id);
-      let conversation;
-      if (idx !== -1) {
-        conversation = {
-          ...list[idx],
-          messages: msgs,
-          timestamp: Date.now(),
-          model: modelName,
-          ...(newTitle ? { title: newTitle } : {})
-        };
-        list[idx] = conversation;
-      } else {
-        conversation = {
-          id,
-          title: newTitle || "Chat Session",
-          model: modelName,
-          messages: msgs,
-          timestamp: Date.now()
-        };
-        list.unshift(conversation);
-      }
+      const existing = prev.find((conversation) => conversation.id === id);
+      const timestamp = Date.now();
+      const conversation = existing
+        ? {
+            ...existing,
+            messages: msgs,
+            timestamp,
+            model: modelName,
+            ...(newTitle ? { title: newTitle } : {}),
+          }
+        : {
+            id,
+            title: newTitle || "Chat Session",
+            model: modelName,
+            messages: msgs,
+            timestamp,
+          };
+      const raw = existing
+        ? prev.map((item) => (item.id === id ? conversation : item))
+        : [conversation, ...prev];
+      const limited = limitConversations(raw);
       persistConversation(conversation);
-      return list;
+      const kept = new Set(limited.map((item) => item.id));
+      for (const dropped of raw) {
+        if (!kept.has(dropped.id)) {
+          deleteLlmConversation(dropped.id).catch(() => {});
+        }
+      }
+      return limited;
     });
   }, []);
 
-  const handleDeleteConversation = useCallback((id, e) => {
-    if (e) e.stopPropagation();
+  const handleRenameConversation = useCallback((id, title) => {
+    const clean = String(title || "").trim().slice(0, 160);
+    if (!clean) return false;
     setConversations((prev) => {
-      const filtered = prev.filter((c) => c.id !== id);
-      return filtered;
+      const next = renameConversation(prev, id, clean);
+      const target = next.find((conversation) => conversation.id === id);
+      if (target) persistConversation(target);
+      return next;
     });
+    return true;
+  }, []);
+
+  const handleDeleteConversation = useCallback(async (id, e) => {
+    if (e) e.stopPropagation();
+    const title = conversations.find((conversation) => conversation.id === id)?.title || "this conversation";
+    const ok = await showConfirm({
+      title: "Delete conversation?",
+      message: `Delete "${title}"? This removes it from this browser and the app folder. It cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    setConversations((prev) => removeConversation(prev, id));
     deleteLlmConversation(id).catch((err) => {
       console.warn("Could not delete chat history from app folder:", err);
     });
     if (activeConversationId === id) {
       setActiveConversationId(null);
+      forgetActiveConversationId();
     }
-  }, [activeConversationId]);
+  }, [conversations, activeConversationId, showConfirm]);
+
+  const handleClearConversations = useCallback(async () => {
+    const ok = await showConfirm({
+      title: "Delete all conversations?",
+      message: "This deletes every saved chat from this browser and the app folder. It cannot be undone.",
+      confirmLabel: "Delete all",
+      danger: true,
+    });
+    if (!ok) return false;
+    setConversations([]);
+    setActiveConversationId(null);
+    clearChatStore();
+    forgetActiveConversationId();
+    try {
+      await clearLlmConversations();
+    } catch (err) {
+      console.warn("Could not clear chat history from app folder:", err);
+    }
+    return true;
+  }, [showConfirm]);
 
   const refreshSpeechTranscriptions = useCallback(async () => {
     try {
@@ -997,9 +1076,10 @@ function App() {
             setConversations={setConversations}
             activeConversationId={activeConversationId}
             setActiveConversationId={setActiveConversationId}
-            showHistory={showHistory}
-            setShowHistory={setShowHistory}
             saveConversationState={saveConversationState}
+            onRenameConversation={handleRenameConversation}
+            onDeleteConversation={handleDeleteConversation}
+            onClearConversations={handleClearConversations}
             setIsLlmLoaded={setIsLlmLoaded}
             onNavigate={setActiveTab}
             plugins={plugins}

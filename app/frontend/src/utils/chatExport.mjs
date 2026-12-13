@@ -77,12 +77,12 @@ export function buildConversationMarkdown(messages, { title = "Conversation", pr
 }
 
 /** "My chat / 2026" → "My-chat-2026-2026-12-11.md" */
-export function conversationFilename(title, date = new Date()) {
+export function conversationFilename(title, date = new Date(), extension = "md") {
   const base = String(title || "conversation")
     .replace(/[^\w.-]+/g, "-")
     .replace(/^[.-]+|[.-]+$/g, "")
     .replace(/-{2,}/g, "-")
     .slice(0, 60) || "conversation";
   const stamp = date.toISOString().slice(0, 10);
-  return `${base}-${stamp}.md`;
+  return `${base}-${stamp}.${String(extension || "md").replace(/^\./, "")}`;
 }

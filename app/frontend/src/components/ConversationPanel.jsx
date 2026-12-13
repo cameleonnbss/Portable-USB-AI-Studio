@@ -1,0 +1,231 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * A conversation drawer that works on a desktop and on a phone. It is rendered
+ * inside Text Chat so the phone does not need the off-canvas sidebar.
+ */
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Check, MessageSquare, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+
+function formatWhen(timestamp) {
+  const value = Number(timestamp) || 0;
+  if (!value) return "No date";
+  const date = new Date(value);
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+  try {
+    return sameDay
+      ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+      : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  } catch (_) {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function modelLabel(model) {
+  const value = String(model || "");
+  return value.startsWith("cloud:") ? `Cloud · ${value.slice(6)}` : value;
+}
+
+export default function ConversationPanel({
+  conversations = [],
+  activeConversationId = null,
+  busy = false,
+  onClose,
+  onNew,
+  onOpen,
+  onRename,
+  onDelete,
+  onClearAll,
+}) {
+  const [query, setQuery] = useState("");
+  const [renamingId, setRenamingId] = useState(null);
+  const [draft, setDraft] = useState("");
+  const renameRef = useRef(null);
+
+  useEffect(() => {
+    if (renamingId) {
+      setTimeout(() => renameRef.current?.focus(), 0);
+    }
+  }, [renamingId]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      // The confirmation dialog sits above this panel and owns Escape.
+      if (document.querySelector(".app-dialog")) return;
+      if (renamingId) {
+        setRenamingId(null);
+        setDraft("");
+      } else {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [renamingId, onClose]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return conversations;
+    return conversations.filter((conversation) => {
+      const title = String(conversation.title || "").toLowerCase();
+      const text = Array.isArray(conversation.messages)
+        ? conversation.messages.map((message) => String(message.content || "")).join(" ").toLowerCase()
+        : "";
+      return title.includes(needle) || text.includes(needle);
+    });
+  }, [conversations, query]);
+
+  const startRename = (conversation) => {
+    setRenamingId(conversation.id);
+    setDraft(conversation.title || "Chat Session");
+  };
+
+  const cancelRename = () => {
+    setRenamingId(null);
+    setDraft("");
+  };
+
+  const commitRename = () => {
+    const clean = draft.trim();
+    if (clean && clean !== conversations.find((item) => item.id === renamingId)?.title) {
+      onRename?.(renamingId, clean);
+    }
+    cancelRename();
+  };
+
+  return (
+    <div
+      className="chat-conversations-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
+    >
+      <section className="chat-conversations-panel" role="dialog" aria-modal="true" aria-label="Conversations">
+        <header className="chat-conversations-header">
+          <div className="chat-conversations-heading">
+            <span className="chat-conversations-icon"><MessageSquare size={18} /></span>
+            <div>
+              <h3>Conversations</h3>
+              <p>{conversations.length} saved · the newest 100 are kept</p>
+            </div>
+          </div>
+          <button type="button" className="chat-conversations-close" onClick={onClose} aria-label="Close conversations">
+            <X size={18} />
+          </button>
+        </header>
+
+        <div className="chat-conversations-tools">
+          <button type="button" className="m3-btn m3-btn-filled" onClick={onNew} disabled={busy}>
+            <Plus size={15} /> New conversation
+          </button>
+          <button
+            type="button"
+            className="m3-btn m3-btn-outlined chat-conversations-clear"
+            onClick={onClearAll}
+            disabled={busy || conversations.length === 0}
+          >
+            <Trash2 size={14} /> Clear all
+          </button>
+        </div>
+
+        <label className="chat-conversations-search">
+          <Search size={14} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search conversations"
+            aria-label="Search conversations"
+          />
+        </label>
+
+        <div className="chat-conversations-list">
+          {filtered.length === 0 ? (
+            <div className="chat-conversations-empty">
+              <MessageSquare size={24} />
+              <b>{conversations.length === 0 ? "No saved conversations" : "No match"}</b>
+              <span>{conversations.length === 0 ? "Send a message and it appears here." : "Try another word."}</span>
+            </div>
+          ) : (
+            filtered.map((conversation) => {
+              const isActive = conversation.id === activeConversationId;
+              const count = Array.isArray(conversation.messages) ? conversation.messages.length : 0;
+              const model = modelLabel(conversation.model);
+              return (
+                <article key={conversation.id} className={`chat-conversation-row ${isActive ? "active" : ""}`}>
+                  {renamingId === conversation.id ? (
+                    <div className="chat-conversation-rename">
+                      <input
+                        ref={renameRef}
+                        value={draft}
+                        maxLength={160}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            commitRename();
+                          }
+                          if (event.key === "Escape") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            cancelRename();
+                          }
+                        }}
+                        aria-label="Conversation name"
+                      />
+                      <button type="button" onClick={commitRename} aria-label="Save name"><Check size={15} /></button>
+                      <button type="button" onClick={cancelRename} aria-label="Cancel rename"><X size={15} /></button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="chat-conversation-open"
+                        onClick={() => onOpen?.(conversation.id)}
+                        disabled={busy}
+                      >
+                        <span className="chat-conversation-title">{conversation.title}</span>
+                        <span className="chat-conversation-meta">
+                          {formatWhen(conversation.timestamp)} · {count} message{count === 1 ? "" : "s"}{model ? ` · ${model}` : ""}
+                        </span>
+                      </button>
+                      <div className="chat-conversation-actions">
+                        <button
+                          type="button"
+                          onClick={() => startRename(conversation)}
+                          disabled={busy}
+                          aria-label={`Rename ${conversation.title}`}
+                          title="Rename"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDelete?.(conversation.id)}
+                          disabled={busy}
+                          aria-label={`Delete ${conversation.title}`}
+                          title="Delete"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <footer className="chat-conversations-footer">
+          Saved in this browser. A copy also goes to the app folder on the stick.
+        </footer>
+      </section>
+    </div>
+  );
+}

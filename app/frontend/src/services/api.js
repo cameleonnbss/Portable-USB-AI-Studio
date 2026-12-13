@@ -456,6 +456,15 @@ export async function deleteLlmConversation(id) {
   return await readJsonResponse(res, "The local server returned an invalid chat delete response.");
 }
 
+export async function clearLlmConversations() {
+  const res = await fetch("/api/llm/clear-conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  return await readJsonResponse(res, "The local server returned an invalid chat clear response.");
+}
+
 export async function searchHuggingFaceModels(query = "", filters = [], page = 1) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("query", query.trim());

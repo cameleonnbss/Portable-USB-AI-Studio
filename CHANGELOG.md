@@ -4,6 +4,69 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.49.0] — 2026-12-13
+
+### Added
+
+- **Conversations survive a reload and a closed tab.** A versioned local store
+  (`studio.chat.store`, version 2) keeps every chat in the browser. The app
+  folder copy is still written by the server. The active conversation is
+  restored on the next start.
+- **A conversation drawer in Text Chat.** New conversation, search, rename,
+  delete, and open an older chat. It becomes a full-width sheet on a phone, so
+  the off-canvas sidebar is not needed. The drawer shows the limit and the
+  saved count.
+- **Markdown and JSON export.** The Export menu downloads the active
+  conversation as `.md` or as a versioned `.json` file. The JSON contains the
+  format, the version, the export time and every message.
+- **A clear limit and a clear-all action.** The newest 100 conversations are
+  kept in the browser and in the app folder. Clear all asks for confirmation.
+- 10 local-store tests: round trip, limit, upsert/rename/delete, migration from
+  the old `chat_conversations` key, migration from a version 1 store, corrupt
+  data, image stripping, active-chat restore, quota fallback, JSON export.
+
+### Changed
+
+- A reload no longer opens an empty chat. The active conversation comes back
+  during the first render, before the server answers.
+- If the browser copy is newer than the app folder copy, it is sent back to the
+  server after load. Old conversations beyond the 100 limit are pruned.
+- Deleting a conversation now asks for confirmation.
+- `POST /api/llm/clear-conversations` clears the app folder copy. The app
+  folder keeps the newest 100 chats.
+- README describes persistence, the drawer, export and the limit.
+
+### Verified
+
+- `npm test`: **417/417**.
+- Frontend build: passes.
+- Browser reload: a chat with 4 messages showed the same 4 messages before and
+  after `page.reload()`. The store had version 2, 1 conversation, 4 messages;
+  the active id was `chat_1797119711793` before and after.
+- Migration in the browser: an old `chat_conversations` array became version 2,
+  the legacy key was removed, the conversation “Legacy notes” appeared, and the
+  app folder received it.
+- Rename: “Notes client” was saved through the drawer.
+- Delete: the confirmation named the chat; afterwards the list had 1 chat and
+  both the local store and `/api/llm/conversations` had 1.
+- Export: Markdown (240 bytes) and JSON (795 bytes) downloaded from the
+  browser. The JSON had `format: uncensored-ai-studio.chat`, `version: 2`, and 2
+  messages.
+- Clear all: the confirmation was shown; afterwards the list had 0 chats, the
+  store had `conversations: []`, the active key was `__none__`, and the app
+  folder had 0 conversations.
+- Phone 360 × 740: the drawer was 360 px wide, had no horizontal overflow, and
+  the floating assistant button did not cover it.
+- Limit: a 120-chat store keeps the newest 100 (test).
+
+### Not verified
+
+- A real phone or tablet.
+- A browser with localStorage disabled or in private mode.
+- A real 5 MB quota with real long chats. The quota fallback keeps the newest
+  chats instead of failing (test only).
+- 100 real conversations; the limit was tested with synthetic chats.
+
 ## [1.48.0] — 2026-12-13
 
 ### Added

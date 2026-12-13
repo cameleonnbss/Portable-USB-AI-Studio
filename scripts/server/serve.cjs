@@ -193,6 +193,7 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
 }
 
 const CHAT_HISTORY = path.join(ROOT, "app", "chat-history");
+const MAX_CHAT_CONVERSATIONS = 100;
 if (!fs.existsSync(CHAT_HISTORY)) {
   fs.mkdirSync(CHAT_HISTORY, { recursive: true });
 }
@@ -7583,6 +7584,13 @@ function saveChatConversation(conversation = {}) {
   const saved = sanitizeChatConversationForStorage(conversation);
   const filePath = getChatConversationPath(saved.id);
   fs.writeFileSync(filePath, JSON.stringify(saved, null, 2), "utf8");
+  // Keep the app folder within the same limit as the browser copy.
+  try {
+    const all = listChatConversations();
+    if (all.length > MAX_CHAT_CONVERSATIONS) {
+      for (const old of all.slice(MAX_CHAT_CONVERSATIONS)) deleteChatConversation(old.id);
+    }
+  } catch (_) {}
   return saved;
 }
 
@@ -7621,6 +7629,20 @@ function deleteChatConversation(id) {
     return true;
   }
   return false;
+}
+
+function clearChatConversations() {
+  let removed = 0;
+  try {
+    for (const file of fs.readdirSync(CHAT_HISTORY)) {
+      if (!file.toLowerCase().endsWith(".json")) continue;
+      const filePath = path.join(CHAT_HISTORY, file);
+      if (!pathInside(filePath, CHAT_HISTORY)) continue;
+      fs.unlinkSync(filePath);
+      removed += 1;
+    }
+  } catch (_) {}
+  return removed;
 }
 
 function saveGeneratedOutput(imageDataUrl, metadata = {}, thumbnailDataUrl = "") {
@@ -10335,6 +10357,16 @@ async function handleRequest(req, res) {
       return json(res, 200, { ok: true, deleted });
     } catch (err) {
       console.error("  [api] Failed to delete chat conversation:", err);
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/llm/clear-conversations" && req.method === "POST") {
+    try {
+      const removed = clearChatConversations();
+      return json(res, 200, { ok: true, removed });
+    } catch (err) {
+      console.error("  [api] Failed to clear chat conversations:", err);
       return json(res, 500, { ok: false, error: err.message || String(err) });
     }
   }
