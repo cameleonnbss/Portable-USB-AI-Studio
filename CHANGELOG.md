@@ -19,7 +19,7 @@ the project uses [Semantic Versioning](https://semver.org/).
 - **Real 1.5B generation.** Qwen2.5 1.5B Instruct was loaded and selected in a
   conversation. On the same question and instruction as the 0.5B, it answered
   **“My name is Nova.”** in **6 tokens / 341 ms**. The 0.5B answered the same
-  thing in **6 tokens / 403 ms**. These times are single observations, not a
+  thing in **6 tokens / 405 ms**. These times are single observations, not a
   benchmark.
 - **Instruction near the limit.** A **7,990-character** instruction was applied,
   saved, reloaded and read back at exactly 7,990 characters from both the
