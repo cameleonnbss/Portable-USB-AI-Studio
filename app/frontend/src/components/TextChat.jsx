@@ -12,7 +12,10 @@ import {
   getDownloadProgress,
   getLlmStatus,
   listLlmModels,
-  streamChatWithLlm,
+  startChatJob,
+  waitForChatJob,
+  cancelChatJob,
+  getChatJobForConversation,
   streamCloudChat,
   startLlm,
   stopLlm,
@@ -258,6 +261,7 @@ function TextChat({
   setActiveConversationId,
   saveConversationState,
   onRenameConversation,
+  onPinConversation,
   onDeleteConversation,
   onClearConversations,
   setIsLlmLoaded,
@@ -373,6 +377,8 @@ function TextChat({
   const prevMessagesLengthRef = useRef(0);
   const followGenerationRef = useRef(false);
   const abortControllerRef = useRef(null);
+  const activeJobRef = useRef(null);
+  const resumeJobCheckedRef = useRef(new Set());
   const modelChangeSeqRef = useRef(0);
   const modelsFolderWasUnavailableRef = useRef(false);
   // rAF batching: accumulate token updates and flush once per frame
@@ -742,6 +748,91 @@ function TextChat({
     }
   }, [activeConversationId, conversations, models, isBusy]);
 
+  // A job started before the tab closed keeps running on the server. On
+  // return, show what the server already has and follow it to the end.
+  useEffect(() => {
+    if (!activeConversationId || isBusy) return undefined;
+    if (resumeJobCheckedRef.current.has(activeConversationId)) return undefined;
+    resumeJobCheckedRef.current.add(activeConversationId);
+    let cancelled = false;
+
+    (async () => {
+      let job;
+      try {
+        job = await getChatJobForConversation(activeConversationId);
+      } catch (_) {
+        return;
+      }
+      if (cancelled || !job || !["starting", "running"].includes(job.status)) return;
+
+      const convId = activeConversationId;
+      const baseMessages = conversations.find((conversation) => conversation.id === convId)?.messages || messages;
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      activeJobRef.current = job.id;
+      setIsBusy(true);
+
+      const started = processMessageContent(job.content || "", job.reasoning || "", deepThinkEnabled);
+      setMessages([...baseMessages, {
+        role: "assistant",
+        content: started.content,
+        reasoning: started.reasoning,
+        generationStats: { status: "streaming", tokens: job.tokens || 0, seconds: 0, resumed: true },
+      }]);
+
+      try {
+        const final = await waitForChatJob(job.id, {
+          signal: controller.signal,
+          intervalMs: 600,
+          onUpdate: (snapshot) => {
+            const processed = processMessageContent(snapshot.content || "", snapshot.reasoning || "", deepThinkEnabled);
+            setMessages((prev) => {
+              const updated = [...prev];
+              const last = updated[updated.length - 1];
+              const stats = {
+                status: "streaming",
+                tokens: snapshot.tokens || 0,
+                seconds: Math.max(0, (Date.now() - Number(snapshot.startedAt || Date.now())) / 1000),
+                resumed: true,
+              };
+              if (last?.role === "assistant") {
+                updated[updated.length - 1] = {
+                  ...last,
+                  content: processed.content,
+                  reasoning: processed.reasoning,
+                  generationStats: { ...(last.generationStats || {}), ...stats },
+                };
+              } else {
+                updated.push({ role: "assistant", content: processed.content, reasoning: processed.reasoning, generationStats: stats });
+              }
+              return updated;
+            });
+          },
+        });
+        const processed = processMessageContent(final.content || "", final.reasoning || "", deepThinkEnabled);
+        const finalMessages = [...baseMessages, {
+          role: "assistant",
+          content: processed.content,
+          reasoning: processed.reasoning,
+          generationStats: { ...(final.generationStats || {}), status: "complete" },
+          webSources: final.webSources || [],
+        }];
+        setMessages(finalMessages);
+        saveChatState(convId, finalMessages, conversationModel);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          showAlert?.({ title: "Answer not finished", message: err.message || String(err), danger: true });
+        }
+      } finally {
+        activeJobRef.current = null;
+        abortControllerRef.current = null;
+        setIsBusy(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [activeConversationId, isBusy]);
+
   // Another tab can save the same conversation. Show a warning, keep this
   // tab's unsaved settings, and never write them without an explicit choice.
   useEffect(() => {
@@ -858,6 +949,11 @@ function TextChat({
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
+    }
+    if (activeJobRef.current) {
+      const jobId = activeJobRef.current;
+      activeJobRef.current = null;
+      cancelChatJob(jobId).catch(() => {});
     }
   };
 
@@ -1448,85 +1544,99 @@ function TextChat({
       const availableForReply = Math.max(16, modelContextLimit - promptTokenEstimate - 64);
       const effectiveMaxTokens = Math.min(chatSettings.maxTokens, availableForReply);
 
-      const response = await streamChatWithLlm(requestMessages, {
-        temperature: chatSettings.temperature,
-        maxTokens: effectiveMaxTokens,
-        topP: textSettings?.topP,
-        topK: textSettings?.topK,
-        minP: textSettings?.minP,
-        repeatPenalty: textSettings?.repeatPenalty,
-        seed: seed ?? textSettings?.seed,
-        enableThinking: thinkingEnabled,
-        useWeb: useWebSearch,
-        timeFilter: webTimeFilter,
-        signal: controller.signal,
-      }, (_token, fullText, _reasoningToken, fullReasoning) => {
-        const now = performance.now();
-        if (streamedTokens === 0) {
-          firstTokenAt = now;
-        }
-        streamedTokens += 1;
-        const generationSeconds = firstTokenAt
-          ? Math.max(0.05, (now - firstTokenAt) / 1000)
-          : Math.max(0.05, (now - requestStartedAt) / 1000);
-        
-        rawAssistantText = fullText;
-        const processed = processMessageContent(fullText, fullReasoning, deepThinkEnabled);
-        assistantText = processed.content;
-        assistantReasoning = processed.reasoning;
-
-        // Calculate thinking duration
-        if (processed.reasoning && !thinkingStartedAt) {
-          thinkingStartedAt = now;
-        }
-        if (processed.content && thinkingStartedAt && !thinkingEndedAt) {
-          thinkingEndedAt = now;
-          thinkingDuration = (thinkingEndedAt - thinkingStartedAt) / 1000;
-        }
-        const currentThinkingDuration = thinkingEndedAt 
-          ? thinkingDuration 
-          : (thinkingStartedAt ? (now - thinkingStartedAt) / 1000 : 0);
-
-        // Debounced stats update: only update stats every 250ms for smoother UI
-        // while text still updates per-frame via rAF batching
-        const currentStats = {
-          status: "streaming",
-          tokens: streamedTokens,
-          tokensPerSecond: streamedTokens / generationSeconds,
-          seconds: (now - requestStartedAt) / 1000,
-        };
-        // rAF batching: accumulate updates and flush once per frame (~16ms)
-        // This reduces React re-renders from N per token to ~60/sec
-        tokenBufferRef.current = {
-          content: processed.content,
-          reasoning: processed.reasoning,
-          thinkingDuration: currentThinkingDuration,
-          stats: currentStats,
-        };
-
-        if (!rafRef.current) {
-          rafRef.current = requestAnimationFrame(() => {
-            const buffer = tokenBufferRef.current;
-            if (buffer) {
-              setMessages((prev) => {
-                const updated = [...prev];
-                if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
-                  updated[updated.length - 1] = {
-                    ...updated[updated.length - 1],
-                    content: buffer.content,
-                    reasoning: buffer.reasoning,
-                    thinkingDuration: buffer.thinkingDuration,
-                    generationStats: buffer.stats,
-                  };
-                }
-                return updated;
-              });
-              tokenBufferRef.current = null;
-            }
-            rafRef.current = null;
-          });
-        }
+      // The answer runs on the server, so closing this tab no longer stops it.
+      // The browser follows the job and shows the text as it grows.
+      const savedConversation = conversations.find((conversation) => conversation.id === convId);
+      const job = await startChatJob({
+        conversationId: convId,
+        conversation: {
+          id: convId,
+          title: firstTitle || savedConversation?.title || "Chat Session",
+          model: conversationModel,
+          chatSettings: sanitizeChatSettings(chatSettingsRef.current),
+          createdAt: savedConversation?.createdAt,
+          timestamp: Date.now(),
+          pinned: savedConversation?.pinned === true,
+          messages: nextMessages,
+        },
+        messages: requestMessages,
+        options: {
+          temperature: chatSettings.temperature,
+          maxTokens: effectiveMaxTokens,
+          topP: textSettings?.topP,
+          topK: textSettings?.topK,
+          minP: textSettings?.minP,
+          repeatPenalty: textSettings?.repeatPenalty,
+          seed: seed ?? textSettings?.seed,
+          enableThinking: thinkingEnabled,
+          useWeb: useWebSearch,
+          timeFilter: webTimeFilter,
+        },
       });
+      activeJobRef.current = job.id;
+
+      const response = await waitForChatJob(job.id, {
+        signal: controller.signal,
+        intervalMs: 600,
+        onUpdate: (snapshot) => {
+          const now = performance.now();
+          if (snapshot.content && firstTokenAt === null) firstTokenAt = now;
+          streamedTokens = snapshot.tokens || streamedTokens;
+          const generationSeconds = firstTokenAt
+            ? Math.max(0.05, (now - firstTokenAt) / 1000)
+            : Math.max(0.05, (now - requestStartedAt) / 1000);
+
+          rawAssistantText = snapshot.content || "";
+          const processed = processMessageContent(rawAssistantText, snapshot.reasoning || "", deepThinkEnabled);
+          assistantText = processed.content;
+          assistantReasoning = processed.reasoning;
+
+          if (processed.reasoning && !thinkingStartedAt) thinkingStartedAt = now;
+          if (processed.content && thinkingStartedAt && !thinkingEndedAt) {
+            thinkingEndedAt = now;
+            thinkingDuration = (thinkingEndedAt - thinkingStartedAt) / 1000;
+          }
+          const currentThinkingDuration = thinkingEndedAt
+            ? thinkingDuration
+            : (thinkingStartedAt ? (now - thinkingStartedAt) / 1000 : 0);
+
+          tokenBufferRef.current = {
+            content: processed.content,
+            reasoning: processed.reasoning,
+            thinkingDuration: currentThinkingDuration,
+            stats: {
+              status: "streaming",
+              tokens: streamedTokens,
+              tokensPerSecond: streamedTokens / generationSeconds,
+              seconds: (now - requestStartedAt) / 1000,
+            },
+          };
+
+          if (!rafRef.current) {
+            rafRef.current = requestAnimationFrame(() => {
+              const buffer = tokenBufferRef.current;
+              if (buffer) {
+                setMessages((prev) => {
+                  const updated = [...prev];
+                  if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
+                    updated[updated.length - 1] = {
+                      ...updated[updated.length - 1],
+                      content: buffer.content,
+                      reasoning: buffer.reasoning,
+                      thinkingDuration: buffer.thinkingDuration,
+                      generationStats: buffer.stats,
+                    };
+                  }
+                  return updated;
+                });
+                tokenBufferRef.current = null;
+              }
+              rafRef.current = null;
+            });
+          }
+        },
+      });
+      activeJobRef.current = null;
 
       const completedAt = performance.now();
       let finalThinkingDuration = thinkingDuration;
@@ -1535,23 +1645,20 @@ function TextChat({
         finalThinkingDuration = (thinkingEndedAt - thinkingStartedAt) / 1000;
       }
 
-      const exactTokens = Number(response.timings?.predicted_n) || streamedTokens;
-      const backendTotalMs = Number(response.timings?.prompt_ms || 0) + Number(response.timings?.predicted_ms || 0);
-      const exactSeconds = backendTotalMs > 0
-        ? backendTotalMs / 1000
-        : (completedAt - requestStartedAt) / 1000;
-      const exactTokensPerSecond = Number(response.timings?.predicted_per_second)
-        || (exactTokens / Math.max(0.001, exactSeconds));
+      const exactTokens = Number(response.generationStats?.tokens) || Number(response.tokens) || streamedTokens;
+      const exactSeconds = Math.max(0.05, (completedAt - requestStartedAt) / 1000);
+      const exactTokensPerSecond = exactTokens / exactSeconds;
       const generationStats = {
+        ...(response.generationStats || {}),
         status: "complete",
         tokens: exactTokens,
         tokensPerSecond: exactTokensPerSecond,
         seconds: exactSeconds,
-        finishReason: response.finishReason || null,
-        truncated: response.finishReason === "length",
+        finishReason: response.finishReason || response.generationStats?.finishReason || null,
+        truncated: (response.finishReason || response.generationStats?.finishReason) === "length",
       };
       
-      const processed = processMessageContent(response.content || rawAssistantText || assistantText, response.reasoningContent || assistantReasoning, deepThinkEnabled);
+      const processed = processMessageContent(response.content || rawAssistantText || assistantText, response.reasoning || assistantReasoning, deepThinkEnabled);
       const finalMessages = [...nextMessages, {
         role: "assistant",
         content: processed.content,
@@ -1587,6 +1694,10 @@ function TextChat({
       setAttachments([]);
     } catch (err) {
       if (err.name === "AbortError") {
+        if (activeJobRef.current) {
+          cancelChatJob(activeJobRef.current).catch(() => {});
+          activeJobRef.current = null;
+        }
         setMessages((prev) => {
           const updated = [...prev];
           if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
@@ -1612,6 +1723,7 @@ function TextChat({
     } finally {
       setIsBusy(false);
       abortControllerRef.current = null;
+      activeJobRef.current = null;
       setTimeout(() => {
         followGenerationRef.current = false;
       }, 250);
@@ -2595,6 +2707,7 @@ function TextChat({
       {showConversationPanel && (
         <ConversationPanel
           conversations={conversations}
+          onPin={onPinConversation}
           activeConversationId={activeConversationId}
           busy={isBusy}
           onClose={() => setShowConversationPanel(false)}

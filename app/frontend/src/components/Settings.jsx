@@ -37,6 +37,7 @@ import {
   rotateNetworkCode,
 } from "../services/api";
 import { THEMES } from "../themes";
+import { applyUiSettings, collectUiSettings } from "../utils/uiSettings.mjs";
 import { LANGUAGES, setLanguage as applyLanguage, t as translate, tr } from "../i18n";
 
 const ASPECT_RATIOS = [
@@ -479,7 +480,7 @@ function Settings({
   const handleExportBackup = useCallback(async (scope) => {
     setBackupBusy(`export-${scope}`);
     try {
-      const { blob, filename } = await exportBackup(scope);
+      const { blob, filename } = await exportBackup(scope, { uiSettings: collectUiSettings() });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -528,9 +529,10 @@ function Settings({
       setRestorePreview(null);
       setRestoreFile(null);
       loadBackupInfo();
+      const applied = result.uiSettings ? applyUiSettings(result.uiSettings) : [];
       showAlert({
         title: "Backup Restored",
-        message: `${result.restoredCount} file(s) restored. Reload the studio (F5) to see the restored settings and history.`,
+        message: `${result.restoredCount} file(s) restored${applied.length ? ` and ${applied.length} interface setting(s) applied` : ""}. Reload the studio (F5) to see the restored conversations and settings.${Array.isArray(result.models) && result.models.length ? `\n\nThis backup lists ${result.models.length} model(s). Download them again in Model Manager; the weights stay out of the backup to save space.` : ""}`,
       });
     } catch (err) {
       showAlert({ title: "Restore Failed", message: err.message || String(err), danger: true });
@@ -1841,6 +1843,11 @@ function Settings({
                         {restorePreview.restoredCount} file(s) · {formatBytes(restorePreview.totalBytes)}
                       </div>
                       <div className="settings-option-desc">Areas: {(restorePreview.areas || []).join(", ") || "none"}</div>
+                      {Array.isArray(restorePreview.models) && restorePreview.models.length > 0 && (
+                        <div className="settings-option-desc">
+                          Model list: {restorePreview.models.map((model) => model.name).join(", ")}
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="m3-btn m3-btn-filled"

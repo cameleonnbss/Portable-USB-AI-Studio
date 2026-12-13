@@ -8,7 +8,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, MessageSquare, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, MessageSquare, Pencil, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
 import { searchConversations } from "../utils/conversationSearch.mjs";
 
 function formatWhen(timestamp) {
@@ -39,6 +39,7 @@ export default function ConversationPanel({
   onNew,
   onOpen,
   onRename,
+  onPin,
   onDelete,
   onClearAll,
 }) {
@@ -183,6 +184,9 @@ export default function ConversationPanel({
                       >
                         <span className="chat-conversation-title">{conversation.title}</span>
                         <span className="chat-conversation-meta">
+                          {conversation.pinned && (
+                            <span className="chat-conversation-pinned"><Pin size={11} /> Pinned · </span>
+                          )}
                           {formatWhen(conversation.timestamp)} · {count} message{count === 1 ? "" : "s"}{model ? ` · ${model}` : ""}
                         </span>
                         {passage && (
@@ -198,6 +202,16 @@ export default function ConversationPanel({
                         )}
                       </button>
                       <div className="chat-conversation-actions">
+                        <button
+                          type="button"
+                          onClick={() => onPin?.(conversation.id, !conversation.pinned)}
+                          disabled={busy}
+                          aria-label={conversation.pinned ? `Unpin ${conversation.title}` : `Pin ${conversation.title}`}
+                          title={conversation.pinned ? "Unpin" : "Pin to top"}
+                          className={conversation.pinned ? "active" : ""}
+                        >
+                          {conversation.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                        </button>
                         <button
                           type="button"
                           onClick={() => startRename(conversation)}

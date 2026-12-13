@@ -89,6 +89,7 @@ export function sanitizeConversation(conversation, now = Date.now()) {
   const messages = Array.isArray(conversation.messages)
     ? conversation.messages.map(sanitizeMessage).filter(Boolean)
     : [];
+  const pinned = conversation.pinned === true;
   return {
     id,
     title: String(conversation.title || "Chat Session").trim().slice(0, 160) || "Chat Session",
@@ -96,10 +97,24 @@ export function sanitizeConversation(conversation, now = Date.now()) {
     chatSettings: sanitizeChatSettings(conversation.chatSettings),
     messages,
     timestamp,
+    pinned,
+    pinnedAt: pinned ? (Number(conversation.pinnedAt) || timestamp) : null,
     createdAt: typeof conversation.createdAt === "string"
       ? conversation.createdAt
       : new Date(timestamp).toISOString(),
   };
+}
+
+/** Pinned conversations first, then the newest conversation. */
+export function sortConversations(conversations) {
+  return (Array.isArray(conversations) ? conversations : [])
+    .slice()
+    .sort((a, b) => {
+      const pinnedA = a?.pinned ? 1 : 0;
+      const pinnedB = b?.pinned ? 1 : 0;
+      if (pinnedA !== pinnedB) return pinnedB - pinnedA;
+      return Number(b?.timestamp || 0) - Number(a?.timestamp || 0);
+    });
 }
 
 export function limitConversations(conversations, max = MAX_CONVERSATIONS) {
@@ -110,8 +125,7 @@ export function limitConversations(conversations, max = MAX_CONVERSATIONS) {
     const existing = map.get(saved.id);
     if (!existing || saved.timestamp >= existing.timestamp) map.set(saved.id, saved);
   }
-  return [...map.values()]
-    .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0))
+  return sortConversations([...map.values()])
     .slice(0, Math.max(1, Number(max) || MAX_CONVERSATIONS));
 }
 
@@ -136,6 +150,12 @@ export function renameConversation(conversations, id, title) {
 
 export function removeConversation(conversations, id) {
   return (Array.isArray(conversations) ? conversations : []).filter((item) => item.id !== id);
+}
+
+export function pinConversation(conversations, id, pinned, now = Date.now()) {
+  return sortConversations((Array.isArray(conversations) ? conversations : []).map((item) => (
+    item.id === id ? { ...item, pinned: pinned === true, pinnedAt: pinned === true ? now : null } : item
+  )));
 }
 
 /**

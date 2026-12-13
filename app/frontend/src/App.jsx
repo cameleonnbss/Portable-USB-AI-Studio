@@ -26,6 +26,7 @@ import AgentStudio from "./components/AgentStudio";
 import "./mobile.css";
 import SetupWizard from "./components/SetupWizard";
 import GettingStartedGuide from "./components/GettingStartedGuide";
+import FirstSteps from "./components/FirstSteps";
 import JarvisPanel, { JarvisFab } from "./components/JarvisPanel";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
@@ -36,7 +37,8 @@ import {
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle,
 } from "lucide-react";
-import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
+import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings } from "./services/api";
+import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
 import {
   loadChatStore,
   saveChatStore,
@@ -44,12 +46,14 @@ import {
   limitConversations,
   renameConversation,
   removeConversation,
+  pinConversation,
   readActiveConversationId,
   rememberActiveConversationId,
   forgetActiveConversationId,
   clearChatStore,
 } from "./utils/chatStore.mjs";
 import { sanitizeChatSettings } from "./utils/chatSettings.mjs";
+import { setLanguage } from "./i18n";
 import "./App.css";
 import "./ui.css";
 
@@ -142,21 +146,12 @@ function App() {
   const [jarvisOpen, setJarvisOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
-  // The short guide opens once per browser profile. The Help link reopens it.
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem("studio.guide.seen")) setGuideOpen(true);
-    } catch (_) {}
-  }, []);
+  // First steps: five lines, shown once, in the interface language. The choice
+  // is stored on the server, so it survives a closed browser and a new copy.
+  const [firstStepsDismissed, setFirstStepsDismissed] = useState(false);
+  const [uiSettingsReady, setUiSettingsReady] = useState(false);
 
-  const rememberGuideSeen = useCallback(() => {
-    try { localStorage.setItem("studio.guide.seen", "1"); } catch (_) {}
-  }, []);
-
-  const closeGuide = useCallback(() => {
-    setGuideOpen(false);
-    rememberGuideSeen();
-  }, [rememberGuideSeen]);
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   const openGuide = useCallback(() => setGuideOpen(true), []);
 
@@ -369,6 +364,8 @@ function App() {
     localStorage.setItem("ttsSettings", JSON.stringify(ttsSettings));
   }, [ttsSettings]);
 
+
+
   // Lifted Chat History States. The local store is read during the first
   // render, so a reload shows the conversation before the server answers.
   const [initialChat] = useState(() => {
@@ -400,6 +397,47 @@ function App() {
     document.documentElement.style.setProperty("--app-font-size", `${fontSize}px`);
     localStorage.setItem("fontSize", String(fontSize));
   }, [fontSize]);
+
+  // Restore the interface settings kept on the server, then keep that copy
+  // current so a backup always holds the settings on screen.
+  useEffect(() => {
+    let cancelled = false;
+    getUiSettings()
+      .then((settings) => {
+        if (cancelled) return;
+        const changed = applyUiSettings(settings);
+        if (settings.theme && (changed.includes("theme") || !localStorage.getItem("theme"))) setTheme(settings.theme);
+        if (settings.fontSize) setFontSize(Number(settings.fontSize));
+        if (settings.sidebarVisible !== undefined) setSidebarVisible(settings.sidebarVisible === true);
+        if (settings.language) setLanguage(settings.language);
+        if (settings.textSettings) setTextSettings((prev) => ({ ...prev, ...settings.textSettings }));
+        if (settings.speechSettings) setSpeechSettings((prev) => ({ ...prev, ...settings.speechSettings }));
+        if (settings.ttsSettings) setTtsSettings((prev) => ({ ...prev, ...settings.ttsSettings }));
+        setFirstStepsDismissed(settings.firstStepsDismissed === true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setUiSettingsReady(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!uiSettingsReady) return undefined;
+    const timer = setTimeout(() => {
+      saveUiSettings({ ...collectUiSettings(), firstStepsDismissed })
+        .catch((err) => console.warn("Could not save interface settings:", err));
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [uiSettingsReady, theme, fontSize, sidebarVisible, language, textSettings, speechSettings, ttsSettings, firstStepsDismissed]);
+
+  const dismissFirstSteps = useCallback(() => {
+    setFirstStepsDismissed(true);
+    try { localStorage.setItem("studio.firstSteps.dismissed", "1"); } catch (_) {}
+    saveUiSettings({ ...collectUiSettings(), firstStepsDismissed: true }).catch((err) => {
+      showAlert({ title: "Could not save this choice", message: err.message || String(err), danger: true });
+    });
+  }, [showAlert]);
 
   // Command palette (Ctrl/Cmd+K) and a few global shortcuts.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -570,6 +608,15 @@ function App() {
       return next;
     });
     return true;
+  }, []);
+
+  const handlePinConversation = useCallback((id, pinned) => {
+    setConversations((prev) => {
+      const next = pinConversation(prev, id, pinned);
+      const target = next.find((conversation) => conversation.id === id);
+      if (target) persistConversation(target);
+      return next;
+    });
   }, []);
 
   const handleDeleteConversation = useCallback(async (id, e) => {
@@ -1116,6 +1163,7 @@ function App() {
             setActiveConversationId={setActiveConversationId}
             saveConversationState={saveConversationState}
             onRenameConversation={handleRenameConversation}
+            onPinConversation={handlePinConversation}
             onDeleteConversation={handleDeleteConversation}
             onClearConversations={handleClearConversations}
             setIsLlmLoaded={setIsLlmLoaded}
@@ -1255,6 +1303,14 @@ function App() {
       />
 
       <GettingStartedGuide open={guideOpen} onClose={closeGuide} onOpenModels={openModelsFromGuide} />
+
+      {uiSettingsReady && !firstStepsDismissed && (
+        <FirstSteps
+          onDismiss={dismissFirstSteps}
+          onOpenModels={() => { dismissFirstSteps(); setActiveTab("models"); }}
+          onOpenChat={() => { dismissFirstSteps(); setActiveTab("chat"); }}
+        />
+      )}
 
       <SetupWizard open={setupOpen} onClose={closeSetup} showAlert={showAlert} />
 

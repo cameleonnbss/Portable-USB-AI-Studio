@@ -30,15 +30,45 @@ const MAX_EXPORT_BYTES = 512 * 1024 * 1024;
 // Workspace folders that may be archived / restored. `scopes` says which backup
 // scope includes the area; `restore` says whether an archive may write to it.
 const AREAS = [
-  { key: "config", dir: "app/config", label: "Settings, plugins & model history", scopes: ["config", "workspace"], restore: true },
-  { key: "chatHistory", dir: "app/chat-history", label: "Chat conversations", scopes: ["config", "workspace"], restore: true },
+  { key: "config", dir: "app/config", label: "Settings, plugins & model history", scopes: ["config", "workspace", "everything"], restore: true },
+  { key: "chatHistory", dir: "app/chat-history", label: "Chat conversations", scopes: ["config", "workspace", "everything"], restore: true },
   { key: "outputs", dir: "app/outputs", label: "Generated images & metadata", scopes: ["workspace"], restore: true },
   { key: "transcriptions", dir: "app/transcriptions", label: "Speech transcriptions", scopes: ["workspace"], restore: true },
   { key: "ttsOutputs", dir: "app/tts-outputs", label: "Text-to-speech audio", scopes: ["workspace"], restore: true },
   { key: "videos", dir: "app/videos", label: "Generated videos", scopes: ["workspace"], restore: true },
 ];
 
-const SCOPES = ["config", "workspace"];
+const SCOPES = ["config", "workspace", "everything"];
+const UI_SETTINGS_ENTRY = "app/config/ui-settings.json";
+
+// The model files themselves stay on the stick, but the new copy must know
+// what to download again. Only names, sizes and dates travel.
+function listModels(projectRoot) {
+  const models = [];
+  for (const dir of ["app/llm-models", "app/models"]) {
+    const root = path.join(projectRoot, dir);
+    let dirents;
+    try {
+      dirents = fs.readdirSync(root, { withFileTypes: true });
+    } catch (_) {
+      continue;
+    }
+    for (const dirent of dirents) {
+      if (!dirent.isFile() || dirent.name.startsWith(".")) continue;
+      if (!/\.(gguf|safetensors|onnx|bin)$/i.test(dirent.name)) continue;
+      try {
+        const info = fs.statSync(path.join(root, dirent.name));
+        models.push({
+          name: dirent.name,
+          folder: dir.replace("app/", ""),
+          sizeBytes: info.size,
+          modifiedAt: info.mtime.toISOString(),
+        });
+      } catch (_) {}
+    }
+  }
+  return models.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
+}
 
 // ── tar helpers ──────────────────────────────────────────────────────────────
 
@@ -223,24 +253,33 @@ function getBackupOverview(projectRoot) {
       areas: details,
     };
   };
+  const everything = getBackupScopesForOverview();
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     scopes: [
+      { id: "everything", label: "Everything for a new copy", description: "Conversations, settings, interface preferences and the model list in one file. Model weights are listed, not included.", ...summarize([...everything]), modelCount: listModels(projectRoot).length },
       { id: "config", label: "Settings only", description: "Settings, plugins, model history and chat conversations.", ...summarize(configOnly) },
       { id: "workspace", label: "Settings + generated media", description: "Adds images, transcriptions, TTS audio and videos. Model weights are never included.", ...summarize(workspace) },
     ],
   };
 }
 
+function getBackupScopesForOverview() {
+  return AREAS.filter((area) => area.scopes.includes("everything"));
+}
+
 function createBackup(projectRoot, options = {}) {
   const scope = SCOPES.includes(options.scope) ? options.scope : "config";
   const areas = AREAS.filter((area) => area.scopes.includes(scope));
-  const files = [];
+  const collected = [];
   const stats = { totalBytes: 0, skipped: [] };
+  const uiSettings = options.uiSettings && typeof options.uiSettings === "object" ? options.uiSettings : null;
   for (const area of areas) {
-    walkDir(projectRoot, area.dir, files, stats);
+    walkDir(projectRoot, area.dir, collected, stats);
   }
+  // A live settings snapshot replaces the older copy on the stick.
+  const files = uiSettings ? collected.filter((file) => file.path !== UI_SETTINGS_ENTRY) : collected;
   if (stats.totalBytes > MAX_EXPORT_BYTES) {
     throw new Error(
       `This backup would be ${Math.round(stats.totalBytes / (1024 * 1024))} MB, over the ${Math.round(MAX_EXPORT_BYTES / (1024 * 1024))} MB export limit. Use the settings-only backup, or move some generated media out of app/outputs and app/videos first.`,
@@ -256,12 +295,21 @@ function createBackup(projectRoot, options = {}) {
     app: "Uncensored AI Studio",
     host: { platform: process.platform, arch: process.arch, node: process.version },
     areas: areas.map((area) => area.key),
-    fileCount: files.length,
-    totalBytes: stats.totalBytes,
+    fileCount: files.length + (uiSettings ? 1 : 0),
+    totalBytes: stats.totalBytes + (uiSettings ? Buffer.byteLength(JSON.stringify(uiSettings), "utf8") : 0),
     skipped: stats.skipped,
+    models: scope === "everything" ? listModels(projectRoot) : [],
+    uiSettingsIncluded: Boolean(uiSettings),
   };
 
   const entries = [{ name: MANIFEST_NAME, data: Buffer.from(JSON.stringify(manifest, null, 2), "utf8"), mode: 0o600 }];
+  if (uiSettings) {
+    entries.push({
+      name: UI_SETTINGS_ENTRY,
+      data: Buffer.from(JSON.stringify(uiSettings, null, 2), "utf8"),
+      mode: 0o600,
+    });
+  }
   for (const file of files) {
     try {
       const data = fs.readFileSync(path.join(projectRoot, file.path));
@@ -349,6 +397,8 @@ function inspectBackup(input) {
     fileCount: files.length,
     totalBytes,
     areas: [...new Set(files.map((file) => file.area))],
+    models: Array.isArray(manifest.models) ? manifest.models : [],
+    uiSettingsIncluded: files.some((file) => file.path === UI_SETTINGS_ENTRY),
   };
 }
 
@@ -358,6 +408,15 @@ function restoreBackup(projectRoot, input, options = {}) {
   const restored = [];
   const ignored = [];
   let skippedBytes = 0;
+  let restoredUiSettings = null;
+  const uiEntry = entries.find((entry) => normalizeEntryPath(entry.name) === UI_SETTINGS_ENTRY);
+  if (uiEntry) {
+    try {
+      restoredUiSettings = JSON.parse(uiEntry.data.toString("utf8"));
+    } catch (_) {
+      restoredUiSettings = null;
+    }
+  }
 
   if (!dryRun) {
     for (const area of AREAS) {
@@ -404,6 +463,8 @@ function restoreBackup(projectRoot, input, options = {}) {
     skippedCount: ignored.length,
     skippedBytes,
     areas: [...new Set(restored.map((file) => file.area))],
+    uiSettings: restoredUiSettings,
+    models: Array.isArray(manifest.models) ? manifest.models : [],
     manifest,
   };
 }
@@ -412,7 +473,9 @@ module.exports = {
   BACKUP_FORMAT,
   BACKUP_VERSION,
   AREAS,
+  SCOPES,
   createBackup,
+  listModels,
   restoreBackup,
   inspectBackup,
   getBackupOverview,

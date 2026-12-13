@@ -92,6 +92,39 @@ test("upsert replaces a chat, rename keeps the order, remove deletes it", async 
   assert.deepEqual(removed.map((item) => item.id), ["chat_b"]);
 });
 
+test("a pinned conversation stays at the top and keeps its flag", async () => {
+  const store = await storePromise;
+  const list = [conversation("new", 3000), conversation("old", 1000), conversation("mid", 2000)];
+  const pinned = store.pinConversation(list, "chat_old", true);
+  assert.deepEqual(pinned.map((item) => item.id), ["chat_old", "chat_new", "chat_mid"]);
+  assert.equal(pinned[0].pinned, true);
+  assert.equal(typeof pinned[0].pinnedAt, "number");
+
+  const kept = store.limitConversations(pinned);
+  assert.equal(kept[0].id, "chat_old");
+  assert.equal(kept[0].pinned, true);
+
+  const unpinned = store.pinConversation(pinned, "chat_old", false);
+  assert.deepEqual(unpinned.map((item) => item.id), ["chat_new", "chat_mid", "chat_old"]);
+  assert.equal(unpinned[2].pinned, false);
+
+  // The sanitized copy keeps the flag, so a reload does not lose the pin.
+  const saved = store.sanitizeConversation({ ...conversation("p", 500), pinned: true });
+  assert.equal(saved.pinned, true);
+  assert.equal(saved.pinnedAt, 500);
+});
+
+test("a pinned conversation survives a full store and the limit", async () => {
+  const store = await storePromise;
+  const storage = memoryStorage();
+  const list = Array.from({ length: 120 }, (_, index) => conversation(String(index), index + 1));
+  list[0].pinned = true; // chat_0 is the oldest, but pinned
+  const saved = store.saveChatStore(list, storage);
+  assert.equal(saved.conversations.length, 100);
+  assert.equal(saved.conversations[0].id, "chat_0");
+  assert.equal(saved.conversations[0].pinned, true);
+});
+
 test("the old chat_conversations key is migrated and removed", async () => {
   const store = await storePromise;
   const old = [conversation("old", 500)];

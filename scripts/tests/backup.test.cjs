@@ -112,15 +112,65 @@ test("corrupted and foreign archives are rejected", () => {
   }
 });
 
+test("everything export carries conversations, settings and the model list", () => {
+  const source = makeWorkspace();
+  try {
+    fs.mkdirSync(path.join(source, "app/llm-models"), { recursive: true });
+    fs.writeFileSync(path.join(source, "app/llm-models/qwen2.5-0.5b.gguf"), Buffer.alloc(2048, 7));
+
+    const chatBefore = fs.readFileSync(path.join(source, "app/chat-history/chat-1.json"));
+    const settingsBefore = Buffer.from(JSON.stringify({
+      language: "fr",
+      theme: "dark",
+      firstStepsDismissed: true,
+      textSettings: { temperature: 0.4, maxTokens: 1024 },
+    }, null, 2));
+    const uiSettings = JSON.parse(settingsBefore.toString("utf8"));
+    const archive = backup.createBackup(source, { scope: "everything", uiSettings });
+
+    assert.equal(archive.manifest.scope, "everything");
+    assert.equal(archive.manifest.models.length, 1);
+    assert.equal(archive.manifest.models[0].name, "qwen2.5-0.5b.gguf");
+    assert.equal(archive.manifest.uiSettingsIncluded, true);
+
+    const preview = backup.inspectBackup(archive.buffer);
+    assert.ok(preview.files.some((file) => file.path === "app/chat-history/chat-1.json"));
+    assert.ok(preview.files.some((file) => file.path === "app/config/ui-settings.json"));
+    assert.equal(preview.uiSettingsIncluded, true);
+    assert.equal(preview.models[0].name, "qwen2.5-0.5b.gguf");
+
+    // Erase the workspace, then restore the same file: everything comes back
+    // byte for byte, including the settings file.
+    for (const dir of ["app/config", "app/chat-history"]) {
+      fs.rmSync(path.join(source, dir), { recursive: true, force: true });
+    }
+    const result = backup.restoreBackup(source, archive.buffer);
+    assert.equal(result.restoredCount, preview.fileCount);
+    assert.equal(result.uiSettings.firstStepsDismissed, true);
+    assert.equal(result.models[0].name, "qwen2.5-0.5b.gguf");
+
+    const chatAfter = fs.readFileSync(path.join(source, "app/chat-history/chat-1.json"));
+    const settingsAfter = fs.readFileSync(path.join(source, "app/config/ui-settings.json"));
+    const sha = (buffer) => require("node:crypto").createHash("sha256").update(buffer).digest("hex");
+    assert.equal(sha(chatAfter), sha(chatBefore), "the conversation must be identical after the restore");
+    assert.equal(sha(settingsAfter), sha(settingsBefore), "the settings must be identical after the restore");
+  } finally {
+    cleanup(source);
+  }
+});
+
 test("overview reports every scope with file counts", () => {
   const source = makeWorkspace();
   try {
     const overview = backup.getBackupOverview(source);
-    assert.deepEqual(overview.scopes.map((scope) => scope.id), ["config", "workspace"]);
-    const config = overview.scopes[0];
+    assert.deepEqual(overview.scopes.map((scope) => scope.id), ["everything", "config", "workspace"]);
+    const everything = overview.scopes[0];
+    assert.ok(everything.fileCount >= 2);
+    assert.equal(everything.areas.some((area) => area.key === "chatHistory"), true);
+    const config = overview.scopes[1];
     assert.ok(config.fileCount >= 2);
     assert.equal(config.areas.some((area) => area.key === "outputs"), false);
-    assert.equal(overview.scopes[1].areas.some((area) => area.key === "outputs"), true);
+    assert.equal(overview.scopes[2].areas.some((area) => area.key === "outputs"), true);
   } finally {
     cleanup(source);
   }

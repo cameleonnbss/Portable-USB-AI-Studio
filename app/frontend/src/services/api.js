@@ -154,8 +154,14 @@ export async function getBackupInfo() {
 }
 
 // Returns the archive as a Blob plus the filename the server suggested.
-export async function exportBackup(scope = "config") {
-  const res = await fetch(`/api/backup/export?scope=${encodeURIComponent(scope)}`);
+// The live browser settings travel in the request body, so the file really
+// contains the settings the user sees now.
+export async function exportBackup(scope = "config", { uiSettings = null } = {}) {
+  const res = await fetch("/api/backup/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scope, uiSettings }),
+  });
   if (!res.ok) {
     let message = `Backup failed (HTTP ${res.status})`;
     try {
@@ -177,6 +183,90 @@ export async function importBackup(file, { dryRun = false } = {}) {
     body: file,
   });
   return await readJsonResponse(res, "The local server returned invalid restore data.");
+}
+
+// ── Durable interface settings ────────────────────────────────────────────────
+
+export async function getUiSettings() {
+  const res = await fetch("/api/settings/ui");
+  const data = await readJsonResponse(res, "The local server returned invalid settings data.");
+  return data.settings || {};
+}
+
+export async function saveUiSettings(settings) {
+  const res = await fetch("/api/settings/ui", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ settings }),
+  });
+  const data = await readJsonResponse(res, "The local server returned invalid settings data.");
+  return data.settings || {};
+}
+
+// ── Chat jobs that survive a closed tab ──────────────────────────────────────
+
+export async function startChatJob(payload) {
+  const res = await fetch("/api/chat/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await readJsonResponse(res, "The local server did not start the answer.");
+  return data.job;
+}
+
+export async function getChatJob(id) {
+  const res = await fetch(`/api/chat/jobs/${encodeURIComponent(id)}`);
+  const data = await readJsonResponse(res, "The local server returned an invalid answer state.");
+  return data.job || null;
+}
+
+export async function getChatJobForConversation(conversationId) {
+  const res = await fetch(`/api/chat/jobs?conversationId=${encodeURIComponent(conversationId)}`);
+  const data = await readJsonResponse(res, "The local server returned an invalid answer state.");
+  return data.job || null;
+}
+
+export async function cancelChatJob(id) {
+  const res = await fetch(`/api/chat/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  const data = await readJsonResponse(res, "The local server did not stop the answer.");
+  return data.job || null;
+}
+
+/**
+ * Poll a job until it ends. The server keeps working when this call stops
+ * (closed tab), so a finished answer is still in app/chat-history.
+ */
+export async function waitForChatJob(id, { onUpdate = () => {}, signal = null, intervalMs = 500 } = {}) {
+  while (true) {
+    if (signal?.aborted) {
+      const error = new Error("Generating stopped.");
+      error.name = "AbortError";
+      throw error;
+    }
+    const job = await getChatJob(id);
+    if (!job) throw new Error("The server lost this answer. Send the message again.");
+    onUpdate(job);
+    if (job.status === "done") return job;
+    if (job.status === "error") throw new Error(job.error || "The model stopped with an error. Try again.");
+    if (job.status === "cancelled") {
+      const error = new Error("Generating stopped.");
+      error.name = "AbortError";
+      throw error;
+    }
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, intervalMs);
+      if (!signal) return;
+      const onAbort = () => {
+        clearTimeout(timer);
+        const error = new Error("Generating stopped.");
+        error.name = "AbortError";
+        reject(error);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      setTimeout(() => signal.removeEventListener("abort", onAbort), intervalMs);
+    });
+  }
 }
 
 // ── Version & auto-update ─────────────────────────────────────────────────────

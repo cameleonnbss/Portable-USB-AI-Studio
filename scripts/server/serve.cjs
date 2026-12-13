@@ -22,6 +22,8 @@ const zlib     = require("zlib");
 const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
 const { createBackup, restoreBackup, getBackupOverview } = require("./backup.cjs");
+const uiSettingsStore = require("./ui-settings.cjs");
+const { createChatJobManager } = require("./chat-jobs.cjs");
 const updater = require("./updater.cjs");
 const { createAgentManager, browseWorkspace, readPreview } = require("./agent.cjs");
 const { createCoachManager } = require("./coach.cjs");
@@ -7691,6 +7693,9 @@ function sanitizeChatConversationForStorage(conversation = {}) {
     chatSettings: sanitizeChatSettingsForStorage(conversation.chatSettings),
     messages,
     timestamp,
+    // A pinned conversation stays at the top of every list.
+    pinned: conversation.pinned === true,
+    pinnedAt: conversation.pinned === true ? (Number(conversation.pinnedAt) || now) : null,
     createdAt: conversation.createdAt || new Date(timestamp).toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -7742,7 +7747,12 @@ function listChatConversations() {
         }
       })
       .filter(Boolean)
-      .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+      .sort((a, b) => {
+        const pinnedA = a.pinned ? 1 : 0;
+        const pinnedB = b.pinned ? 1 : 0;
+        if (pinnedA !== pinnedB) return pinnedB - pinnedA;
+        return Number(b.timestamp || 0) - Number(a.timestamp || 0);
+      });
   } catch (_) {
     return [];
   }
@@ -10177,6 +10187,190 @@ function createDesktopLauncher() {
   }
 }
 
+// ── Shared chat helpers ─────────────────────────────────────────────────────
+// They serve the streaming proxy and the detached chat jobs, so they live at
+// module scope, not inside one request.
+
+function getMessageText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((item) => {
+      if (typeof item === "string") return item;
+      if (typeof item?.text === "string") return item.text;
+      if (typeof item?.content === "string") return item.content;
+      return "";
+    }).join("\n");
+  }
+  if (content && typeof content === "object") {
+    if (typeof content.text === "string") return content.text;
+    if (typeof content.content === "string") return content.content;
+  }
+  return "";
+}
+
+function getLastUserQuery(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === "user") {
+      return getMessageText(messages[i].content).trim();
+    }
+  }
+  return "";
+}
+
+async function augmentMessagesWithWebSearch(messages, body) {
+  if (body.useWeb !== true && body.use_web !== true) {
+    return { messages, webSources: [], webContext: "" };
+  }
+  const query = String(body.webQuery || body.query || getLastUserQuery(messages) || "").trim();
+  if (!query) return { messages, webSources: [], webContext: "" };
+
+  const result = await comprehensiveWebSearch(query, {
+    timeFilter: body.timeFilter || body.time_filter || "any",
+    resultLimit: body.webResultLimit || 5,
+    fetchLimit: body.webFetchLimit || 3,
+    cacheDir: WEB_SEARCH_CACHE,
+  });
+  if (!result.context || !result.sources.length) {
+    return { messages, webSources: [], webContext: "" };
+  }
+  let insertAt = 0;
+  while (insertAt < messages.length && messages[insertAt]?.role === "system") {
+    insertAt += 1;
+  }
+  const augmentedMessages = [
+    ...messages.slice(0, insertAt),
+    { role: "user", content: result.context },
+    ...messages.slice(insertAt),
+  ];
+  return {
+    messages: augmentedMessages,
+    webSources: result.sources,
+    webContext: result.context,
+  };
+}
+
+// One chat job runs to the end even when the browser tab closes. The server
+// speaks to llama.cpp on its own connection, keeps the partial text, and saves
+// the finished answer into app/chat-history.
+async function generateChatJobAnswer(payload = {}, callbacks = {}) {
+  const options = payload.options && typeof payload.options === "object" ? payload.options : {};
+  const webAugmentation = await augmentMessagesWithWebSearch(payload.messages || [], {
+    useWeb: options.useWeb === true,
+    timeFilter: options.timeFilter,
+  });
+  if (webAugmentation.webSources.length) callbacks.onWebSources?.(webAugmentation.webSources);
+
+  const requestData = JSON.stringify({
+    model: llmSettings.model || "local-model",
+    messages: webAugmentation.messages,
+    temperature: Number.isFinite(Number(options.temperature)) ? Number(options.temperature) : 0.7,
+    max_tokens: Math.max(1, Math.min(8192, Number(options.maxTokens) || 1024)),
+    stream: true,
+    top_p: Number.isFinite(Number(options.topP)) ? Number(options.topP) : 0.95,
+    top_k: Number.isFinite(Number(options.topK)) ? Number(options.topK) : 40,
+    min_p: Number.isFinite(Number(options.minP)) ? Number(options.minP) : 0.05,
+    repeat_penalty: Number.isFinite(Number(options.repeatPenalty)) ? Number(options.repeatPenalty) : 1.1,
+    seed: Number.isInteger(Number(options.seed)) ? Number(options.seed) : undefined,
+  });
+
+  return await new Promise((resolve, reject) => {
+    let finished = false;
+    let content = "";
+    let reasoning = "";
+    let usage = null;
+    let timings = null;
+    let finishReason = null;
+    let buffer = "";
+    let cancelTimer = null;
+
+    const complete = (result) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(cancelTimer);
+      resolve(result);
+    };
+    const fail = (err) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(cancelTimer);
+      reject(err);
+    };
+
+    const request = http.request({
+      hostname: "127.0.0.1",
+      port: PORT_LLM,
+      path: "/v1/chat/completions",
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(requestData),
+      },
+      agent: llmHttpAgent,
+    }, (clientRes) => {
+      if (clientRes.statusCode < 200 || clientRes.statusCode >= 300) {
+        let errorBody = "";
+        clientRes.setEncoding("utf8");
+        clientRes.on("data", (chunk) => { errorBody += chunk; });
+        clientRes.on("end", () => {
+          let message = `Text backend returned HTTP ${clientRes.statusCode}`;
+          try { message = JSON.parse(errorBody || "{}").error?.message || message; } catch (_) {}
+          fail(new Error(message));
+        });
+        return;
+      }
+
+      clientRes.setEncoding("utf8");
+      clientRes.on("data", (chunk) => {
+        buffer += chunk;
+        let match = buffer.match(/\r?\n\r?\n/);
+        while (match) {
+          const block = buffer.slice(0, match.index);
+          buffer = buffer.slice(match.index + match[0].length);
+          const dataLine = block.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n").trim();
+          match = buffer.match(/\r?\n\r?\n/);
+          if (!dataLine || dataLine === "[DONE]") continue;
+          let event;
+          try { event = JSON.parse(dataLine); } catch (_) { continue; }
+          const choice = event.choices?.[0];
+          const token = typeof choice?.delta?.content === "string" ? choice.delta.content : "";
+          const thinking = typeof choice?.delta?.reasoning_content === "string" ? choice.delta.reasoning_content : "";
+          if (token) {
+            content += token;
+            callbacks.onDelta?.(token, content);
+          }
+          if (thinking) {
+            reasoning += thinking;
+            callbacks.onReasoning?.(reasoning);
+          }
+          if (choice?.finish_reason) finishReason = choice.finish_reason;
+          if (event.usage) usage = event.usage;
+          if (event.timings) timings = event.timings;
+        }
+      });
+      clientRes.on("end", () => complete({ content, reasoning, usage, timings, finishReason, webSources: webAugmentation.webSources }));
+      clientRes.on("error", fail);
+    });
+
+    request.on("error", fail);
+    request.write(requestData);
+    request.end();
+
+    // Cancelling the job in the UI must stop the model, not only the display.
+    cancelTimer = setInterval(() => {
+      if (callbacks.isCancelled?.()) {
+        request.destroy(new Error("Generation cancelled"));
+        fail(new Error("Generation cancelled"));
+      }
+    }, 250);
+    cancelTimer.unref?.();
+  });
+}
+
+const chatJobs = createChatJobManager({
+  generate: generateChatJobAnswer,
+  saveConversation: (conversation) => saveChatConversation(conversation),
+});
+
 async function handleRequest(req, res) {
   for (const [name, value] of Object.entries(networkSecurity.securityHeaders())) {
     res.setHeader(name, value);
@@ -10919,64 +11113,6 @@ async function retryLowerContext() {
   await runExclusiveLlmOperation(() => startLlm(newSettings));
 }
 
-function getMessageText(content) {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content.map((item) => {
-      if (typeof item === "string") return item;
-      if (typeof item?.text === "string") return item.text;
-      if (typeof item?.content === "string") return item.content;
-      return "";
-    }).join("\n");
-  }
-  if (content && typeof content === "object") {
-    if (typeof content.text === "string") return content.text;
-    if (typeof content.content === "string") return content.content;
-  }
-  return "";
-}
-
-function getLastUserQuery(messages) {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i]?.role === "user") {
-      return getMessageText(messages[i].content).trim();
-    }
-  }
-  return "";
-}
-
-async function augmentMessagesWithWebSearch(messages, body) {
-  if (body.useWeb !== true && body.use_web !== true) {
-    return { messages, webSources: [], webContext: "" };
-  }
-  const query = String(body.webQuery || body.query || getLastUserQuery(messages) || "").trim();
-  if (!query) return { messages, webSources: [], webContext: "" };
-
-  const result = await comprehensiveWebSearch(query, {
-    timeFilter: body.timeFilter || body.time_filter || "any",
-    resultLimit: body.webResultLimit || 5,
-    fetchLimit: body.webFetchLimit || 3,
-    cacheDir: WEB_SEARCH_CACHE,
-  });
-  if (!result.context || !result.sources.length) {
-    return { messages, webSources: [], webContext: "" };
-  }
-  let insertAt = 0;
-  while (insertAt < messages.length && messages[insertAt]?.role === "system") {
-    insertAt += 1;
-  }
-  const augmentedMessages = [
-    ...messages.slice(0, insertAt),
-    { role: "user", content: result.context },
-    ...messages.slice(insertAt),
-  ];
-  return {
-    messages: augmentedMessages,
-    webSources: result.sources,
-    webContext: result.context,
-  };
-}
-
 async function doLlmChat(req, res, body, retryCount = 0) {
   try {
     const isStream = body.stream === true;
@@ -11328,6 +11464,48 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
     await doLlmChat(req, res, body);
     return;
+  }
+
+  // POST /api/chat/jobs — start an answer that survives a closed tab.
+  if (req.url === "/api/chat/jobs" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    if (messages.length === 0) return json(res, 400, { ok: false, error: "A chat message is required." });
+    const conversation = body.conversation && typeof body.conversation === "object" ? body.conversation : {};
+    const conversationId = String(body.conversationId || conversation.id || "");
+    if (!conversationId) return json(res, 400, { ok: false, error: "A conversation id is required." });
+    const job = chatJobs.start({ conversationId, conversation, messages, options: body.options || {} });
+    chatJobs.prune();
+    console.log(`  [api] Chat job started: ${job.id} (${conversationId})`);
+    return json(res, 202, { ok: true, job });
+  }
+
+  // GET /api/chat/jobs?conversationId=… — the job to reattach to after a reload.
+  if (req.url.startsWith("/api/chat/jobs?") && req.method === "GET") {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const conversationId = parsed.searchParams.get("conversationId") || "";
+    const job = chatJobs.findByConversation(conversationId);
+    return json(res, 200, { ok: true, job });
+  }
+
+  if (req.url === "/api/chat/jobs" && req.method === "GET") {
+    return json(res, 200, { ok: true, jobs: chatJobs.list() });
+  }
+
+  const chatJobCancel = req.url.match(/^\/api\/chat\/jobs\/([A-Za-z0-9_]+)\/cancel$/);
+  if (chatJobCancel && req.method === "POST") {
+    const job = chatJobs.cancel(chatJobCancel[1]);
+    if (!job) return json(res, 404, { ok: false, error: "This answer is no longer on the server." });
+    return json(res, 200, { ok: true, job });
+  }
+
+  const chatJobMatch = req.url.match(/^\/api\/chat\/jobs\/([A-Za-z0-9_]+)$/);
+  if (chatJobMatch && req.method === "GET") {
+    const job = chatJobs.get(chatJobMatch[1]);
+    if (!job) return json(res, 404, { ok: false, error: "This answer is no longer on the server." });
+    return json(res, 200, { ok: true, job });
   }
 
   // POST /api/llm/extract-pdf — read a PDF's text layer on this machine.
@@ -12186,6 +12364,23 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 
   // ── Backup & Restore ─────────────────────────────────────────────────────
+  // GET/POST /api/settings/ui — settings that must survive a closed browser,
+  // another browser or a copied studio folder.
+  if (req.url === "/api/settings/ui" && req.method === "GET") {
+    return json(res, 200, { ok: true, settings: uiSettingsStore.readUiSettings(ROOT) });
+  }
+  if (req.url === "/api/settings/ui" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const settings = uiSettingsStore.writeUiSettings(ROOT, body.settings || body);
+      return json(res, 200, { ok: true, settings });
+    } catch (err) {
+      console.error("  [api] Failed to save UI settings:", err);
+      return json(res, 500, { ok: false, error: `Could not save your settings. ${err.message || err}` });
+    }
+  }
+
   // GET /api/backup/info — what a backup would contain, per scope
   if (req.url === "/api/backup/info" && req.method === "GET") {
     try {
@@ -12196,11 +12391,35 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
-  // GET /api/backup/export?scope=config|workspace — download a .tar.gz backup
+  // POST /api/backup/export — same archive, plus the live browser settings.
+  if (req.url.startsWith("/api/backup/export") && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const scope = ["config", "workspace", "everything"].includes(body.scope) ? body.scope : "config";
+      const uiSettings = body.uiSettings && typeof body.uiSettings === "object" ? body.uiSettings : null;
+      const archive = createBackup(ROOT, { scope, uiSettings });
+      console.log(`  [api] Backup exported (${scope}): ${archive.fileCount} file(s), ${formatBytes(archive.archiveBytes)}`);
+      res.writeHead(200, {
+        "Content-Type": "application/gzip",
+        "Content-Length": archive.buffer.length,
+        "Content-Disposition": `attachment; filename="${archive.filename}"`,
+        "X-Backup-Files": String(archive.fileCount),
+        "Cache-Control": "no-store",
+      });
+      return res.end(archive.buffer);
+    } catch (err) {
+      console.error("  [api] Backup export failed:", err);
+      return json(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // GET /api/backup/export?scope=config|workspace|everything — download a .tar.gz backup
   if (req.url.startsWith("/api/backup/export") && req.method === "GET") {
     try {
       const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-      const scope = parsed.searchParams.get("scope") === "workspace" ? "workspace" : "config";
+      const requestedScope = parsed.searchParams.get("scope");
+      const scope = ["config", "workspace", "everything"].includes(requestedScope) ? requestedScope : "config";
       const archive = createBackup(ROOT, { scope });
       console.log(`  [api] Backup exported (${scope}): ${archive.fileCount} file(s), ${formatBytes(archive.archiveBytes)}`);
       res.writeHead(200, {

@@ -4,6 +4,54 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.60.0] — 2026-12-13
+
+### Everyday use: one-file backup, a durable history, resume and first steps
+
+- **One file holds the whole studio.** Settings > Backup now offers
+  **Everything for a new copy**: conversations, settings, interface preferences
+  and the model list (model weights stay out). A real click in the browser
+  produced `ai-studio-backup-everything-2026-12-13_09-33-56.tar.gz`
+  (12,906 bytes, 53 files, 9 models listed). The same Settings screen restored
+  it on a copy at `/tmp/studio-copy`: **53 file(s) restored** and 5 interface
+  settings applied. All **42/42** conversation files had the same SHA-256 on
+  both sides; the combined digest was `11eb6ef5…` before and after. The
+  restored settings file was byte-identical to its archive entry
+  (`ada14aa0…`): theme dark, language fr, font 18, dismissed guide. Proof:
+  `shots/backup-settings-1.60.png`, `shots/backup-restored-copy-1.60.png`,
+  `shots/backup-everything-1.60.tar.gz`.
+- **History actions survive a server restart.** In the real conversation
+  panel, a message-only search (`tomates cerises`) returned one row. A title
+  was renamed to **Jardin d'ete**, pinned, and another conversation was deleted
+  after the confirmation dialog. After a server restart the file
+  `chat_ui_jardin.json` still had `title: "Jardin d'ete"` and `pinned: true`
+  and came first; `chat_ui_courses.json` was gone and the UI no longer listed
+  it. The panel rows now inherit the studio font instead of an unavailable
+  system Arial, so titles and search passages are visible on a machine with no
+  desktop fonts. Proof: `shots/history-pin-1.60.png`.
+- **A closed tab does not lose the answer.** A 400-word story request was
+  generating on the server (**227 characters** already written) when the
+  browser tab was really closed. The detached job kept going for **10.0 s**
+  after the close and finished at **1,939 characters**. A new browser, opened
+  on the same studio, searched for `lighthouse`, opened the conversation and
+  showed the whole answer: **1,939 characters, exactly equal to the server
+  text**. Proof: `shots/tab-restore-1.60.png`.
+- **First steps, five lines, once.** The card showed in French with exactly
+  **5 lines**, a **Ne plus afficher** button, model and chat shortcuts. The
+  click saved `firstStepsDismissed: true` on the server; after a server restart
+  the card count was **0**. Its buttons now sit above the power button instead
+  of under it. Proof: `shots/first-steps-1.60.png`.
+
+### Checks
+
+- `npm test`: **514/514** pass, including a new test that an unchanged settings
+  save keeps the file bytes and `savedAt` (so a restored copy keeps the archive
+  SHA).
+- Frontend build: pass.
+- Not tested: Windows and macOS for real, a physical USB stick, or a second
+  physical PC. The browser runs used headless Chromium on Linux; the copy lived
+  at `/tmp/studio-copy` on the same machine.
+
 ## [1.59.0] — 2026-12-13
 
 ### A first run that explains itself, and a chat that lasts

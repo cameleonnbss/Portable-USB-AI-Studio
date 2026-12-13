@@ -1,0 +1,226 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * Server-side chat jobs. A closed tab must not throw away a long answer: the
+ * server keeps generating, stores the partial text, and saves the finished
+ * reply into app/chat-history. When the tab comes back, the client asks for the
+ * job of the conversation and shows the text that already exists.
+ */
+
+const MAX_JOBS = 60;
+const MAX_CONTENT_CHARS = 4 * 1024 * 1024;
+
+function copyStats(stats) {
+  return stats && typeof stats === "object" ? { ...stats } : null;
+}
+
+function publicSnapshot(job) {
+  return {
+    id: job.id,
+    conversationId: job.conversationId,
+    status: job.status,
+    content: job.content,
+    reasoning: job.reasoning,
+    tokens: job.tokens,
+    startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
+    finishedAt: job.finishedAt,
+    error: job.error || "",
+    finishReason: job.finishReason || null,
+    generationStats: copyStats(job.generationStats),
+    webSources: Array.isArray(job.webSources) ? job.webSources : [],
+    saved: Boolean(job.saved),
+  };
+}
+
+function assistantMessage(job) {
+  return {
+    role: "assistant",
+    content: job.content,
+    ...(job.reasoning ? { reasoning: job.reasoning } : {}),
+    ...(job.generationStats ? { generationStats: copyStats(job.generationStats) } : {}),
+    ...(job.webSources.length ? { webSources: job.webSources } : {}),
+  };
+}
+
+/**
+ * @param {object} options
+ * @param {(payload: object, callbacks: object) => Promise<object>} options.generate
+ * @param {(conversation: object) => object} options.saveConversation
+ * @param {() => number} [options.now]
+ * @param {() => string} [options.idFactory]
+ */
+function createChatJobManager({ generate, saveConversation, now = Date.now, idFactory } = {}) {
+  if (typeof generate !== "function") throw new Error("A generate function is required.");
+  if (typeof saveConversation !== "function") throw new Error("A saveConversation function is required.");
+
+  const jobs = new Map();
+  const createId = idFactory || (() => `job_${now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+
+  function prune() {
+    if (jobs.size <= MAX_JOBS) return;
+    const finished = [...jobs.values()]
+      .filter((job) => job.status !== "running" && job.status !== "starting")
+      .sort((a, b) => (a.finishedAt || a.updatedAt) - (b.finishedAt || b.updatedAt));
+    while (jobs.size > MAX_JOBS && finished.length > 0) {
+      jobs.delete(finished.shift().id);
+    }
+  }
+
+  function complete(job, result) {
+    const snapshot = result && typeof result === "object" ? result : {};
+    const content = String(snapshot.content || job.content || "").slice(0, MAX_CONTENT_CHARS);
+    job.content = content;
+    job.reasoning = String(snapshot.reasoning || job.reasoning || "").slice(0, MAX_CONTENT_CHARS);
+    job.finishReason = snapshot.finishReason || null;
+    job.webSources = Array.isArray(snapshot.webSources) ? snapshot.webSources : job.webSources;
+    const timings = snapshot.timings || {};
+    job.generationStats = {
+      status: "complete",
+      tokens: Number(timings.predicted_n) || job.tokens,
+      seconds: (now() - job.startedAt) / 1000,
+      finishReason: job.finishReason,
+      truncated: job.finishReason === "length",
+    };
+    if (snapshot.usage) job.usage = snapshot.usage;
+    job.status = "done";
+    job.finishedAt = now();
+    job.updatedAt = job.finishedAt;
+    const conversation = {
+      ...job.conversation,
+      messages: [...(Array.isArray(job.conversation.messages) ? job.conversation.messages : []), assistantMessage(job)],
+      timestamp: job.finishedAt,
+    };
+    try {
+      const saved = saveConversation(conversation);
+      job.conversation = saved && typeof saved === "object" ? saved : conversation;
+      job.saved = true;
+    } catch (err) {
+      job.saved = false;
+      job.saveError = err.message || String(err);
+    }
+  }
+
+  /**
+   * Start a job and return its id at once. The generation runs after the
+   * response, so the caller never owns the lifetime of the answer.
+   */
+  function start(payload = {}) {
+    const id = createId();
+    const startedAt = now();
+    const job = {
+      id,
+      conversationId: String(payload.conversationId || payload.conversation?.id || ""),
+      conversation: payload.conversation && typeof payload.conversation === "object" ? payload.conversation : {},
+      messages: Array.isArray(payload.messages) ? payload.messages : [],
+      options: payload.options && typeof payload.options === "object" ? payload.options : {},
+      status: "starting",
+      content: "",
+      reasoning: "",
+      tokens: 0,
+      webSources: [],
+      startedAt,
+      updatedAt: startedAt,
+      finishedAt: null,
+      error: "",
+      finishReason: null,
+      generationStats: null,
+      saved: false,
+      control: { cancelled: false },
+    };
+    jobs.set(id, job);
+
+    const run = async () => {
+      job.status = "running";
+      job.updatedAt = now();
+      try {
+        const result = await generate(
+          {
+            id,
+            conversationId: job.conversationId,
+            messages: job.messages,
+            options: job.options,
+          },
+          {
+            isCancelled: () => job.control.cancelled,
+            onDelta: (text, fullText) => {
+              if (job.control.cancelled) return;
+              if (typeof fullText === "string") job.content = fullText.slice(0, MAX_CONTENT_CHARS);
+              else if (typeof text === "string") job.content = (job.content + text).slice(0, MAX_CONTENT_CHARS);
+              job.tokens += 1;
+              job.updatedAt = now();
+            },
+            onReasoning: (fullReasoning) => {
+              if (job.control.cancelled) return;
+              job.reasoning = String(fullReasoning || "").slice(0, MAX_CONTENT_CHARS);
+              job.updatedAt = now();
+            },
+            onWebSources: (sources) => {
+              if (Array.isArray(sources)) job.webSources = sources;
+            },
+          },
+        );
+        if (job.control.cancelled) {
+          job.status = "cancelled";
+          job.finishedAt = now();
+          job.updatedAt = job.finishedAt;
+          return;
+        }
+        complete(job, result);
+      } catch (err) {
+        if (job.control.cancelled) {
+          job.status = "cancelled";
+        } else {
+          job.status = "error";
+          job.error = err?.message || String(err);
+        }
+        job.finishedAt = now();
+        job.updatedAt = job.finishedAt;
+      }
+    };
+
+    // Detached on purpose: the HTTP response returns before this promise does.
+    Promise.resolve().then(run);
+    return { id, startedAt, status: job.status };
+  }
+
+  function get(id) {
+    const job = jobs.get(String(id || ""));
+    return job ? publicSnapshot(job) : null;
+  }
+
+  function findByConversation(conversationId) {
+    const wanted = String(conversationId || "");
+    if (!wanted) return null;
+    let found = null;
+    for (const job of jobs.values()) {
+      if (job.conversationId !== wanted) continue;
+      if (!found || job.startedAt >= found.startedAt) found = job;
+    }
+    return found ? publicSnapshot(found) : null;
+  }
+
+  function cancel(id) {
+    const job = jobs.get(String(id || ""));
+    if (!job) return null;
+    if (job.status === "running" || job.status === "starting") {
+      job.control.cancelled = true;
+      job.status = "cancelled";
+      job.finishedAt = now();
+      job.updatedAt = job.finishedAt;
+    }
+    return publicSnapshot(job);
+  }
+
+  function list() {
+    return [...jobs.values()]
+      .sort((a, b) => b.startedAt - a.startedAt)
+      .map(publicSnapshot);
+  }
+
+  return { start, get, findByConversation, cancel, list, prune };
+}
+
+module.exports = { createChatJobManager, MAX_JOBS, publicSnapshot };
