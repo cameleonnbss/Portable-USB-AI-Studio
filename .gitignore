@@ -52,3 +52,7 @@ app/agent/
 
 # Local screenshots from UI checks
 shots/
+
+# Installation reports and cleanup trash are runtime files
+app/reports/
+app/cleanup-trash/

@@ -21,9 +21,12 @@ import {
   stopLlm,
   testCloudConnection,
   extractPdfText,
+  downloadLlmModel,
+  getGenerationMemoryCheck,
 } from "../services/api";
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
+import GuidedModels from "./GuidedModels";
 import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import {
@@ -298,6 +301,7 @@ function TextChat({
   const [editingIndex, setEditingIndex] = useState(null);
   const [generationElapsed, setGenerationElapsed] = useState(0);
   const [showConversationPanel, setShowConversationPanel] = useState(false);
+  const [guidedOpen, setGuidedOpen] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef(null);
   const [useWebSearch, setUseWebSearch] = useState(false);
@@ -1347,6 +1351,31 @@ function TextChat({
     }
   };
 
+  const handleCleanupChanged = async () => {
+    try {
+      const list = await listLlmConversations();
+      setConversations(list);
+      if (activeConversationId && !list.some((conversation) => conversation.id === activeConversationId)) {
+        setActiveConversationId(null);
+        setMessages([]);
+      }
+    } catch (_) {}
+  };
+
+  const handleGuidedDownload = async (model) => {
+    try {
+      await downloadLlmModel(model.downloadUrl, model.filename);
+      setGuidedOpen(false);
+      await showAlert({
+        title: "Download started",
+        message: `${model.label} is downloading. Follow the progress in Model Manager, then load it and send your message again.`,
+      });
+      onNavigate?.("models");
+    } catch (err) {
+      await showAlert({ title: "Download failed", message: err.message || String(err), danger: true });
+    }
+  };
+
   const sendFirstMessage = async () => {
     const prompt = "Hello! Please introduce yourself in two sentences and tell me what you can help me with.";
     if (cloudActive) return sendCloudMessage(prompt);
@@ -1412,7 +1441,11 @@ function TextChat({
     const hasAttachments = attachments.length > 0;
     if ((!text && !hasAttachments) || isBusy || attachmentReading) return;
     if (cloudActive) return sendCloudMessage(text);
-    if (!status.ready) return;
+    if (!status.ready) {
+      // No model yet: show the three-model shelf instead of a dead send button.
+      setGuidedOpen(true);
+      return;
+    }
     if (chatSettings.model && status.settings?.model && chatSettings.model !== status.settings.model) {
       showAlert({
         title: "Model Not Loaded",
@@ -1420,6 +1453,24 @@ function TextChat({
         danger: true,
       });
       return;
+    }
+
+    // A local generation must not start on a machine that cannot hold the
+    // model. A two-line plan is shown before any text is written.
+    try {
+      const memory = await getGenerationMemoryCheck(conversationModel, chatSettings.contextSize || textSettings?.contextSize || 0);
+      if (memory.warning) {
+        const proceed = await showConfirm({
+          title: tr("Low memory"),
+          message: `${tr("This model needs about")} ${memory.requiredLabel} ${tr("of memory, but only")} ${memory.availableLabel} ${tr("is free.")}\n\n${(memory.steps || []).map((step) => tr(step)).join("\n")}`,
+          confirmLabel: tr("Continue anyway"),
+          cancelLabel: tr("Cancel"),
+          danger: true,
+        });
+        if (!proceed) return;
+      }
+    } catch (_) {
+      // A failed preflight must not block a send; the server still reports OOM.
     }
 
     let convId = activeConversationId;
@@ -2572,8 +2623,8 @@ function TextChat({
                     handleSend();
                   }
                 }}
-                placeholder={editingIndex !== null ? "Edit your message, then press Enter..." : cloudActive ? "Message the API model... (Shift+Enter for new line)" : status.ready ? "Message your local model... (Shift+Enter for new line)" : "Choose a model or API above to begin"}
-                disabled={(!status.ready && !cloudActive) || isBusy}
+                placeholder={editingIndex !== null ? "Edit your message, then press Enter..." : cloudActive ? "Message the API model... (Shift+Enter for new line)" : status.ready ? "Message your local model... (Shift+Enter for new line)" : "Type your first message - the studio will help you choose a model..."}
+                disabled={isBusy}
                 rows={1}
               />
             </div>
@@ -2682,7 +2733,7 @@ function TextChat({
                   <button
                     className="chat-composer-send-btn"
                     onClick={handleSend}
-                    disabled={(!input.trim() && attachments.length === 0) || isBusy || attachmentReading || (!status.ready && !cloudActive)}
+                    disabled={(!input.trim() && attachments.length === 0) || isBusy || attachmentReading}
                     title="Send message"
                   >
                     <Send size={17} />
@@ -2722,8 +2773,19 @@ function TextChat({
           onRename={onRenameConversation}
           onDelete={onDeleteConversation}
           onClearAll={onClearConversations}
+          onCleanupChanged={handleCleanupChanged}
+          showConfirm={showConfirm}
+          showAlert={showAlert}
         />
       )}
+      <GuidedModels
+        open={guidedOpen}
+        onClose={() => setGuidedOpen(false)}
+        onLoad={handleModelChange}
+        onDownload={handleGuidedDownload}
+        onOpenModels={() => { setGuidedOpen(false); onNavigate?.("models"); }}
+        showAlert={showAlert}
+      />
     </div>
   );
 }

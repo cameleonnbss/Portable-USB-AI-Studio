@@ -8,8 +8,10 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, MessageSquare, Pencil, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, LoaderCircle, MessageSquare, Pencil, Pin, PinOff, Plus, Search, Trash2, Undo2, X } from "lucide-react";
 import { searchConversations } from "../utils/conversationSearch.mjs";
+import { deleteConversationCleanup, getConversationCleanupCandidates, undoConversationCleanup } from "../services/api";
+import { tr } from "../i18n";
 
 function formatWhen(timestamp) {
   const value = Number(timestamp) || 0;
@@ -42,8 +44,14 @@ export default function ConversationPanel({
   onPin,
   onDelete,
   onClearAll,
+  onCleanupChanged,
+  showConfirm = async () => false,
+  showAlert = async () => {},
 }) {
   const [query, setQuery] = useState("");
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [undoToken, setUndoToken] = useState("");
+  const [lastDeleted, setLastDeleted] = useState(0);
   const [renamingId, setRenamingId] = useState(null);
   const [draft, setDraft] = useState("");
   const renameRef = useRef(null);
@@ -90,6 +98,58 @@ export default function ConversationPanel({
     cancelRename();
   };
 
+  const handleCleanup = async () => {
+    if (cleanupBusy) return;
+    setCleanupBusy(true);
+    try {
+      const payload = await getConversationCleanupCandidates();
+      const count = Number(payload.count) || 0;
+      if (count === 0) {
+        await showAlert({
+          title: tr("Nothing to clean up"),
+          message: tr("No empty conversation and nothing older than 90 days."),
+        });
+        return;
+      }
+      const ok = await showConfirm({
+        title: tr("Clean up conversations"),
+        message: count === 1
+          ? `1 ${tr("conversation will be deleted: empty chats and chats older than 90 days. You can undo right after.")}`
+          : `${count} ${tr("conversations will be deleted: empty chats and chats older than 90 days. You can undo right after.")}`,
+        confirmLabel: `${tr("Delete")} ${count}`,
+        cancelLabel: tr("Cancel"),
+        danger: true,
+      });
+      if (!ok) return;
+      const result = await deleteConversationCleanup(payload.candidates.map((candidate) => candidate.id));
+      if (result.count > 0) {
+        setUndoToken(result.token || "");
+        setLastDeleted(result.count);
+        onCleanupChanged?.();
+      }
+    } catch (err) {
+      await showAlert({ title: tr("Cleanup failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
+  const handleUndoCleanup = async () => {
+    if (!undoToken || cleanupBusy) return;
+    setCleanupBusy(true);
+    try {
+      const result = await undoConversationCleanup(undoToken);
+      setUndoToken("");
+      setLastDeleted(0);
+      await showAlert({ title: tr("Conversations restored"), message: `${result.count} ${tr("conversation(s) came back.")}` });
+      onCleanupChanged?.();
+    } catch (err) {
+      await showAlert({ title: tr("Undo failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
   return (
     <div
       className="chat-conversations-overlay"
@@ -123,6 +183,24 @@ export default function ConversationPanel({
           >
             <Trash2 size={14} /> Clear all
           </button>
+          <button
+            type="button"
+            className="m3-btn m3-btn-outlined"
+            onClick={handleCleanup}
+            disabled={cleanupBusy || busy || conversations.length === 0}
+            title={tr("Delete empty chats and chats older than 90 days, with undo")}
+          >
+            {cleanupBusy ? <LoaderCircle size={14} className="progress-spinner" /> : <Trash2 size={14} />} {tr("Clean up")}
+          </button>
+
+          {undoToken && (
+            <div className="chat-cleanup-undo" role="status">
+              <span>{lastDeleted} {lastDeleted === 1 ? tr("conversation deleted") : tr("conversations deleted")}</span>
+              <button type="button" onClick={handleUndoCleanup} disabled={cleanupBusy}>
+                <Undo2 size={13} /> {tr("Undo")}
+              </button>
+            </div>
+          )}
         </div>
 
         <label className="chat-conversations-search">

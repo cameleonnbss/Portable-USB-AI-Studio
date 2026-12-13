@@ -7,7 +7,7 @@
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
 import { Server, RefreshCw, Square, Play, RotateCcw, AlertTriangle, LoaderCircle, Trash2, ShieldCheck, CheckCircle2, XCircle } from "lucide-react";
-import { getServerStatus, stopLlm, startLlm, getInstallCheck } from "../services/api";
+import { getServerStatus, stopLlm, startLlm, createInstallReport } from "../services/api";
 
 const KIND_COLOR = {
   llm: "#1976d2",
@@ -55,7 +55,7 @@ function ServerTab({ showAlert = async () => {} }) {
   const handleInstallCheck = async () => {
     setInstallBusy(true);
     try {
-      const report = await getInstallCheck();
+      const report = await createInstallReport();
       setInstallReport(report);
     } catch (err) {
       showAlert({ title: "Installation check failed", message: err.message || String(err), danger: true });
@@ -115,7 +115,7 @@ function ServerTab({ showAlert = async () => {} }) {
         </button>
         <button className="m3-btn m3-btn-filled" onClick={handleInstallCheck} disabled={installBusy} style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {installBusy ? <LoaderCircle size={14} className="progress-spinner" /> : <ShieldCheck size={15} />}
-          {installBusy ? "Checking…" : "Verify installation"}
+          {installBusy ? "Checking…" : tr("Verify installation")}
         </button>
         <span style={{ fontSize: 12, color: "var(--md-sys-color-on-surface-variant)" }}>
           {loading && !status ? "Loading…" : error ? "Cannot reach the local server." : ready ? "At least one runtime is online." : "No runtime is currently running."}
@@ -133,6 +133,29 @@ function ServerTab({ showAlert = async () => {} }) {
           </div>
           <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--md-sys-color-on-surface-variant)" }}>{installReport.summary}</p>
           <div style={{ fontSize: 11, color: "var(--md-sys-color-outline)", wordBreak: "break-all", marginBottom: 10 }}>{installReport.root} · {installReport.platform}/{installReport.arch} · {installReport.freeSize} free</div>
+          {installReport.reportName && (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10, fontSize: 11.5 }}>
+              <span style={{ color: "var(--md-sys-color-on-surface-variant)", wordBreak: "break-all" }}>{installReport.reportPath}</span>
+              <button
+                type="button"
+                className="m3-btn m3-btn-outlined"
+                style={{ height: 26, fontSize: 11 }}
+                onClick={() => {
+                  const blob = new Blob([installReport.reportText || ""], { type: "text/plain;charset=utf-8" });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = installReport.reportName;
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                  setTimeout(() => URL.revokeObjectURL(url), 3000);
+                }}
+              >
+                {tr("Download .txt report")}
+              </button>
+            </div>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 8 }}>
             {(installReport.checks || []).map((check) => (
               <div key={check.id} style={{ display: "flex", gap: 7, alignItems: "flex-start", padding: "7px 9px", borderRadius: 8, background: "var(--md-sys-color-surface-container)" }}>

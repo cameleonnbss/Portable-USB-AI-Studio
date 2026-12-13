@@ -4,6 +4,41 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.61.0] — 2026-12-13
+
+### First model: a guided shelf, a real check, a memory warning, a clean history
+
+- **Guided model shelf.** Sending a first message with no model loaded now opens
+  three cards instead of doing nothing. The disk size comes from the real file
+  (`468.6 MB` for Qwen2.5 0.5B, `1.0 GB` for 1.5B), memory need is model + 25 %
+  with a 2/4 GB floor, and speed is shown only from a recorded benchmark: two
+  real CPU measurements gave **56.4 tokens/s** (0.5B) and **22.9 tokens/s**
+  (1.5B). SmolLM2, not downloaded, shows **1006.7 MB to download** and no speed.
+  Proof: `shots/guided-models-1.61.png`.
+- **Installation check writes a dated report.** The Server screen now calls
+  `POST /api/install-check/report`, which adds the text-engine port probe and
+  writes `app/reports/installation-2026-12-13_10-00-29.txt`. The file contains
+  the version, folder, platform, **25.4 GB free**, the two models, `[OK]` lines
+  and `Port 10086 is free.` Proof: the report file and the Server screen.
+- **Low memory warning with two steps.** A simulated 4.0 GB need against 1.0 GB
+  free produced the French dialog **Mémoire insuffisante** before any generation,
+  with exactly two instructions: close other apps or pick the 0.5B model; lower
+  the context to 2048 tokens. The unit test feeds simulated memory and checks the
+  two lines. Proof: `shots/memory-warning-1.61.png`.
+- **Clean up with undo.** The Conversations panel gets **Nettoyer**. The
+  confirmation states the number (tested with `1 conversation sera supprimée`),
+  deletion moves files to `app/cleanup-trash/<token>/`, and **Annuler** brings
+  them back. The real test deleted `chat_hist_b.json`, confirmed it missing, then
+  undo restored it with the exact SHA-256 `fa415faa…`. Proof:
+  `shots/cleanup-confirm-1.61.png`, `shots/cleanup-deleted-1.61.png`,
+  `shots/cleanup-restored-1.61.png`.
+
+### Checks
+
+- `npm test`: **528 pass, 0 fail** (14 new tests: 3 guided models, 4 memory
+  preflight, 4 cleanup, 3 installation report/port).
+- `npm run build` in `app/frontend`: success.
+
 ## [1.60.0] — 2026-12-13
 
 ### Everyday use: one-file backup, a durable history, resume and first steps

@@ -9,6 +9,7 @@
  */
 
 const fs = require("fs");
+const net = require("net");
 const path = require("path");
 const { buildPortablePaths } = require("./portable-paths.cjs");
 
@@ -65,7 +66,7 @@ function backendChoice(paths) {
  * @param {string} [options.arch]     Defaults to this process.
  * @param {number|null} [options.freeBytes] Inject for tests; otherwise statfs.
  */
-function checkInstallation({ root, platform = process.platform, arch = process.arch, freeBytes = undefined } = {}) {
+function checkInstallation({ root, platform = process.platform, arch = process.arch, freeBytes = undefined, port = null } = {}) {
   if (!root) throw new Error("root is required");
   const paths = buildPortablePaths(path.resolve(root), platform, arch);
   const checks = [];
@@ -117,6 +118,20 @@ function checkInstallation({ root, platform = process.platform, arch = process.a
       : `${formatBytes(free)} free. At least ${formatBytes(MIN_FREE_BYTES)} is needed.`,
   });
 
+  if (port && Number(port.port) > 0) {
+    const ok = port.free === true || port.usedByStudio === true;
+    add({
+      id: "port",
+      label: "Text engine port",
+      ok,
+      detail: port.free === true
+        ? `Port ${port.port} is free.`
+        : port.usedByStudio === true
+          ? `Port ${port.port} is used by this studio's text engine.`
+          : `Port ${port.port} is busy: ${port.error || "another program holds it"}.`,
+    });
+  }
+
   const writeTargets = [
     ["root", "Studio folder", paths.root],
     ["models-write", "Models folder", paths.llmModels],
@@ -162,4 +177,53 @@ function checkInstallation({ root, platform = process.platform, arch = process.a
   };
 }
 
-module.exports = { checkInstallation, formatBytes, MIN_FREE_BYTES };
+function probeLocalPort(port, host = "127.0.0.1") {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.once("error", (err) => resolve({ port: Number(port), free: false, error: err.code || err.message }));
+    server.listen(Number(port), host, () => {
+      server.close(() => resolve({ port: Number(port), free: true, error: "" }));
+    });
+  });
+}
+
+function stampFor(date) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+}
+
+/** Write the dated text report the Server screen offers for download. */
+function writeInstallReport(report, { root, now = new Date(), version = "" } = {}) {
+  if (!root) throw new Error("root is required");
+  const dir = path.join(root, "app", "reports");
+  fs.mkdirSync(dir, { recursive: true });
+  const base = `installation-${stampFor(now)}`;
+  let name = `${base}.txt`;
+  let filePath = path.join(dir, name);
+  for (let index = 2; fs.existsSync(filePath) && index < 100; index += 1) {
+    name = `${base}-${index}.txt`;
+    filePath = path.join(dir, name);
+  }
+
+  const lines = [
+    "Portable AI Studio - installation report",
+    `Version: ${version || "unknown"}`,
+    `Date: ${now.toISOString()}`,
+    `Folder: ${report.root}`,
+    `Platform: ${report.platform}/${report.arch}`,
+    `Summary: ${report.summary}`,
+    `Free space: ${report.freeSize}`,
+    `Text models: ${report.models?.count || 0}${report.models?.names?.length ? ` (${report.models.names.join(", ")})` : ""}`,
+    ...(report.checks || []).filter((check) => check.id === "port").map((check) => `Port: ${check.detail}`),
+    "",
+    "Checks:",
+    ...(report.checks || []).map((check) => `${check.ok ? "[OK]" : "[!!]"} ${check.label}: ${check.detail}`),
+    "",
+  ];
+  const text = lines.join("\n");
+  fs.writeFileSync(filePath, text, "utf8");
+  return { ok: true, name, path: filePath, text, createdAt: now.toISOString() };
+}
+
+module.exports = { checkInstallation, formatBytes, MIN_FREE_BYTES, probeLocalPort, writeInstallReport };

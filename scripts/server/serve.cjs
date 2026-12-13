@@ -43,7 +43,10 @@ const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
 const { planDownloadSpace, diskSpaceError } = require("./disk-space.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
-const { checkInstallation } = require("./install-check.cjs");
+const { checkInstallation, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
+const guidedModelsLib = require("./guided-models.cjs");
+const memoryPreflight = require("./memory-preflight.cjs");
+const conversationCleanup = require("./conversation-cleanup.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
@@ -205,6 +208,7 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
 }
 
 const CHAT_HISTORY = path.join(ROOT, "app", "chat-history");
+const CLEANUP_TRASH = path.join(ROOT, "app", "cleanup-trash");
 const MAX_CHAT_CONVERSATIONS = 100;
 if (!fs.existsSync(CHAT_HISTORY)) {
   fs.mkdirSync(CHAT_HISTORY, { recursive: true });
@@ -4779,6 +4783,16 @@ function addCleanupCandidate(candidates, id, targetPath, reason, options = {}) {
     reason,
     sizeBytes,
     size: formatBytes(sizeBytes),
+  });
+}
+
+async function buildInstallationReport() {
+  const preferred = PREFERRED_LLM_PORT;
+  const probe = await probeLocalPort(preferred);
+  const usedByStudio = Boolean(llmProc) && Number(PORT_LLM) === Number(preferred);
+  return checkInstallation({
+    root: ROOT,
+    port: { port: preferred, free: probe.free, usedByStudio, error: probe.error },
   });
 }
 
@@ -10429,7 +10443,25 @@ async function handleRequest(req, res) {
   // ── Management API ────────────────────────────────────────────────────────
   // GET /api/install-check — clear report for a copied USB folder.
   if (req.url === "/api/install-check" && req.method === "GET") {
-    return json(res, 200, checkInstallation({ root: ROOT }));
+    return json(res, 200, await buildInstallationReport());
+  }
+
+  // POST /api/install-check/report — run the check and write a dated .txt file.
+  if (req.url === "/api/install-check/report" && req.method === "POST") {
+    try {
+      const report = await buildInstallationReport();
+      const written = writeInstallReport(report, { root: ROOT, version: STUDIO_VERSION });
+      return json(res, 200, {
+        ...report,
+        ok: report.ok && written.ok,
+        reportName: written.name,
+        reportPath: written.path,
+        reportText: written.text,
+        reportCreatedAt: written.createdAt,
+      });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
   }
 
   // GET /api/health
@@ -10721,6 +10753,37 @@ async function handleRequest(req, res) {
     }
   }
 
+  if (req.url === "/api/chat/cleanup/candidates" && req.method === "GET") {
+    const candidates = conversationCleanup.findConversationCandidates(CHAT_HISTORY);
+    return json(res, 200, { ok: true, count: candidates.length, candidates });
+  }
+
+  if (req.url === "/api/chat/cleanup/delete" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const result = conversationCleanup.deleteConversationsWithUndo(
+        CHAT_HISTORY,
+        CLEANUP_TRASH,
+        Array.isArray(body.ids) ? body.ids : []
+      );
+      return json(res, 200, result);
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/chat/cleanup/undo" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const result = conversationCleanup.undoConversationCleanup(CHAT_HISTORY, CLEANUP_TRASH, body.token);
+      return json(res, 200, result);
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
   if (req.url === "/api/llm/clear-conversations" && req.method === "POST") {
     try {
       const removed = clearChatConversations();
@@ -10729,6 +10792,37 @@ async function handleRequest(req, res) {
       console.error("  [api] Failed to clear chat conversations:", err);
       return json(res, 500, { ok: false, error: err.message || String(err) });
     }
+  }
+
+  if (req.url === "/api/llm/guided-models" && req.method === "GET") {
+    const models = getLlmModels();
+    const guided = guidedModelsLib.buildGuidedModels({ modelsFolder: LLM_MODELS, installedModels: models });
+    return json(res, 200, {
+      ok: true,
+      models: guided,
+      hardware: {
+        totalBytes: os.totalmem(),
+        availableBytes: memoryPreflight.readAvailableMemoryBytes(),
+        totalLabel: guidedModelsLib.formatBytes(os.totalmem()),
+      },
+    });
+  }
+
+  if (req.url === "/api/llm/memory-check" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const filename = path.basename(String(body.model || llmSettings.model || ""));
+    const modelPath = path.join(LLM_MODELS, filename);
+    if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
+      return json(res, 404, { ok: false, error: "Choose a downloaded model before checking memory." });
+    }
+    const stats = fs.statSync(modelPath);
+    const result = memoryPreflight.checkGenerationMemory({
+      modelBytes: stats.size,
+      availableBytes: memoryPreflight.readAvailableMemoryBytes(),
+      contextSize: Number(body.contextSize) || Number(llmSettings.contextSize) || 4096,
+    });
+    return json(res, 200, { ...result, ok: true, fits: !result.warning, model: filename });
   }
 
   if (req.url === "/api/llm/models" && req.method === "GET") {

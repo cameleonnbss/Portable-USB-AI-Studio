@@ -104,6 +104,11 @@ export async function getInstallCheck() {
   return await readJsonResponse(res, "The local server returned an invalid installation report.");
 }
 
+export async function createInstallReport() {
+  const res = await fetch("/api/install-check/report", { method: "POST" });
+  return await readJsonResponse(res, "The local server returned an invalid installation report.");
+}
+
 export async function getHealth() {
   try {
     const res = await fetch("/api/health");
@@ -143,6 +148,29 @@ export async function cleanupCandidates(ids) {
     body: JSON.stringify({ ids }),
   });
   return await readJsonResponse(res, "The local server returned invalid cleanup data.");
+}
+
+export async function getConversationCleanupCandidates() {
+  const res = await fetch("/api/chat/cleanup/candidates");
+  return await readJsonResponse(res, "The local server returned invalid conversation cleanup data.");
+}
+
+export async function deleteConversationCleanup(ids) {
+  const res = await fetch("/api/chat/cleanup/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid conversation cleanup data.");
+}
+
+export async function undoConversationCleanup(token) {
+  const res = await fetch("/api/chat/cleanup/undo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid conversation cleanup data.");
 }
 
 // ── Backup & Restore ──────────────────────────────────────────────────────────
@@ -536,6 +564,20 @@ export async function listLlmModels() {
   const res = await fetch("/api/llm/models");
   const data = await readJsonResponse(res, "The local server returned invalid text model data.");
   return (data.models || []).map(normalizeModel);
+}
+
+export async function getGuidedModels() {
+  const res = await fetch("/api/llm/guided-models");
+  return await readJsonResponse(res, "The local server returned invalid model guidance.");
+}
+
+export async function getGenerationMemoryCheck(model, contextSize = 0) {
+  const res = await fetch("/api/llm/memory-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model, contextSize }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid memory data.");
 }
 
 export async function listLlmConversations() {

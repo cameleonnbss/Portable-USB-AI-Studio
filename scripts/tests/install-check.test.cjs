@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { checkInstallation } = require("../server/install-check.cjs");
+const { checkInstallation, writeInstallReport, probeLocalPort } = require("../server/install-check.cjs");
 
 function makeStudio() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-install-check-"));
@@ -60,6 +60,49 @@ test("a missing backend and model fail with a clear report", () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the dated report is written and names the space, the models and the port", () => {
+  const root = makeStudio();
+  try {
+    const report = checkInstallation({
+      root,
+      platform: "linux",
+      arch: "x64",
+      freeBytes: 2 * 1024 ** 3,
+      port: { port: 10086, free: true, usedByStudio: false },
+    });
+    assert.equal(report.ok, true, report.summary);
+    assert.equal(report.checks.find((check) => check.id === "port").ok, true);
+    const written = writeInstallReport(report, { root, now: new Date("2026-12-13T10:20:30Z"), version: "1.61.0" });
+    assert.match(written.name, /^installation-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/);
+    const text = fs.readFileSync(written.path, "utf8");
+    assert.match(text, /Version: 1\.61\.0/);
+    assert.match(text, /Free space: 2\.0 GB/);
+    assert.match(text, /Text models: 1 \(qwen2\.5-0\.5b\.gguf\)/);
+    assert.match(text, /Port 10086 is free/);
+    assert.match(text, /\[OK\] Text backend/);
+    assert.equal(written.text, text);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a busy text port fails the check with an explicit line", () => {
+  const root = makeStudio();
+  try {
+    const report = checkInstallation({ root, platform: "linux", arch: "x64", freeBytes: 2 * 1024 ** 3, port: { port: 10086, free: false, usedByStudio: false, error: "EADDRINUSE" } });
+    assert.equal(report.ok, false);
+    assert.match(report.checks.find((check) => check.id === "port").detail, /busy: EADDRINUSE/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the port probe reports a free port", async () => {
+  const result = await probeLocalPort(39876);
+  assert.equal(result.port, 39876);
+  assert.equal(typeof result.free, "boolean");
 });
 
 test("low free space fails even when the files are present", () => {
