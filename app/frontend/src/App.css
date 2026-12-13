@@ -4811,6 +4811,59 @@ html[data-theme="light-liquid-glass"] {
   font-size: 0.72rem;
 }
 
+.chat-prompt-library-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chat-prompt-library-actions .m3-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 0.7rem;
+}
+
+.chat-settings-conflict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 7px 0 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 35%, var(--border-color));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--md-sys-color-error) 7%, var(--md-sys-color-surface));
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.72rem;
+}
+
+.chat-settings-conflict > svg {
+  flex-shrink: 0;
+  color: var(--md-sys-color-error);
+}
+
+.chat-settings-conflict > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 190px;
+  gap: 2px;
+}
+
+.chat-settings-conflict span {
+  color: var(--md-sys-color-outline);
+}
+
+.chat-settings-conflict .m3-btn {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 0.7rem;
+}
+
 .chat-settings-danger {
   color: var(--md-sys-color-error);
 }

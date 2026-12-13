@@ -4,6 +4,47 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.53.0] — 2026-12-13
+
+### Added and verified
+
+- **Provider error simulation without a commercial key.** A local test server
+  now returns the exact error bodies used by OpenAI, Groq and Mistral for a bad
+  key (401) and a rate limit (429), plus a cut stream and an empty stream. All
+  12 cases pass: the message is clear, the key never appears in it, and a cut
+  answer keeps the text already received. The real interface was also checked:
+  “The API key was refused (HTTP 401)…”, “The provider is limiting requests
+  (HTTP 429)…”, and a cut stream shows “Partial from a cut stream” plus “The
+  connection stopped while the model was answering. The text above is kept.”
+- **Real 1.5B generation.** Qwen2.5 1.5B Instruct was loaded and selected in a
+  conversation. On the same question and instruction as the 0.5B, it answered
+  **“My name is Nova.”** in **6 tokens / 341 ms**. The 0.5B answered the same
+  thing in **6 tokens / 403 ms**. These times are single observations, not a
+  benchmark.
+- **Instruction near the limit.** A **7,990-character** instruction was applied,
+  saved, reloaded and read back at exactly 7,990 characters from both the
+  textarea and the server conversation JSON. At **8,000 / 8,000** the panel
+  shows: “Limit reached: extra characters are not kept.”
+- **Two tabs on one conversation.** A settings change in a second tab shows a
+  clear warning in the first tab. The first tab's next change is not written:
+  the saved settings stayed those of the other tab. “Use other tab” loaded the
+  other values. No silent last-write-wins.
+- **Instruction-library JSON exchange.** **Export** writes a portable JSON file;
+  **Import** reads and merges it. A real 1,449-byte file with 7 instructions was
+  imported into a fresh browser profile that had only the 4 defaults. It added
+  the 3 custom instructions, skipped existing names, and kept all 7 after a
+  reload.
+- 14 new tests: 12 provider cases and 2 library export/import cases.
+
+### Checks
+
+- `npm test`: **462/462**. Frontend build and portable bundle: pass.
+- No commercial API key was available. The OpenAI, Groq and Mistral simulations
+  use their documented response shapes; no real vendor request was made.
+- Still not tested: a physical second device (the library exchange used two
+  isolated browser profiles on this machine), more provider error types, and
+  real generation with models other than the two Qwen files above.
+
 ## [1.52.0] — 2026-12-13
 
 ### Added

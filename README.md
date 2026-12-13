@@ -47,7 +47,7 @@
 
 It unifies four major local AI capabilities into one high-performance desktop interface:
 1. **🎨 Image Generation (Stable Diffusion):** Generate and edit high-quality images offline using `.safetensors`, `.gguf`, or `.ckpt` model weights.
-2. **💬 Text Chat (LLMs):** Converse privately with open-source language models (GGUF format) powered by official, high-performance `llama.cpp` backends. Attach text/code files or PDFs (up to 5 files, 10 MB each, 25 MB per message); PDF text is extracted locally, and the composer shows a token estimate before sending. Each conversation keeps its own system instruction, reusable instruction library, temperature, reply limit and local model choice.
+2. **💬 Text Chat (LLMs):** Converse privately with open-source language models (GGUF format) powered by official, high-performance `llama.cpp` backends. Attach text/code files or PDFs (up to 5 files, 10 MB each, 25 MB per message); PDF text is extracted locally, and the composer shows a token estimate before sending. Each conversation keeps its own system instruction, reusable instruction library, temperature, reply limit and local model choice. The library exports and imports as JSON, and a second tab editing the same conversation raises a conflict warning.
 3. **🎙️ Speech-to-Text (Whisper):** Transcribe voice recordings and speech to text in real-time with an integrated `whisper.cpp` engine.
 4. **🗣️ Text-to-Speech (Kokoro TTS):** Convert text outputs into highly natural, lifelike vocal audio offline using the `Kokoro-82M` ONNX model.
 

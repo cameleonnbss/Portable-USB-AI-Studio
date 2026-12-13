@@ -9,6 +9,7 @@
  */
 
 export const PROMPT_LIBRARY_KEY = "studio.prompt.library";
+export const PROMPT_LIBRARY_EXPORT_FORMAT = "uncensored-ai-studio.prompt-library";
 const MAX_PROMPTS = 100;
 const MAX_NAME = 80;
 const MAX_PROMPT = 8000;
@@ -148,4 +149,51 @@ export function savePromptLibrary(library, storage = getStorage()) {
     }));
   } catch (_) {}
   return clean;
+}
+
+/** A portable JSON file. It contains text only, never a key or a conversation. */
+export function buildPromptLibraryExport(library, { exportedAt = new Date() } = {}) {
+  return {
+    format: PROMPT_LIBRARY_EXPORT_FORMAT,
+    version: 1,
+    exportedAt: new Date(exportedAt).toISOString(),
+    prompts: sanitizePromptLibrary(library),
+  };
+}
+
+/** Read an exported file. A malformed file gives a plain message. */
+export function parsePromptLibraryImport(text) {
+  let data;
+  try {
+    data = JSON.parse(String(text ?? ""));
+  } catch (_) {
+    throw new Error("This file is not valid JSON. Choose a prompt-library export file.");
+  }
+  const list = Array.isArray(data) ? data : data?.prompts;
+  if (!Array.isArray(list)) {
+    throw new Error("This JSON file has no prompts list. Choose a prompt-library export file.");
+  }
+  const prompts = sanitizePromptLibrary(list);
+  if (list.length > 0 && prompts.length === 0) {
+    throw new Error("This file has no usable instruction. Each entry needs a name and text.");
+  }
+  return prompts;
+}
+
+/** Keep local entries; add imported entries whose id and name are both new. */
+export function mergePromptLibraries(current, imported) {
+  const kept = sanitizePromptLibrary(current);
+  const ids = new Set(kept.map((item) => item.id));
+  const names = new Set(kept.map((item) => item.name.toLocaleLowerCase()));
+  let added = 0;
+  for (const item of sanitizePromptLibrary(imported)) {
+    const name = item.name.toLocaleLowerCase();
+    if (ids.has(item.id) || names.has(name)) continue;
+    kept.push(item);
+    ids.add(item.id);
+    names.add(name);
+    added += 1;
+    if (kept.length >= MAX_PROMPTS) break;
+  }
+  return { library: kept, added };
 }

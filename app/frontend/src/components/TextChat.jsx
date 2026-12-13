@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Cloud, SlidersHorizontal, BookOpen, RotateCcw } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -22,7 +22,7 @@ import {
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
 import { buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
-import { buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
+import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import {
   ATTACHMENT_LIMITS,
   attachmentValidationError,
@@ -44,8 +44,11 @@ import {
 } from "../utils/chatSettings.mjs";
 import {
   addPrompt,
+  buildPromptLibraryExport,
   findPrompt,
   loadPromptLibrary,
+  mergePromptLibraries,
+  parsePromptLibraryImport,
   removePrompt,
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
@@ -375,8 +378,12 @@ function TextChat({
   const [attachments, setAttachments] = useState([]);
   const [attachmentReading, setAttachmentReading] = useState(false);
   const fileInputRef = useRef(null);
+  const promptImportRef = useRef(null);
   const [chatSettings, setChatSettings] = useState(CHAT_SETTINGS_DEFAULTS);
   const chatSettingsRef = useRef(CHAT_SETTINGS_DEFAULTS);
+  const [settingsConflict, setSettingsConflict] = useState(null);
+  const settingsConflictRef = useRef(null);
+  const settingsConversationRef = useRef(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
   const [promptLibrary, setPromptLibrary] = useState(() => loadPromptLibrary());
   const [selectedPromptId, setSelectedPromptId] = useState("");
@@ -407,20 +414,42 @@ function TextChat({
   }, [chatSettings]);
 
   const saveChatState = (id, msgs, modelName, newTitle = null) => (
-    saveConversationState(id, msgs, modelName, newTitle, chatSettingsRef.current)
+    saveConversationState(
+      id,
+      msgs,
+      modelName,
+      newTitle,
+      settingsConflictRef.current?.chatSettings || chatSettingsRef.current,
+    )
   );
 
   const applyChatSettings = (patch, { persist = true } = {}) => {
     const next = sanitizeChatSettings({ ...chatSettingsRef.current, ...patch });
     chatSettingsRef.current = next;
     setChatSettings(next);
-    if (persist && activeConversationId) {
+    if (persist && activeConversationId && !settingsConflictRef.current) {
       const savedModel = cloudActive
         ? `cloud:${cloud.model || ""}`
         : (next.model || status.settings?.model || selectedModel || "");
       saveConversationState(activeConversationId, messages, savedModel, null, next);
     }
     return next;
+  };
+
+  const resolveSettingsConflict = (keepMine) => {
+    const conflict = settingsConflictRef.current;
+    settingsConflictRef.current = null;
+    setSettingsConflict(null);
+    if (!conflict) return;
+    if (keepMine) {
+      if (activeConversationId) {
+        saveConversationState(activeConversationId, messages, conversationModel, null, chatSettingsRef.current);
+      }
+      return;
+    }
+    const incoming = sanitizeChatSettings(conflict.chatSettings);
+    chatSettingsRef.current = incoming;
+    setChatSettings(incoming);
   };
   const supportsVision = Boolean(status.ready && status.settings?.supportsVision);
   const supportsThinking = Boolean(status.ready && status.settings?.supportsThinking);
@@ -673,6 +702,11 @@ function TextChat({
       if (conv) {
         setMessages(conv.messages);
         const savedSettings = sanitizeChatSettings(conv.chatSettings);
+        if (settingsConversationRef.current !== activeConversationId) {
+          settingsConversationRef.current = activeConversationId;
+          settingsConflictRef.current = null;
+          setSettingsConflict(null);
+        }
         chatSettingsRef.current = savedSettings;
         setChatSettings(savedSettings);
         const preferredModel = savedSettings.model || conv.model;
@@ -695,9 +729,35 @@ function TextChat({
       setMessages([]);
       chatSettingsRef.current = CHAT_SETTINGS_DEFAULTS;
       setChatSettings(CHAT_SETTINGS_DEFAULTS);
+      settingsConversationRef.current = null;
+      settingsConflictRef.current = null;
+      setSettingsConflict(null);
       setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     }
   }, [activeConversationId, conversations, models, isBusy]);
+
+  // Another tab can save the same conversation. Show a warning, keep this
+  // tab's unsaved settings, and never write them without an explicit choice.
+  useEffect(() => {
+    if (!activeConversationId) return undefined;
+    const onStorage = (event) => {
+      if (![CHAT_STORE_KEY, LEGACY_CHAT_KEY].includes(event.key) || !event.newValue) return;
+      let data;
+      try { data = JSON.parse(event.newValue); } catch (_) { return; }
+      const list = Array.isArray(data) ? data : (data?.conversations || data?.chats || []);
+      const conv = Array.isArray(list) ? list.find((item) => item?.id === activeConversationId) : null;
+      if (!conv) return;
+      const incoming = sanitizeChatSettings(conv.chatSettings);
+      if (JSON.stringify(incoming) === JSON.stringify(chatSettingsRef.current)) return;
+      const previous = settingsConflictRef.current;
+      if (previous && JSON.stringify(previous.chatSettings) === JSON.stringify(incoming)) return;
+      const conflict = { chatSettings: incoming };
+      settingsConflictRef.current = conflict;
+      setSettingsConflict(conflict);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [activeConversationId]);
 
   // A closed tab must not lose the last message, even if the server write did
   // not finish. This writes the browser copy synchronously and marks a reply
@@ -1051,6 +1111,8 @@ function TextChat({
     setActiveConversationId(null);
     chatSettingsRef.current = CHAT_SETTINGS_DEFAULTS;
     setChatSettings(CHAT_SETTINGS_DEFAULTS);
+    settingsConflictRef.current = null;
+    setSettingsConflict(null);
     setSelectedPromptId("");
     setPromptName("");
   };
@@ -1487,6 +1549,35 @@ function TextChat({
     setSelectedPromptId("");
   };
 
+  const handleExportPromptLibrary = () => {
+    if (promptLibrary.length === 0) return;
+    const exported = buildPromptLibraryExport(promptLibrary);
+    const filename = `prompt-library-${new Date().toISOString().slice(0, 10)}.json`;
+    downloadTextFile(JSON.stringify(exported, null, 2), filename, "application/json;charset=utf-8");
+    showAlert({ title: "Instruction library exported", message: `${exported.prompts.length} instruction(s) saved to ${filename}.` });
+  };
+
+  const handleImportPromptLibrary = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 2_000_000) throw new Error("This file is larger than 2 MB. Choose a prompt-library export file.");
+      const imported = parsePromptLibraryImport(await file.text());
+      const result = mergePromptLibraries(promptLibrary, imported);
+      setPromptLibrary(savePromptLibrary(result.library));
+      setSelectedPromptId("");
+      showAlert({
+        title: result.added > 0 ? "Instruction library imported" : "No new instruction",
+        message: result.added > 0
+          ? `${result.added} instruction(s) added. Existing names were kept.`
+          : "Every instruction in the file already exists in this library.",
+      });
+    } catch (err) {
+      showAlert({ title: "Instruction library not imported", message: err.message || String(err), danger: true });
+    }
+  };
+
   const handleResetChatSettings = () => {
     applyChatSettings(CHAT_SETTINGS_DEFAULTS);
     setSelectedPromptId("");
@@ -1713,6 +1804,18 @@ function TextChat({
             <ChevronDown size={14} className={`chat-model-select-arrow ${showChatSettings ? "open" : ""}`} style={{ marginLeft: "auto" }} />
           </button>
 
+          {settingsConflict && (
+            <div className="chat-settings-conflict" role="alert">
+              <AlertTriangle size={15} />
+              <div>
+                <strong>Settings changed in another tab.</strong>
+                <span>Your changes are not saved until you choose which settings to keep.</span>
+              </div>
+              <button type="button" className="m3-btn m3-btn-outlined" onClick={() => resolveSettingsConflict(true)}>Keep mine</button>
+              <button type="button" className="m3-btn m3-btn-tonal" onClick={() => resolveSettingsConflict(false)}>Use other tab</button>
+            </div>
+          )}
+
           {showChatSettings && (
             <div className="chat-conversation-settings-panel">
               <div className="chat-settings-grid">
@@ -1728,6 +1831,12 @@ function TextChat({
                     maxLength={CHAT_SETTINGS_LIMITS.maxPromptChars}
                   />
                   <div className="chat-settings-help">Saved with this conversation. It replaces the general system prompt while it is not empty.</div>
+                  <div className={`chat-settings-help ${chatSettings.systemPrompt.length >= CHAT_SETTINGS_LIMITS.maxPromptChars ? "chat-settings-warn" : ""}`}>
+                    {chatSettings.systemPrompt.length.toLocaleString()} / {CHAT_SETTINGS_LIMITS.maxPromptChars.toLocaleString()} characters saved.
+                    {chatSettings.systemPrompt.length >= CHAT_SETTINGS_LIMITS.maxPromptChars
+                      ? " Limit reached: extra characters are not kept."
+                      : ""}
+                  </div>
 
                   <div className="chat-prompt-library">
                     <div className="chat-settings-label"><BookOpen size={13} style={{ verticalAlign: "-2px", marginRight: "5px" }} />Instruction library</div>
@@ -1757,7 +1866,22 @@ function TextChat({
                       />
                       <button type="button" className="m3-btn m3-btn-outlined" onClick={handleSavePrompt}>Save current</button>
                     </div>
-                    <div className="chat-settings-help">Reusing a name updates that instruction. The four examples work offline.</div>
+                    <div className="chat-prompt-library-actions">
+                      <button type="button" className="m3-btn m3-btn-outlined" onClick={handleExportPromptLibrary} disabled={promptLibrary.length === 0}>
+                        <Download size={13} /> Export
+                      </button>
+                      <button type="button" className="m3-btn m3-btn-outlined" onClick={() => promptImportRef.current?.click()}>
+                        <Upload size={13} /> Import
+                      </button>
+                      <input
+                        ref={promptImportRef}
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={handleImportPromptLibrary}
+                        hidden
+                      />
+                    </div>
+                    <div className="chat-settings-help">Reusing a name updates that instruction. The four examples work offline. Export and import use a JSON file.</div>
                   </div>
                 </div>
 
