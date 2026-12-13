@@ -4,6 +4,45 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.54.0] — 2026-12-13
+
+### Added and verified
+
+- **First-run guide in the tool.** A beginner sees a bilingual page (French and
+  English) with four steps: plug in the USB drive, launch the studio, download
+  a model, write a question. The page opens once per browser profile and stays
+  available from the new **Aide / Help** link in the sidebar. The proof was
+  taken on the real interface: `shots/guide-first-launch-1.54.png`. The Help
+  link was clicked after closing the guide, and reopened it
+  (`shots/guide-help-link-1.54.png`).
+- **Windows executable checked under Wine.** The v1.53.0 x64 executable is a
+  PE32+ console binary for x86-64. Wine 12.0 started it on Linux; the server
+  answered `/api/version` with version 1.53.0 and `platform: win32`, and served
+  the web UI HTML. The Windows interface and model loading were not tested.
+- **Five question types on Qwen2.5 1.5B Instruct**, one real run each, with the
+  app's normal q8_0 KV cache and flash attention. Summary, 1,338 ms, 20 tokens:
+  “Le chat dort sur le canapé dans un salon chaud avec la fenêtre ouverte.”
+  Translation, 510 ms, 9 tokens: “The key USB is on the table.” Calculation,
+  374 ms, 4 tokens: “391”. Short code, 2,603 ms, 65 tokens: a working
+  `def square(number): return number * number`. Trap question, 1,442 ms, 24
+  tokens: “Moïse a emmené dans l'arche 42 animaux de chaque espèce.” The trap
+  answer is wrong (the ark belongs to Noah), so the model fails that type. The
+  full record and per-request timings are in
+  `shots/qwen15-five-questions.json`.
+- **`docs/VERIFIER.md`.** Eight steps a user can do on a PC, each with the
+  expected result: download, checksum, launch, guide, model download, chat,
+  long instruction and library export/import.
+- **README platform status.** It now says plainly that Windows was only started
+  under Wine, that macOS was not run at all, and that Linux is the only tested
+  platform.
+
+### Checks
+
+- `npm test`: **462/462**. Frontend build: pass.
+- Not tested: the Windows interface under Wine, model loading on Windows, any
+  macOS binary, real Windows hardware, and a quality benchmark for the 1.5B
+  model. The five questions are a breakage check, not a score.
+
 ## [1.53.0] — 2026-12-13
 
 ### Added and verified

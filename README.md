@@ -269,6 +269,12 @@ Ensure you have a modern web browser installed. Follow the quick guide below for
 > - **Linux runtime libraries:** The prebuilt backends require `libgomp.so.1`; Vulkan additionally requires `libvulkan.so.1` and a working GPU driver. The setup script now checks these before installing a backend and prints the exact distro package command when one is missing.
 > - **Linux OpenVINO NPU:** Intel Core Ultra, x86_64 Linux, kernel 6.6+, a working `/dev/accel/accel0` device, Python 3 with `venv`, and the Intel Linux NPU driver are required.
 
+> [!WARNING]
+> **Platform test status — no unverified claims.**
+> - **Windows is not tested on a real Windows PC.** The v1.53.0 x64 executable (PE32+ console, x86-64) was started with **Wine 12.0** on Linux. It answered `/api/version` with version 1.53.0 and `platform: win32`, and served the web UI. The Windows UI was not opened, no local model was loaded, and no real Windows hardware was used.
+> - **macOS is not tested.** No Mac hardware was available. The arm64 and x64 executables are built by CI, but they were not executed.
+> - **Linux is the only platform tested here** (server, UI, local generation). CI compiles the Windows and macOS binaries; a successful build is not a runtime test.
+
 ---
 
 ## <a id="troubleshooting-faq"></a>🛠️ Troubleshooting & FAQ
@@ -397,6 +403,7 @@ A phone can chat, generate images, use speech and read the history. It cannot op
 
 ## 📚 Documentation
 
+* [**Verify on your PC**](docs/VERIFIER.md) — eight steps, each with the result you should see.
 * [**Full Tutorial**](docs/TUTORIAL.md) — complete walkthrough from first launch to advanced use.
 * [**Troubleshooting & Common Errors**](docs/TROUBLESHOOTING.md) — every known error and its fix.
 * [**Model Downloads**](docs/MODELS.md) — the curated model list with direct Hugging Face links.

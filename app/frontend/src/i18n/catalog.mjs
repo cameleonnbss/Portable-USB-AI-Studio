@@ -63,6 +63,7 @@ const DICT = {
     "nav.settings": "Settings",
     "nav.gallery": "Gallery",
     "nav.studioAgent": "Studio Agent",
+    "nav.help": "Help",
 
     "sidebar.hostSpecs": "Host Specifications",
     "sidebar.studioVersion": "Studio version",
@@ -129,6 +130,7 @@ const DICT = {
     "nav.settings": "Réglages",
     "nav.gallery": "Galerie",
     "nav.studioAgent": "Agent studio",
+    "nav.help": "Aide",
 
     "sidebar.hostSpecs": "Spécifications de la machine",
     "sidebar.studioVersion": "Version du studio",
@@ -195,6 +197,7 @@ const DICT = {
     "nav.settings": "Ajustes",
     "nav.gallery": "Galería",
     "nav.studioAgent": "Agente de estudio",
+    "nav.help": "Ayuda",
 
     "sidebar.hostSpecs": "Especificaciones del equipo",
     "sidebar.studioVersion": "Versión del estudio",
@@ -261,6 +264,7 @@ const DICT = {
     "nav.settings": "Einstellungen",
     "nav.gallery": "Galerie",
     "nav.studioAgent": "Studio-Agent",
+    "nav.help": "Hilfe",
 
     "sidebar.hostSpecs": "Systemdaten",
     "sidebar.studioVersion": "Studio-Version",
@@ -327,6 +331,7 @@ const DICT = {
     "nav.settings": "Impostazioni",
     "nav.gallery": "Galleria",
     "nav.studioAgent": "Agente studio",
+    "nav.help": "Aiuto",
 
     "sidebar.hostSpecs": "Specifiche della macchina",
     "sidebar.studioVersion": "Versione dello studio",
@@ -393,6 +398,7 @@ const DICT = {
     "nav.settings": "Configurações",
     "nav.gallery": "Galeria",
     "nav.studioAgent": "Agente de estúdio",
+    "nav.help": "Ajuda",
 
     "sidebar.hostSpecs": "Especificações da máquina",
     "sidebar.studioVersion": "Versão do estúdio",
@@ -459,6 +465,7 @@ const DICT = {
     "nav.settings": "الإعدادات",
     "nav.gallery": "المعرض",
     "nav.studioAgent": "وكيل الاستوديو",
+    "nav.help": "مساعدة",
 
     "sidebar.hostSpecs": "مواصفات الجهاز",
     "sidebar.studioVersion": "إصدار الاستوديو",
@@ -525,6 +532,7 @@ const DICT = {
     "nav.settings": "设置",
     "nav.gallery": "图库",
     "nav.studioAgent": "工作室智能体",
+    "nav.help": "帮助",
 
     "sidebar.hostSpecs": "主机规格",
     "sidebar.studioVersion": "工作室版本",
@@ -591,6 +599,7 @@ const DICT = {
     "nav.settings": "設定",
     "nav.gallery": "ギャラリー",
     "nav.studioAgent": "スタジオエージェント",
+    "nav.help": "ヘルプ",
 
     "sidebar.hostSpecs": "ホスト仕様",
     "sidebar.studioVersion": "スタジオのバージョン",

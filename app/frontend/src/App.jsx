@@ -25,6 +25,7 @@ import ControlCenter from "./components/ControlCenter";
 import AgentStudio from "./components/AgentStudio";
 import "./mobile.css";
 import SetupWizard from "./components/SetupWizard";
+import GettingStartedGuide from "./components/GettingStartedGuide";
 import JarvisPanel, { JarvisFab } from "./components/JarvisPanel";
 import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
@@ -33,7 +34,7 @@ import CommandPalette from "./components/CommandPalette";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
-  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles,
+  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle,
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins } from "./services/api";
 import {
@@ -139,6 +140,30 @@ function App() {
   // The optional setup wizard and the Jarvis panel live above every tab.
   const [setupOpen, setSetupOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  // The short guide opens once per browser profile. The Help link reopens it.
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("studio.guide.seen")) setGuideOpen(true);
+    } catch (_) {}
+  }, []);
+
+  const rememberGuideSeen = useCallback(() => {
+    try { localStorage.setItem("studio.guide.seen", "1"); } catch (_) {}
+  }, []);
+
+  const closeGuide = useCallback(() => {
+    setGuideOpen(false);
+    rememberGuideSeen();
+  }, [rememberGuideSeen]);
+
+  const openGuide = useCallback(() => setGuideOpen(true), []);
+
+  const openModelsFromGuide = useCallback(() => {
+    closeGuide();
+    setActiveTab("models");
+  }, [closeGuide]);
 
   // The first-run chat panel handles the first model or API. The setup wizard
   // stays available from Control Center and the command palette.
@@ -929,8 +954,9 @@ function App() {
       onDeleteTtsOutput={handleDeleteTtsOutput}
       plugins={plugins}
       language={language}
+      onOpenHelp={openGuide}
     />
-  ), [sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language]);
+  ), [sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language, openGuide]);
 
   const handleStopServer = useCallback(async () => {
     if (!serverRunning || isStoppingServer) return;
@@ -980,6 +1006,7 @@ function App() {
 
     list.push(
       { id: "action-jarvis", label: "Open Jarvis", hint: "Voice & text commands for the whole studio", icon: Sparkles, shortcut: "Ctrl J", keywords: "assistant command voice jarvis", gate: plugins?.jarvisMode, run: () => setJarvisOpen(true) },
+      { id: "action-guide", label: "Getting started guide", hint: "Four steps: USB drive, launch, model, write", icon: HelpCircle, keywords: "help guide aide start first run usb model", run: openGuide },
       { id: "action-setup", label: "Setup wizard", hint: "Suggested models, permissions, first run", icon: Gauge, keywords: "setup wizard first run onboarding installer", run: () => setSetupOpen(true) },
       { id: "action-backup", label: "Backup & restore", hint: "Open Settings → Backup & Restore", icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
       { id: "action-sidebar", label: "Toggle sidebar", icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
@@ -991,7 +1018,7 @@ function App() {
     }
 
     return list;
-  }, [plugins, serverRunning, handleStopServer]);
+  }, [plugins, serverRunning, handleStopServer, openGuide]);
 
   const paletteVisibleItems = useMemo(
     () => paletteItems.filter((item) => item.gate?.enabled !== false),
@@ -1221,6 +1248,8 @@ function App() {
         onClose={() => setPaletteOpen(false)}
         items={paletteVisibleItems}
       />
+
+      <GettingStartedGuide open={guideOpen} onClose={closeGuide} onOpenModels={openModelsFromGuide} />
 
       <SetupWizard open={setupOpen} onClose={closeSetup} showAlert={showAlert} />
 
