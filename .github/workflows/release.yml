@@ -70,7 +70,8 @@ jobs:
           curl -fsSL -o /tmp/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64
           echo "d7d8c8b06ec913b2778e3e2e0306b5383e83fafe994a3f8acf25f4a525e2a9e9  /tmp/ldid" | sha256sum -c -
           sudo install -m 0755 /tmp/ldid /usr/local/bin/ldid
-          ldid -v
+          # ldid -v exits 1, which would stop the step; -h exits 0.
+          ldid -h | head -n 2
 
       - name: Build the four executables
         # macOS arm64 and x64 are cross-compiled from Linux. ldid is in PATH, so
