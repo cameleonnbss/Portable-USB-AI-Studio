@@ -26,6 +26,7 @@ import {
   startLlm,
   stopLlm,
   testLocalLlm,
+  benchmarkLlm,
   downloadLlmModel,
   deleteLlmModel,
   importLlmModel,
@@ -768,6 +769,7 @@ function ModelManager({
   const [lastVerifiedDownload, setLastVerifiedDownload] = useState(null);
   const [localTestResult, setLocalTestResult] = useState(null);
   const [isTestingLocal, setIsTestingLocal] = useState(false);
+  const [benchmarkModelId, setBenchmarkModelId] = useState(null);
   const [loadingModelId, setLoadingModelId] = useState(null);
   const [modelLoadProgress, setModelLoadProgress] = useState(null);
   const [importProgress, setImportProgress] = useState(null); // null when not importing
@@ -1880,6 +1882,26 @@ function ModelManager({
     }
   };
 
+  const handleMeasureModel = async (modelId) => {
+    if (benchmarkModelId) return;
+    setBenchmarkModelId(modelId);
+    try {
+      const result = await benchmarkLlm(modelId, { includeCpu: true, contextSize: 2048 });
+      if (!result?.winner) throw new Error(result?.results?.find((item) => item.error)?.error || "No backend returned timing data.");
+      await fetchModels();
+      const speed = Number(result.winner.predicted_per_second || 0).toFixed(2);
+      const memory = result.winner.memoryBytes ? formatBytes(result.winner.memoryBytes) : "not reported";
+      showAlert({
+        title: "Speed measured",
+        message: `${modelId}\n${speed} tokens/s · RAM ${memory} · ${result.winner.backendMode || result.winner.backendKey}`,
+      });
+    } catch (err) {
+      showAlert({ title: "Measurement Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setBenchmarkModelId(null);
+    }
+  };
+
   const loadSpeechModel = async (modelId) => {
     setLoadingModelId(modelId);
     setModelLoadProgress({
@@ -2642,8 +2664,8 @@ function ModelManager({
                   key={filename} 
                   style={{ 
                     display: "flex", 
-                    justifyContent: "space-between", 
-                    alignItems: "center", 
+                    flexDirection: "column",
+                    gap: "10px",
                     padding: "12px 16px", 
                     background: isActive ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-surface-variant)",
                     color: isActive ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface-variant)",
@@ -2651,54 +2673,79 @@ function ModelManager({
                     border: "1px solid var(--md-sys-color-outline-variant)"
                   }}
                 >
-                                      <ModelBadge filename={filename} kind={activeModelType} size={15} />
-                    <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-                    <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>{filename}</span>
-                    <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>
-                      {activeModelType === "image"
-                        ? (model.backendType === "openvino-npu" ? "OpenVINO NPU Model" : model.format || "Local Weights File")
-                        : activeModelType === "text"
-                        ? "llama.cpp GGUF Model"
-                        : activeModelType === "speech"
-                        ? `${model.language || "Whisper"} Model`
-                        : "Kokoro ONNX Model"
-                      } • {model.size || formatBytes(model.sizeBytes)}
-                    </span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+                    <ModelBadge filename={filename} kind={activeModelType} size={15} />
+                    <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0, flex: 1 }}>
+                      <span style={{ fontWeight: 600, fontSize: "0.95rem", overflowWrap: "anywhere" }}>{filename}</span>
+                      <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>
+                        {activeModelType === "image"
+                          ? (model.backendType === "openvino-npu" ? "OpenVINO NPU Model" : model.format || "Local Weights File")
+                          : activeModelType === "text"
+                          ? "llama.cpp GGUF Model"
+                          : activeModelType === "speech"
+                          ? `${model.language || "Whisper"} Model`
+                          : "Kokoro ONNX Model"
+                        } • {model.size || formatBytes(model.sizeBytes)}
+                      </span>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      {isActive ? (
+                        <button className="m3-btn m3-btn-error" style={{ height: "36px", padding: "0 16px" }} onClick={() => handleUnloadModel()} disabled={isUnloading}>
+                          {isUnloading ? <RefreshCw className="progress-spinner" size={14} /> : <Trash2 size={14} />}
+                          <span>{isUnloading ? "Unloading" : "Unload"}</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            className="m3-btn m3-btn-filled"
+                            style={{ height: "36px", padding: "0 16px" }}
+                            onClick={() => handleLoadModel(filename)}
+                            disabled={isBusy}
+                          >
+                            {loadingModelId === filename ? (
+                              <RefreshCw className="progress-spinner" size={14} />
+                            ) : (
+                              <Database size={14} />
+                            )}
+                            <span>{loadingModelId === filename ? "Loading" : "Load"}</span>
+                          </button>
+                          <button
+                            className="m3-btn m3-btn-error"
+                            style={{ height: "36px", width: "36px", padding: 0, minWidth: "36px" }}
+                            onClick={() => handleDeleteModel(filename)}
+                            disabled={isBusy}
+                            title="Delete from models folder"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    {isActive ? (
-                      <button className="m3-btn m3-btn-error" style={{ height: "36px", padding: "0 16px" }} onClick={() => handleUnloadModel()} disabled={isUnloading}>
-                        {isUnloading ? <RefreshCw className="progress-spinner" size={14} /> : <Trash2 size={14} />}
-                        <span>{isUnloading ? "Unloading" : "Unload"}</span>
+                  {activeModelType === "text" && (
+                    <div className="local-model-facts">
+                      <span><b>Size</b> {formatBytes(model.sizeBytes)}</span>
+                      <span title="Measured RAM of the llama.cpp process on this computer at 2K context.">
+                        <b>RAM measured</b> {model.measured?.memoryBytes ? formatBytes(model.measured.memoryBytes) : "Not measured"}
+                      </span>
+                      <span title="Real generation measured on this computer. Not an estimate.">
+                        <b>Speed</b> {model.measured?.tokensPerSecond ? `${model.measured.tokensPerSecond.toFixed(2)} tokens/s` : "Not measured"}
+                        {model.measured?.backendMode ? ` · ${model.measured.backendMode}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-outlined"
+                        onClick={() => handleMeasureModel(filename)}
+                        disabled={benchmarkModelId !== null || isBusy}
+                        title="Load this model, run a real 64-token reply, then restore the model that was loaded."
+                      >
+                        {benchmarkModelId === filename
+                          ? <><RefreshCw className="progress-spinner" size={13} /> Measuring…</>
+                          : <><FlaskConical size={13} /> Measure on this PC</>}
                       </button>
-                    ) : (
-                      <>
-                        <button 
-                          className="m3-btn m3-btn-filled" 
-                          style={{ height: "36px", padding: "0 16px" }} 
-                          onClick={() => handleLoadModel(filename)}
-                          disabled={isBusy}
-                        >
-                          {loadingModelId === filename ? (
-                            <RefreshCw className="progress-spinner" size={14} />
-                          ) : (
-                            <Database size={14} />
-                          )}
-                          <span>{loadingModelId === filename ? "Loading" : "Load"}</span>
-                        </button>
-                        <button
-                          className="m3-btn m3-btn-error"
-                          style={{ height: "36px", width: "36px", padding: 0, minWidth: "36px" }}
-                          onClick={() => handleDeleteModel(filename)}
-                          disabled={isBusy}
-                          title="Delete from models folder"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

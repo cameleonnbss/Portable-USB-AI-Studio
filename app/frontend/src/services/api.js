@@ -65,6 +65,14 @@ export function normalizeModel(model) {
     backendType: model?.backendType || "",
     resolution: model?.resolution || "",
     isProjector: Boolean(model?.isProjector),
+    measured: model?.measured && typeof model.measured === "object"
+      ? {
+        tokensPerSecond: Number(model.measured.tokensPerSecond) || 0,
+        memoryBytes: Number(model.measured.memoryBytes) || null,
+        backendMode: model.measured.backendMode || "",
+        createdAt: model.measured.createdAt || null,
+      }
+      : null,
   };
 }
 

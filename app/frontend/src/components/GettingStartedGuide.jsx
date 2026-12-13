@@ -133,6 +133,17 @@ export default function GettingStartedGuide({ open = false, onClose = () => {}, 
           </section>
         </div>
 
+        <section className="guide-shortcuts" aria-labelledby="guide-shortcuts-title">
+          <h3 id="guide-shortcuts-title">Raccourcis clavier · Keyboard shortcuts</h3>
+          <div className="guide-shortcuts-grid">
+            <div><kbd>Entrée</kbd><span>Envoyer le message · Send the message</span></div>
+            <div><kbd>Maj + Entrée</kbd><span>Nouvelle ligne · New line</span></div>
+            <div><kbd>Ctrl + K</kbd><span>Chercher dans les conversations (dans Chat) · Search conversations (in Text Chat)</span></div>
+            <div><kbd>Échap</kbd><span>Arrêter la génération · Stop generation</span></div>
+          </div>
+          <p>Sur macOS, utilisez <kbd>⌘</kbd> au lieu de Ctrl. En dehors de Chat, Ctrl + K ouvre la palette de commandes.</p>
+        </section>
+
         <div className="guide-footer">
           <p className="guide-help-hint">
             Ce guide reste accessible par le lien <strong>Aide</strong> dans le menu. /

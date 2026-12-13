@@ -4,6 +4,52 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.57.0] — 2026-12-13
+
+### Practical daily use
+
+- **Search inside conversations, with the passage shown.** The conversation
+  field already matched message text; it now shows the matching line and
+  highlights the exact word. In the real browser 27 conversations were present.
+  Three new chats were sent (Zanzibar7, a red apple orchard, a blue bicycle).
+  `Ctrl+K` opened the search with focus in the field. The query `Zanzibar7`
+  returned exactly **1 row**, the Zanzibar chat, with the passage
+  “Remember the code word **Zanzibar7** for this chat” highlighted. The other two
+  new chats did not match. Proof: `shots/conversation-search-1.57.log`,
+  `shots/conversation-search-1.57.png`.
+- **Keyboard shortcuts, also listed in Help.** Enter sent a real message to the
+  0.5B model. Shift+Enter kept `Line one\nLine two` in the composer. Ctrl+K
+  opened conversation search in Text Chat, not the command palette. Escape
+  stopped a real generation: the Stop button was visible before, then the chat
+  showed **“Stopped • 1 tokens”**. The Help guide lists all four shortcuts in
+  French and English. Proof: `shots/keyboard-shortcuts-1.57.log`,
+  `shots/keyboard-shortcuts-1.57.png`, `shots/help-shortcuts-1.57.png`.
+- **Each text model has a measured card.** The card shows file size, measured
+  process RAM, measured generation speed and backend. **Measure on this PC**
+  loads the model, runs a real 64-token llama.cpp completion at 2K context, and
+  restores the model that was loaded before. On this machine (AMD Ryzen 7
+  3800X, 4 visible cores, CPU backend):
+  - Qwen2.5 0.5B, 468.6 MB: **575.2 MiB RAM**, **80.79 tokens/s** on the final
+    warm run (repeated warm runs: 84.97 and 80.79; first cold run: 51.93).
+  - Qwen2.5 1.5B, 1.0 GB: **1,758.7 MiB RAM**, **21.19 tokens/s** (earlier run:
+    22.02).
+  The 0.5B model was still loaded after measuring the 1.5B model. Proof:
+  `shots/model-speed-1.57.log`, `shots/model-cards-1.57.png`.
+- **Markdown and JSON export re-read from the real files.** The Zanzibar
+  conversation was exported through the UI. The Markdown file is **184 bytes**,
+  with `## User` and `## Assistant` headings. The JSON file is **991 bytes**,
+  format `uncensored-ai-studio.chat`, version 2, with both messages. Both files
+  were parsed again from disk. Proof: `shots/conversation-export-1.57.md`,
+  `shots/conversation-export-1.57.json`,
+  `shots/conversation-export-1.57.readback.log`.
+
+### Checks
+
+- `npm test`: **487/487** pass, including 5 new conversation-search tests.
+- Frontend build: pass.
+- Not tested: Windows, macOS, a physical phone. All measurements come from this
+  Linux CPU machine.
+
 ## [1.56.0] — 2026-12-13
 
 ### Added for daily USB use

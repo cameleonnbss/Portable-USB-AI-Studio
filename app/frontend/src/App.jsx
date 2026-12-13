@@ -410,6 +410,9 @@ function App() {
       if (!isMod || event.altKey) return;
       const key = String(event.key || "").toLowerCase();
       if (key === "k" && !event.shiftKey) {
+        // Text Chat gives Ctrl/Cmd+K to conversation search.
+        const chat = document.querySelector(".text-chat-layout");
+        if (chat && chat.offsetWidth > 0 && chat.offsetHeight > 0) return;
         event.preventDefault();
         setPaletteOpen((previous) => !previous);
       } else if (key === "b" && !event.shiftKey) {

@@ -861,6 +861,38 @@ function TextChat({
     }
   };
 
+  useEffect(() => {
+    // Ctrl/Cmd+K belongs to conversation search while Text Chat is visible.
+    // App's global command-palette handler makes the same visibility check.
+    const onKeyDown = (event) => {
+      const isMod = event.metaKey || event.ctrlKey;
+      if (!isMod || event.altKey || event.shiftKey || String(event.key || "").toLowerCase() !== "k") return;
+      const layout = document.querySelector(".text-chat-layout");
+      if (!layout || layout.offsetWidth === 0 || layout.offsetHeight === 0) return;
+      if (document.querySelector(".app-dialog, .guide-panel")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setShowConversationPanel(true);
+      setTimeout(() => document.querySelector(".chat-conversations-search input")?.focus(), 0);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!isBusy) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // A dialog or the conversation list owns Escape while it is open.
+      if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel")) return;
+      if (!abortControllerRef.current) return;
+      event.preventDefault();
+      handleStopGeneration();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isBusy]);
+
   // Live timer while the model is thinking or writing. It ticks even before
   // the first token, when no message update would otherwise refresh the view.
   const lastChatMessage = messages[messages.length - 1];
@@ -2421,6 +2453,7 @@ function TextChat({
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent?.isComposing) return;
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     handleSend();
@@ -2546,7 +2579,7 @@ function TextChat({
             </div>
           </div>
           <div className="chat-composer-hint" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "6px", fontSize: "0.67rem", color: "var(--md-sys-color-outline)", paddingTop: "5px" }}>
-            <span>Files: max {ATTACHMENT_LIMITS.maxFiles} · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} each · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total</span>
+            <span>Enter sends · Shift+Enter new line · Ctrl+K search · Esc stops · Files: max {ATTACHMENT_LIMITS.maxFiles} · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} each · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total</span>
             {status.ready && (
               <span
                 style={{ fontWeight: 700, color: draftOverContext ? "var(--md-sys-color-error)" : "var(--md-sys-color-outline)" }}

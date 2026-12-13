@@ -9,6 +9,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, MessageSquare, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { searchConversations } from "../utils/conversationSearch.mjs";
 
 function formatWhen(timestamp) {
   const value = Number(timestamp) || 0;
@@ -68,17 +69,7 @@ export default function ConversationPanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [renamingId, onClose]);
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return conversations;
-    return conversations.filter((conversation) => {
-      const title = String(conversation.title || "").toLowerCase();
-      const text = Array.isArray(conversation.messages)
-        ? conversation.messages.map((message) => String(message.content || "")).join(" ").toLowerCase()
-        : "";
-      return title.includes(needle) || text.includes(needle);
-    });
-  }, [conversations, query]);
+  const results = useMemo(() => searchConversations(conversations, query), [conversations, query]);
 
   const startRename = (conversation) => {
     setRenamingId(conversation.id);
@@ -139,20 +130,21 @@ export default function ConversationPanel({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search conversations"
-            aria-label="Search conversations"
+            placeholder="Search title or message text"
+            aria-label="Search conversations by title or message text"
+            autoFocus
           />
         </label>
 
         <div className="chat-conversations-list">
-          {filtered.length === 0 ? (
+          {results.length === 0 ? (
             <div className="chat-conversations-empty">
               <MessageSquare size={24} />
               <b>{conversations.length === 0 ? "No saved conversations" : "No match"}</b>
               <span>{conversations.length === 0 ? "Send a message and it appears here." : "Try another word."}</span>
             </div>
           ) : (
-            filtered.map((conversation) => {
+            results.map(({ conversation, titleMatch, passage }) => {
               const isActive = conversation.id === activeConversationId;
               const count = Array.isArray(conversation.messages) ? conversation.messages.length : 0;
               const model = modelLabel(conversation.model);
@@ -193,6 +185,17 @@ export default function ConversationPanel({
                         <span className="chat-conversation-meta">
                           {formatWhen(conversation.timestamp)} · {count} message{count === 1 ? "" : "s"}{model ? ` · ${model}` : ""}
                         </span>
+                        {passage && (
+                          <span className="chat-conversation-snippet">
+                            <span className="chat-conversation-snippet-role">{passage.role}</span>
+                            {passage.clippedStart ? "…" : ""}{passage.prefix}
+                            <mark>{passage.match}</mark>
+                            {passage.suffix}{passage.clippedEnd ? "…" : ""}
+                          </span>
+                        )}
+                        {!passage && titleMatch && (
+                          <span className="chat-conversation-snippet chat-conversation-snippet-title">Title match · {count} message{count === 1 ? "" : "s"}</span>
+                        )}
                       </button>
                       <div className="chat-conversation-actions">
                         <button

@@ -127,6 +127,14 @@ The **AI Agents** tab lets you run real terminal coding agents from the web UI:
 - Copy and Export are disabled while a reply is streaming, so a file never
   contains a half-written answer.
 
+### Keyboard in chat
+
+- **Enter** sends the message. **Shift+Enter** adds a new line.
+- **Ctrl+K** (or **Cmd+K** on macOS) opens conversation search in Text Chat.
+  Type a title or any word from a message. The matching passage is highlighted.
+- **Escape** stops a reply that is still being written.
+- The same list is in the **Help** guide.
+
 ### Keyboard on the sidebar
 
 - Press **Tab** to move through the sidebar: every entry takes focus and shows

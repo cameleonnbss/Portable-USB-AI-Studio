@@ -370,7 +370,7 @@ A fresh stick opens **Text Chat**, not an empty box. The start panel has three s
 
 API replies arrive in pieces as the model writes them. A blinking caret shows the answer is still coming; **Stop** cuts the request and keeps the text already shown. If the server sends one block, the reply still appears normally.
 
-Your conversations stay on the stick. The browser keeps one copy and the app folder keeps another. After a reload, the chat you were in comes back. The **History** button opens the conversation list: start a new chat, rename it, delete it, search, or export it as Markdown or JSON. The newest 100 chats are kept. **Clear all** removes every chat after a confirmation.
+Your conversations stay on the stick. The browser keeps one copy and the app folder keeps another. After a reload, the chat you were in comes back. The **History** button opens the conversation list: start a new chat, rename it, delete it, search by title or message text (the matching passage is highlighted), or export it as Markdown or JSON. The newest 100 chats are kept. **Clear all** removes every chat after a confirmation.
 
 The API key stays in the browser tab and is sent only to the URL you entered. The setup wizard stays available in **Control Center** for hardware suggestions and permissions.
 
@@ -393,12 +393,18 @@ A phone can chat, generate images, use speech and read the history. It cannot op
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl/Cmd + K` | Open the command palette (any tab or quick action) |
+| `Enter` | Send the message in Text Chat |
+| `Shift + Enter` | Add a new line without sending |
+| `Ctrl/Cmd + K` | Search conversations in Text Chat; open the command palette on other tabs |
+| `Esc` | Stop a running reply; close the palette, a light box or a dialog |
 | `Ctrl/Cmd + B` | Show / hide the sidebar |
 | `Ctrl/Cmd + Shift + L` | Switch light / dark theme |
 | `↑` `↓` `Enter` | Move through and run a palette entry |
-| `Esc` | Close the palette, a lightbox or a dialog |
 | `Tab`, then `Enter` / `Space` | Move through the sidebar and open the focused entry |
+
+The same list is in the **Help** guide. Each downloaded text model also has a
+card with its size, measured RAM and measured speed; press **Measure on this PC**
+to run a real generation and fill in the numbers.
 
 > Backups live in **Settings → Backup & Restore**: choose *Settings only* for a
 > tiny archive of your configuration and histories, or *Settings + generated

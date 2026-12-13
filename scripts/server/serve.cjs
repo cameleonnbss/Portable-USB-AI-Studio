@@ -3731,13 +3731,51 @@ function getLlmBackendCandidates() {
   return probe.available;
 }
 
+function modelHardwareHash() {
+  const cpus = os.cpus();
+  let gpu = {};
+  try { gpu = getGpuInfo() || {}; } catch (_) { gpu = {}; }
+  return `${cpus.length}-${cpus[0]?.model || "unknown"}-${gpu.name || ""}-${os.totalmem()}`;
+}
+
+function readProcessRssBytes(pid) {
+  if (!pid) return null;
+  try {
+    if (process.platform === "linux") {
+      const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+      const match = status.match(/^VmRSS:\s+(\d+)\s+kB/m);
+      if (match) return Number(match[1]) * 1024;
+    }
+    if (process.platform === "win32") {
+      const out = spawnSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${Number(pid)}).WorkingSet64`], { encoding: "utf8", timeout: 4000 });
+      const bytes = Number(String(out.stdout || "").trim());
+      return Number.isFinite(bytes) && bytes > 0 ? bytes : null;
+    }
+    // macOS exposes the resident set size in KiB through ps.
+    const out = spawnSync("ps", ["-o", "rss=", "-p", String(Number(pid))], { encoding: "utf8", timeout: 4000 });
+    const kib = Number(String(out.stdout || "").trim());
+    return Number.isFinite(kib) && kib > 0 ? kib * 1024 : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function getLlmModels() {
   try {
+    const hardwareHash = modelHardwareHash();
+    const latestMeasured = new Map();
+    const benchmarks = getPersistedLlmBenchmarks();
+    for (const item of Array.isArray(benchmarks.results) ? benchmarks.results : []) {
+      if (!item?.ok || item.hardwareHash !== hardwareHash) continue;
+      if (!(Number(item.predicted_per_second) > 0) || !item.model) continue;
+      if (!latestMeasured.has(item.model)) latestMeasured.set(item.model, item);
+    }
     return fs.readdirSync(LLM_MODELS)
       .filter((filename) => filename.toLowerCase().endsWith(".gguf"))
       .map((filename) => {
         const stats = fs.statSync(path.join(LLM_MODELS, filename));
         const lower = filename.toLowerCase();
+        const measured = latestMeasured.get(filename);
         return {
           filename,
           name: filename,
@@ -3745,9 +3783,16 @@ function getLlmModels() {
           size: formatBytes(stats.size),
           format: "GGUF",
           isProjector: lower.includes("mmproj"),
+          measured: measured ? {
+            tokensPerSecond: Number(measured.predicted_per_second),
+            memoryBytes: Number(measured.memoryBytes) || null,
+            backendMode: measured.backendMode || "",
+            createdAt: measured.createdAt || null,
+          } : null,
         };
       });
-  } catch (_) {
+  } catch (err) {
+    console.error("  [llm] Failed to list models:", err.message || err);
     return [];
   }
 }
@@ -11089,6 +11134,9 @@ async function benchmarkLlmBackend(model, backend, baseSettings = {}) {
     predicted_n: Number(timings.predicted_n) || null,
     predicted_per_second: Number(timings.predicted_per_second) || null,
     prompt_per_second: Number(timings.prompt_per_second) || null,
+    memoryBytes: readProcessRssBytes(llmProc?.pid),
+    hardwareHash: modelHardwareHash(),
+    hardware: studioHardware(),
   };
 }
 
@@ -11113,6 +11161,12 @@ async function benchmarkLlmModel(settings = {}) {
 
   if (candidates.length === 0) {
     throw new Error("No available text backends were detected for benchmarking.");
+  }
+
+  // A different model must be unloaded before the benchmark can load this one.
+  // The previous model is restored after the measurement below.
+  if (previous.ready && previous.model && previous.model !== filename) {
+    await killLlm();
   }
 
   const results = [];
@@ -11148,9 +11202,13 @@ async function benchmarkLlmModel(settings = {}) {
     });
   }
 
-  if (previous.ready && previous.model && previous.model === filename && winner) {
+  // Benchmarking another model must not leave the user without the model they
+  // had loaded. Restore it after the measurement, even when every backend failed.
+  if (previous.ready && previous.model) {
     try {
-      await startLlm({ ...previous.settings, model: filename, preferredBackend: winner.backendKey });
+      const restore = { ...previous.settings, model: previous.model };
+      if (winner && previous.model === filename) restore.preferredBackend = winner.backendKey;
+      await startLlm(restore);
     } catch (err) {
       console.warn("  [llm] Failed to restore text model after benchmark:", err.message || err);
     }
@@ -11168,6 +11226,7 @@ function getHardwareHash() {
   const ram = os.totalmem();
   return `${cpus.length}-${cpus[0]?.model || 'unknown'}-${gpu.name}-${ram}`;
 }
+
 
 async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   const hardwareHash = getHardwareHash();
