@@ -5,12 +5,36 @@
  *
  * A conversation drawer that works on a desktop and on a phone. It is rendered
  * inside Text Chat so the phone does not need the off-canvas sidebar.
+ *
+ * Search reads every saved message on the server (case and accents ignored),
+ * shows the words around the match, and opens the conversation at that message.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, LoaderCircle, MessageSquare, Pencil, Pin, PinOff, Plus, Search, Trash2, Undo2, X } from "lucide-react";
-import { searchConversations } from "../utils/conversationSearch.mjs";
-import { deleteConversationCleanup, getConversationCleanupCandidates, undoConversationCleanup } from "../services/api";
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  ChevronDown,
+  LoaderCircle,
+  MessageSquare,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+import { searchConversations as searchConversationsLocally } from "../utils/conversationSearch.mjs";
+import {
+  deleteConversationCleanup,
+  getConversationCleanupCandidates,
+  searchLlmConversations,
+  undoConversationCleanup,
+} from "../services/api";
 import { tr } from "../i18n";
 
 function formatWhen(timestamp) {
@@ -42,6 +66,7 @@ export default function ConversationPanel({
   onOpen,
   onRename,
   onPin,
+  onArchive,
   onDelete,
   onClearAll,
   onCleanupChanged,
@@ -54,7 +79,11 @@ export default function ConversationPanel({
   const [lastDeleted, setLastDeleted] = useState(0);
   const [renamingId, setRenamingId] = useState(null);
   const [draft, setDraft] = useState("");
+  const [remoteResults, setRemoteResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [menuId, setMenuId] = useState(null);
   const renameRef = useRef(null);
+  const menuRef = useRef(null);
 
   useEffect(() => {
     if (renamingId) {
@@ -67,7 +96,9 @@ export default function ConversationPanel({
       if (event.key !== "Escape") return;
       // The confirmation dialog sits above this panel and owns Escape.
       if (document.querySelector(".app-dialog")) return;
-      if (renamingId) {
+      if (menuId) {
+        setMenuId(null);
+      } else if (renamingId) {
         setRenamingId(null);
         setDraft("");
       } else {
@@ -76,13 +107,96 @@ export default function ConversationPanel({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [renamingId, onClose]);
+  }, [renamingId, menuId, onClose]);
 
-  const results = useMemo(() => searchConversations(conversations, query), [conversations, query]);
+  useEffect(() => {
+    const onPointerDown = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) setMenuId(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, []);
 
-  const startRename = (conversation) => {
-    setRenamingId(conversation.id);
-    setDraft(conversation.title || "Chat Session");
+  // The server reads every saved file of the profile, not only the open tab.
+  // If it cannot answer, the in-memory list still gives an instant result.
+  useEffect(() => {
+    const clean = query.trim();
+    if (!clean) {
+      setRemoteResults(null);
+      setSearching(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchLlmConversations(clean);
+        if (!cancelled) setRemoteResults(results);
+      } catch (_) {
+        if (!cancelled) {
+          setRemoteResults(searchConversationsLocally(conversations, clean).map((item) => ({
+            id: item.conversation.id,
+            title: item.conversation.title,
+            timestamp: item.conversation.timestamp || 0,
+            pinned: item.conversation.pinned === true,
+            archived: item.conversation.archived === true,
+            messageIndex: item.passage?.messageIndex ?? 0,
+            role: item.passage?.role || "",
+            before: item.passage?.prefix || "",
+            match: item.passage?.match || clean,
+            after: item.passage?.suffix || "",
+          })));
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 160);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, conversations]);
+
+  const rows = useMemo(() => {
+    const clean = query.trim();
+    if (!clean) {
+      return conversations.map((conversation) => ({
+        id: conversation.id,
+        title: conversation.title,
+        timestamp: conversation.timestamp,
+        pinned: conversation.pinned === true,
+        archived: conversation.archived === true,
+        model: conversation.model,
+        count: Array.isArray(conversation.messages) ? conversation.messages.length : 0,
+        passage: null,
+      }));
+    }
+    if (!remoteResults) return [];
+    return remoteResults.map((result) => ({
+      id: result.id,
+      title: result.title,
+      timestamp: result.timestamp,
+      pinned: result.pinned === true,
+      archived: result.archived === true,
+      model: "",
+      count: null,
+      passage: {
+        role: result.role,
+        prefix: result.before,
+        match: result.match,
+        suffix: result.after,
+      },
+      messageIndex: result.messageIndex,
+    }));
+  }, [conversations, query, remoteResults]);
+
+  const activeRows = rows.filter((row) => !row.archived);
+  const archivedRows = rows.filter((row) => row.archived);
+
+  const startRename = (row) => {
+    setMenuId(null);
+    setRenamingId(row.id);
+    setDraft(row.title || "Chat Session");
   };
 
   const cancelRename = () => {
@@ -92,10 +206,16 @@ export default function ConversationPanel({
 
   const commitRename = () => {
     const clean = draft.trim();
-    if (clean && clean !== conversations.find((item) => item.id === renamingId)?.title) {
+    if (clean && clean !== rows.find((item) => item.id === renamingId)?.title) {
       onRename?.(renamingId, clean);
     }
     cancelRename();
+  };
+
+  const openResult = (row) => {
+    onOpen?.(row.id, row.passage
+      ? { messageIndex: row.messageIndex, query: query.trim() }
+      : undefined);
   };
 
   const handleCleanup = async () => {
@@ -149,6 +269,117 @@ export default function ConversationPanel({
       setCleanupBusy(false);
     }
   };
+
+  const renderRow = (row) => {
+    const isActive = row.id === activeConversationId;
+    const model = modelLabel(row.model);
+    return (
+      <article
+        key={row.id}
+        className={`chat-conversation-row ${isActive ? "active" : ""} ${row.archived ? "archived" : ""}`}
+      >
+        {renamingId === row.id ? (
+          <div className="chat-conversation-rename">
+            <input
+              ref={renameRef}
+              value={draft}
+              maxLength={160}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitRename();
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancelRename();
+                }
+              }}
+              aria-label={tr("Conversation name")}
+            />
+            <button type="button" onClick={commitRename} aria-label={tr("Save name")}><Check size={15} /></button>
+            <button type="button" onClick={cancelRename} aria-label={tr("Cancel rename")}><X size={15} /></button>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="chat-conversation-open"
+              onClick={() => openResult(row)}
+              disabled={busy}
+            >
+              <span className="chat-conversation-title">{row.title}</span>
+              <span className="chat-conversation-meta">
+                {row.pinned && (
+                  <span className="chat-conversation-pinned"><Pin size={11} /> {tr("Pinned")} · </span>
+                )}
+                {row.archived && <span className="chat-conversation-archived-tag">{tr("Archived")} · </span>}
+                {formatWhen(row.timestamp)}
+                {row.count != null ? ` · ${row.count} ${row.count === 1 ? tr("message") : tr("messages")}` : ""}
+                {model ? ` · ${model}` : ""}
+              </span>
+              {row.passage && (
+                <span className="chat-conversation-snippet">
+                  <span className="chat-conversation-snippet-role">{row.passage.role}</span>
+                  {row.passage.prefix}
+                  <mark>{row.passage.match}</mark>
+                  {row.passage.suffix}
+                </span>
+              )}
+            </button>
+            <div className="chat-conversation-actions" ref={menuId === row.id ? menuRef : null}>
+              <button
+                type="button"
+                onClick={() => setMenuId(menuId === row.id ? null : row.id)}
+                disabled={busy}
+                aria-label={`${tr("Actions for")} ${row.title}`}
+                title={tr("Actions")}
+                aria-expanded={menuId === row.id}
+                aria-haspopup="menu"
+                className={menuId === row.id ? "active" : ""}
+              >
+                <MoreHorizontal size={15} />
+              </button>
+              {menuId === row.id && (
+                <div className="chat-row-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => startRename(row)}>
+                    <Pencil size={13} /> {tr("Rename")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setMenuId(null); onPin?.(row.id, !row.pinned); }}
+                  >
+                    {row.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+                    {row.pinned ? tr("Unpin") : tr("Pin to top")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setMenuId(null); onArchive?.(row.id, !row.archived); }}
+                  >
+                    {row.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                    {row.archived ? tr("Unarchive") : tr("Archive")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    onClick={() => { setMenuId(null); onDelete?.(row.id); }}
+                  >
+                    <Trash2 size={13} /> {tr("Delete")}
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </article>
+    );
+  };
+
+  const noResults = rows.length === 0 && !searching && query.trim();
 
   return (
     <div
@@ -209,111 +440,35 @@ export default function ConversationPanel({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={tr("Search title or message text")}
-            aria-label={tr("Search conversations by title or message text")}
+            placeholder={tr("Search every message, without accents")}
+            aria-label={tr("Search every message of this profile")}
             autoFocus
           />
+          {searching && <LoaderCircle size={13} className="progress-spinner" />}
         </label>
 
         <div className="chat-conversations-list">
-          {results.length === 0 ? (
+          {query.trim() && noResults ? (
             <div className="chat-conversations-empty">
               <MessageSquare size={24} />
-              <b>{conversations.length === 0 ? tr("No saved conversations") : tr("No match")}</b>
-              <span>{conversations.length === 0 ? tr("Send a message and it appears here.") : tr("Try another word.")}</span>
+              <b>{tr("No match")}</b>
+              <span>{tr("Try another word.")}</span>
             </div>
           ) : (
-            results.map(({ conversation, titleMatch, passage }) => {
-              const isActive = conversation.id === activeConversationId;
-              const count = Array.isArray(conversation.messages) ? conversation.messages.length : 0;
-              const model = modelLabel(conversation.model);
-              return (
-                <article key={conversation.id} className={`chat-conversation-row ${isActive ? "active" : ""}`}>
-                  {renamingId === conversation.id ? (
-                    <div className="chat-conversation-rename">
-                      <input
-                        ref={renameRef}
-                        value={draft}
-                        maxLength={160}
-                        onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            commitRename();
-                          }
-                          if (event.key === "Escape") {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            cancelRename();
-                          }
-                        }}
-                        aria-label={tr("Conversation name")}
-                      />
-                      <button type="button" onClick={commitRename} aria-label={tr("Save name")}><Check size={15} /></button>
-                      <button type="button" onClick={cancelRename} aria-label={tr("Cancel rename")}><X size={15} /></button>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="chat-conversation-open"
-                        onClick={() => onOpen?.(conversation.id)}
-                        disabled={busy}
-                      >
-                        <span className="chat-conversation-title">{conversation.title}</span>
-                        <span className="chat-conversation-meta">
-                          {conversation.pinned && (
-                            <span className="chat-conversation-pinned"><Pin size={11} /> {tr("Pinned")} · </span>
-                          )}
-                          {formatWhen(conversation.timestamp)} · {count} {count === 1 ? tr("message") : tr("messages")}{model ? ` · ${model}` : ""}
-                        </span>
-                        {passage && (
-                          <span className="chat-conversation-snippet">
-                            <span className="chat-conversation-snippet-role">{passage.role}</span>
-                            {passage.clippedStart ? "…" : ""}{passage.prefix}
-                            <mark>{passage.match}</mark>
-                            {passage.suffix}{passage.clippedEnd ? "…" : ""}
-                          </span>
-                        )}
-                        {!passage && titleMatch && (
-                          <span className="chat-conversation-snippet chat-conversation-snippet-title">{tr("Title match")} · {count} {count === 1 ? tr("message") : tr("messages")}</span>
-                        )}
-                      </button>
-                      <div className="chat-conversation-actions">
-                        <button
-                          type="button"
-                          onClick={() => onPin?.(conversation.id, !conversation.pinned)}
-                          disabled={busy}
-                          aria-label={conversation.pinned ? `${tr("Unpin")} ${conversation.title}` : `${tr("Pin to top")} ${conversation.title}`}
-                          title={conversation.pinned ? tr("Unpin") : tr("Pin to top")}
-                          className={conversation.pinned ? "active" : ""}
-                        >
-                          {conversation.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startRename(conversation)}
-                          disabled={busy}
-                          aria-label={`${tr("Rename")} ${conversation.title}`}
-                          title={tr("Rename")}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDelete?.(conversation.id)}
-                          disabled={busy}
-                          aria-label={`${tr("Delete")} ${conversation.title}`}
-                          title={tr("Delete")}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </article>
-              );
-            })
+            <>
+              {activeRows.map(renderRow)}
+              {archivedRows.length > 0 && (
+                <details className="chat-archived-section">
+                  <summary>
+                    <Archive size={14} />
+                    <span>{tr("Archived")}</span>
+                    <span className="chat-archived-count">{archivedRows.length}</span>
+                    <ChevronDown size={14} className="chat-archived-chevron" />
+                  </summary>
+                  <div className="chat-archived-list">{archivedRows.map(renderRow)}</div>
+                </details>
+              )}
+            </>
           )}
         </div>
 

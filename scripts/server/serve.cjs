@@ -45,6 +45,8 @@ const motionRender = require("./motion-render.cjs");
 const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
 const { planDownloadSpace, diskSpaceError, buildStorageReport, formatDiskBytes: formatDiskSpaceBytes } = require("./disk-space.cjs");
 const atomicStore = require("./atomic-store.cjs");
+const conversationSearch = require("./conversation-search.cjs");
+const chatExport = require("./chat-export.cjs");
 const studioLock = require("./studio-lock.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
@@ -261,6 +263,10 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
 }
 
 let CHAT_HISTORY = activeProfile.chatHistory;
+// Every export also lands next to the chats, so the stick keeps a copy.
+function getExportsDir() {
+  return path.join(path.dirname(CHAT_HISTORY), "exports");
+}
 // What the last scan of the conversation folder found. Settings shows it.
 let chatHealth = { ok: true, checked: 0, healthy: 0, repaired: [], broken: [], message: "", checkedAt: "" };
 function refreshChatHealth() {
@@ -7827,6 +7833,9 @@ function sanitizeChatConversationForStorage(conversation = {}) {
     // A pinned conversation stays at the top of every list.
     pinned: conversation.pinned === true,
     pinnedAt: conversation.pinned === true ? (Number(conversation.pinnedAt) || now) : null,
+    // An archived conversation keeps its messages and leaves the main list.
+    archived: conversation.archived === true,
+    archivedAt: conversation.archived === true ? (Number(conversation.archivedAt) || now) : null,
     createdAt: conversation.createdAt || new Date(timestamp).toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -11037,6 +11046,42 @@ async function handleRequest(req, res) {
 
   if (req.url === "/api/llm/conversations" && req.method === "GET") {
     return json(res, 200, { ok: true, conversations: listChatConversations() });
+  }
+
+  if (req.url.startsWith("/api/llm/conversations/search") && req.method === "GET") {
+    const url = new URL(req.url, "http://localhost");
+    const query = String(url.searchParams.get("q") || "").slice(0, 200);
+    const results = conversationSearch.searchConversations(listChatConversations(), query);
+    return json(res, 200, { ok: true, query, count: results.length, results });
+  }
+
+  if (req.url === "/api/llm/export-conversation" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      let conversation = body.conversation;
+      if (!conversation && body.id) {
+        const read = atomicStore.readJsonRecovering(getChatConversationPath(body.id));
+        if (!read.ok) return json(res, 404, { ok: false, error: "This conversation is not saved on the key." });
+        conversation = read.data;
+      }
+      if (!conversation || typeof conversation !== "object") {
+        return json(res, 400, { ok: false, error: "A conversation or an id is required." });
+      }
+      const saved = sanitizeChatConversationForStorage(conversation);
+      const exported = chatExport.saveConversationExport(getExportsDir(), saved, body.format);
+      const root = path.dirname(path.dirname(CHAT_HISTORY));
+      return json(res, 200, {
+        ok: true,
+        export: {
+          ...exported,
+          path: path.relative(root, exported.path).split(path.sep).join("/"),
+        },
+      });
+    } catch (err) {
+      console.error("  [api] Failed to export the conversation:", err);
+      return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
+    }
   }
 
   if (req.url === "/api/llm/save-conversation" && req.method === "POST") {

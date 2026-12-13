@@ -2844,7 +2844,7 @@ function Settings({
   };
 
   return (
-    <div className="workspace-area">
+    <div className="workspace-area settings-workspace">
       {/* Page Header */}
       <div className="workspace-title-section">
         <h2 className="workspace-title">{translate("settings.title")}</h2>

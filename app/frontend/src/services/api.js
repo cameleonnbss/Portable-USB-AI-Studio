@@ -662,6 +662,23 @@ export async function saveLlmConversation(conversation) {
   return data.conversation;
 }
 
+export async function searchLlmConversations(query) {
+  const res = await fetch(`/api/llm/conversations/search?q=${encodeURIComponent(String(query || ""))}`);
+  const data = await readJsonResponse(res, "The local server returned invalid search results.");
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+/** Write the export in the app folder and return its text for the download. */
+export async function exportLlmConversation({ conversation, id, format = "md" }) {
+  const res = await fetch("/api/llm/export-conversation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation, id, format }),
+  });
+  const data = await readJsonResponse(res, "The local server returned an invalid export.");
+  return data.export;
+}
+
 export async function deleteLlmConversation(id) {
   const res = await fetch("/api/llm/delete-conversation", {
     method: "POST",

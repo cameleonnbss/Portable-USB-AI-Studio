@@ -1693,3 +1693,152 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   font-size: 0.82rem;
   line-height: 1.5;
 }
+
+/* ─── 1.67.0: Settings, the surface after the 1.66.0 sidebar ───────────────
+ * Liquid Glass layers, an expressive gradient title, and M3 Expressive chips
+ * and cards. Scoped to .settings-workspace so no other tab changes. */
+.settings-workspace {
+  background-image:
+    radial-gradient(760px 420px at 92% -6%, color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent), transparent 72%),
+    radial-gradient(620px 380px at -4% 18%, color-mix(in srgb, #33c6ff 12%, transparent), transparent 74%);
+  background-repeat: no-repeat;
+  background-size: 100% 620px, 100% 620px;
+}
+
+.settings-workspace .workspace-title-section {
+  padding: 22px 26px;
+  border-radius: 26px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent);
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--md-sys-color-surface) 82%, transparent),
+      color-mix(in srgb, var(--md-sys-color-primary) 5%, var(--md-sys-color-surface)));
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    0 24px 60px -38px rgb(15 23 42 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+html[data-theme^="dark"] .settings-workspace .workspace-title-section {
+  box-shadow:
+    0 26px 60px -34px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.settings-workspace .workspace-title {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  background: linear-gradient(100deg,
+    var(--md-sys-color-on-surface) 18%,
+    color-mix(in srgb, var(--md-sys-color-primary) 88%, var(--md-sys-color-secondary)) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.settings-workspace .workspace-subtitle {
+  margin-top: 4px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.settings-workspace .settings-value-badge {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent),
+    color-mix(in srgb, #33c6ff 22%, transparent));
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.settings-workspace .settings-section-header {
+  margin: 30px 0 16px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 15%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 15%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 76%, transparent);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    0 18px 44px -32px rgb(15 23 42 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+.settings-workspace .settings-section-header:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
+  box-shadow:
+    0 24px 52px -30px color-mix(in srgb, var(--md-sys-color-primary) 34%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+.settings-workspace .settings-section-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  transform: rotate(-3deg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 8px 20px -12px currentColor;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-workspace .settings-section-header:hover .settings-section-icon {
+  transform: rotate(0deg) scale(1.04);
+}
+
+.settings-workspace .settings-section-title {
+  font-size: 1.16rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.settings-workspace .settings-section-count {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent),
+    color-mix(in srgb, var(--md-sys-color-secondary) 24%, transparent));
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+
+.settings-workspace .settings-subsection {
+  border-radius: 20px;
+  border-color: color-mix(in srgb, var(--md-sys-color-outline) 14%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  box-shadow:
+    0 16px 40px -34px rgb(15 23 42 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.42);
+}
+
+.settings-workspace .settings-subsection-title {
+  font-size: 0.88rem;
+  font-weight: 750;
+  letter-spacing: 0.005em;
+}
+
+.settings-workspace .settings-subsection input[type="text"],
+.settings-workspace .settings-subsection input[type="number"],
+.settings-workspace .settings-subsection input[type="password"],
+.settings-workspace .settings-subsection select {
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-variant) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 22%, transparent);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.settings-workspace .settings-subsection input[type="text"]:focus,
+.settings-workspace .settings-subsection input[type="number"]:focus,
+.settings-workspace .settings-subsection input[type="password"]:focus,
+.settings-workspace .settings-subsection select:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 82%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 48%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+}
+
+@media (max-width: 720px) {
+  .settings-workspace .workspace-title-section { padding: 18px 18px; border-radius: 20px; }
+  .settings-workspace .workspace-title { font-size: 1.5rem; }
+  .settings-workspace .settings-section-header { border-radius: 18px; }
+}

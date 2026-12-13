@@ -4,6 +4,43 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.67.0] — 2026-12-13
+
+### Find, keep and copy what you wrote
+
+- **Search every message, not only the titles.** The conversations panel now
+  asks the server, which reads every saved conversation of the profile. Case and
+  accents are ignored (`CAFE` finds `café`). Each result shows the words around
+  the match, the conversation name and its date. A click opens the conversation
+  and scrolls to that message with a short highlight. A test saves three real
+  conversations with one rare word in two of them: the endpoint returns exactly
+  two results, not the third, with the right message index and snippet.
+- **Export a conversation.** The header menu keeps Markdown and JSON. The server
+  builds both files, writes them in `app/exports/` (never overwriting an older
+  export) and returns the same bytes for the browser download. Markdown keeps
+  the title, the date, the role of each message and the code fences exactly. A
+  test saves a conversation, exports it, reads the file on disk and checks the
+  order of the roles and the code block, then parses the JSON copy.
+- **Copy a code block in one click.** Every code block in an answer has a
+  **Copy** button. It copies the exact text (spaces, blank lines, quotes) and
+  turns into **Copied** for a moment. Two tests prove the exact payload on the
+  modern clipboard and on the old `execCommand` fallback.
+- **Rename, pin and archive.** Each conversation now has a single menu with
+  Rename, Pin/Unpin, Archive/Unarchive and Delete. Pinned conversations stay at
+  the top. Archived conversations move to a collapsed **Archived** section and
+  keep their messages. The flags are saved with the conversation; a test renames,
+  pins and archives one, restarts the server on the same key, and reads the same
+  values back with the pinned conversation first.
+- **Settings gets the glass pass.** Floating glass title card with a gradient
+  title, expressive section chips, softer cards and tonal fields, scoped to the
+  Settings workspace. Captures: `shots/settings-before-1.67.png` and
+  `shots/settings-after-1.67.png`.
+- `npm test`: **585 passed, 0 failed** (8 new tests). Frontend build: success.
+
+The Windows and macOS executables are built by CI but were **not executed** on
+this Linux machine. A physical unplug and the browser download prompt were not
+tested here.
+
 ## [1.66.0] — 2026-12-13
 
 ### A stick that survives an unplug, shows its space, and opens only once

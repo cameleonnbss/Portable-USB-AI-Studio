@@ -8,6 +8,13 @@
  * and highlight the passage instead of only the conversation title.
  */
 
+export function normalizeSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u030f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g, "")
+    .toLowerCase();
+}
+
 export function messageText(message) {
   if (Array.isArray(message?.content)) {
     return message.content
@@ -24,7 +31,7 @@ function contentMatch(conversation, needle) {
   for (let index = 0; index < messages.length; index += 1) {
     const raw = messageText(messages[index]).replace(/\s+/g, " ").trim();
     if (!raw) continue;
-    const at = raw.toLowerCase().indexOf(needle);
+    const at = normalizeSearchText(raw).indexOf(needle);
     if (at < 0) continue;
 
     // Keep about two short lines, and start on a word boundary when possible.
@@ -39,7 +46,7 @@ function contentMatch(conversation, needle) {
       if (space > at + needle.length) end = space;
     }
     const window = raw.slice(start, end);
-    const local = window.toLowerCase().indexOf(needle);
+          const local = normalizeSearchText(window).indexOf(needle);
     return {
       messageIndex: index,
       role: String(messages[index]?.role || "message"),
@@ -57,13 +64,13 @@ function contentMatch(conversation, needle) {
  * @returns {Array<{conversation: object, titleMatch: boolean, passage: object|null}>}
  */
 export function searchConversations(conversations, query) {
-  const needle = String(query || "").trim().toLowerCase();
+  const needle = normalizeSearchText(String(query || "").trim());
   const list = Array.isArray(conversations) ? conversations : [];
   if (!needle) return list.map((conversation) => ({ conversation, titleMatch: false, passage: null }));
 
   const results = [];
   for (const conversation of list) {
-    const titleMatch = String(conversation?.title || "").toLowerCase().includes(needle);
+    const titleMatch = normalizeSearchText(conversation?.title || "").includes(needle);
     const passage = contentMatch(conversation, needle);
     if (titleMatch || passage) results.push({ conversation, titleMatch, passage });
   }

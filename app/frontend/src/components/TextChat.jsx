@@ -23,12 +23,14 @@ import {
   extractPdfText,
   downloadLlmModel,
   getGenerationMemoryCheck,
+  exportLlmConversation,
 } from "../services/api";
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
 import GuidedModels from "./GuidedModels";
-import { buildConversationHtml, buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
-import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
+import { buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
+import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
+import { copyText } from "../utils/clipboard.mjs";
 import { isProfileSwitchPending } from "../utils/profileStorage.mjs";
 import {
   ATTACHMENT_LIMITS,
@@ -266,6 +268,7 @@ function TextChat({
   saveConversationState,
   onRenameConversation,
   onPinConversation,
+  onArchiveConversation,
   onDeleteConversation,
   onClearConversations,
   setIsLlmLoaded,
@@ -305,6 +308,8 @@ function TextChat({
   const [guidedOpen, setGuidedOpen] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef(null);
+  const [jumpTarget, setJumpTarget] = useState(null);
+  const messageRefs = useRef([]);
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [webTimeFilter, setWebTimeFilter] = useState("any");
   const [listening, setListening] = useState(false);
@@ -764,6 +769,25 @@ function TextChat({
       setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     }
   }, [activeConversationId, conversations, models, isBusy]);
+
+  // A search result opens the conversation at the message that matched.
+  useEffect(() => {
+    if (!jumpTarget || jumpTarget.id !== activeConversationId) return undefined;
+    const node = messageRefs.current[jumpTarget.messageIndex];
+    if (!node) return undefined;
+    const move = setTimeout(() => {
+      node.scrollIntoView({ behavior: "smooth", block: "center" });
+      node.classList.add("chat-message-jump");
+    }, 80);
+    const clear = setTimeout(() => {
+      node.classList.remove("chat-message-jump");
+      setJumpTarget(null);
+    }, 3000);
+    return () => {
+      clearTimeout(move);
+      clearTimeout(clear);
+    };
+  }, [jumpTarget, activeConversationId, messages.length]);
 
   // A job started before the tab closed keeps running on the server. On
   // return, show what the server already has and follow it to the end.
@@ -1909,21 +1933,31 @@ function TextChat({
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
-  const exportMarkdown = useCallback(() => {
+  // The server writes the same bytes in app/exports/ and gives them back for
+  // the browser download, so the key and the downloads folder both keep a copy.
+  const exportConversation = useCallback(async (format) => {
     if (messages.length === 0) return;
-    const title = conversations.find((conversation) => conversation.id === activeConversationId)?.title || "Conversation";
-    const markdown = buildConversationMarkdown(messages, {
+    const saved = conversations.find((conversation) => conversation.id === activeConversationId);
+    const title = saved?.title || "Conversation";
+    const conversation = {
+      ...(saved || { id: activeConversationId || `chat_${Date.now()}`, timestamp: Date.now() }),
       title,
-      process: (message) => processMessageContent(
-        Array.isArray(message.content) ? "" : (message.content || ""),
-        message.reasoning || "",
-        deepThinkEnabled
-      ),
-    });
-    const filename = conversationFilename(title);
-    downloadTextFile(markdown, filename, "text/markdown;charset=utf-8");
-    showAlert?.({ title: "Conversation exported", message: filename });
-  }, [messages, conversations, activeConversationId, deepThinkEnabled, showAlert]);
+      messages,
+    };
+    try {
+      const exported = await exportLlmConversation({ conversation, format });
+      downloadTextFile(
+        exported.content,
+        exported.filename,
+        format === "json" ? "application/json;charset=utf-8" : "text/markdown;charset=utf-8"
+      );
+      showAlert?.({ title: tr("Conversation exported"), message: `${exported.path} · ${exported.bytes} B` });
+    } catch (err) {
+      showAlert?.({ title: tr("Export failed"), message: err.message || String(err), danger: true });
+    }
+  }, [messages, conversations, activeConversationId, showAlert]);
+
+  const exportMarkdown = useCallback(() => { exportConversation("md"); }, [exportConversation]);
 
   const exportHtml = useCallback(async () => {
     if (messages.length === 0) return;
@@ -1956,23 +1990,7 @@ function TextChat({
     showAlert?.({ title: "Conversation exported", message: `${filename} — ${tr("one file, works offline")}` });
   }, [messages, conversations, activeConversationId, deepThinkEnabled, showAlert]);
 
-  const exportJson = useCallback(() => {
-    if (messages.length === 0) return;
-    const saved = conversations.find((conversation) => conversation.id === activeConversationId);
-    const title = saved?.title || "Conversation";
-    const conversation = {
-      id: saved?.id || activeConversationId || `chat_${Date.now()}`,
-      title,
-      model: saved?.model || (cloudActive ? `cloud:${cloud.model || ""}` : selectedModel),
-      createdAt: saved?.createdAt,
-      timestamp: saved?.timestamp || Date.now(),
-      chatSettings: sanitizeChatSettings(chatSettings),
-      messages,
-    };
-    const filename = conversationFilename(title, new Date(), "json");
-    downloadTextFile(buildConversationJsonExport(conversation), filename, "application/json;charset=utf-8");
-    showAlert?.({ title: "Conversation exported", message: filename });
-  }, [messages, conversations, activeConversationId, cloudActive, cloud.model, selectedModel, chatSettings, showAlert]);
+  const exportJson = useCallback(() => { exportConversation("json"); }, [exportConversation]);
 
   const handleApplyPrompt = () => {
     const item = findPrompt(promptLibrary, selectedPromptId);
@@ -2547,6 +2565,11 @@ function TextChat({
                 return (
                   <div
                     key={`${message.role}-${index}`}
+                    ref={(node) => {
+                      if (node) messageRefs.current[index] = node;
+                      else delete messageRefs.current[index];
+                    }}
+                    data-message-index={index}
                     className={`chat-message-row ${message.role === "user" ? "user" : "ai"}`}
                   >
                     {/* Avatar */}
@@ -2947,11 +2970,15 @@ function TextChat({
             setShowConversationPanel(false);
             handleNewChat();
           }}
-          onOpen={(id) => {
+          onOpen={(id, target) => {
             setShowConversationPanel(false);
             setActiveConversationId(id);
+            if (target && target.messageIndex != null) {
+              setJumpTarget({ id, messageIndex: target.messageIndex, query: target.query || "" });
+            }
           }}
           onRename={onRenameConversation}
+          onArchive={onArchiveConversation}
           onDelete={onDeleteConversation}
           onClearAll={onClearConversations}
           onCleanupChanged={handleCleanupChanged}
@@ -3004,6 +3031,39 @@ function parseInlineMarkdown(text) {
   });
 }
 
+function CodeBlock({ language = "", code = "" }) {
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+
+  const handleCopy = async () => {
+    const ok = await copyText(code);
+    if (!ok) return;
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1600);
+  };
+
+  return (
+    <div className="code-block">
+      <div className="code-block-head">
+        <span className="code-block-lang">{language || tr("Code")}</span>
+        <button
+          type="button"
+          className={`code-copy ${copied ? "copied" : ""}`}
+          onClick={handleCopy}
+          aria-label={tr("Copy this code block")}
+          title={tr("Copy this code block")}
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+          <span aria-live="polite">{copied ? tr("Copied") : tr("Copy")}</span>
+        </button>
+      </div>
+      <pre><code>{code}</code></pre>
+    </div>
+  );
+}
+
 export function MarkdownRenderer({ content }) {
   if (typeof content !== 'string') return null;
 
@@ -3015,25 +3075,10 @@ export function MarkdownRenderer({ content }) {
         if (part.startsWith("```") && part.endsWith("```")) {
           const match = part.match(/```(\w*)\n([\s\S]*?)```/);
           const lang = match ? match[1] : "";
-          const code = match ? match[2] : part.slice(3, -3);
-          return (
-            <pre key={index} style={{ 
-              background: "var(--md-sys-color-surface-variant)", 
-              color: "var(--md-sys-color-on-surface-variant)",
-              padding: "12px", 
-              borderRadius: "6px", 
-              fontFamily: "monospace", 
-              fontSize: "0.85rem",
-              overflowX: "auto",
-              margin: "6px 0",
-              border: "1px solid var(--border-color)",
-              whiteSpace: "pre-wrap",
-              wordBreak: "break-all"
-            }}>
-              {lang && <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", marginBottom: "4px", textTransform: "uppercase", fontWeight: 600 }}>{lang}</div>}
-              <code>{code.trim()}</code>
-            </pre>
-          );
+          // Keep every space and internal blank line. Only the newline that
+          // sits just before the closing fence is removed.
+          const code = (match ? match[2] : part.slice(3, -3)).replace(/\r?\n$/, "");
+          return <CodeBlock key={index} language={lang} code={code} />;
         } else {
           const rawLines = part.split(/\r?\n/);
           const blocks = [];

@@ -49,6 +49,7 @@ import {
   renameConversation,
   removeConversation,
   pinConversation,
+  archiveConversation,
   readActiveConversationId,
   rememberActiveConversationId,
   forgetActiveConversationId,
@@ -631,6 +632,15 @@ function App() {
     });
   }, []);
 
+  const handleArchiveConversation = useCallback((id, archived) => {
+    setConversations((prev) => {
+      const next = archiveConversation(prev, id, archived);
+      const target = next.find((conversation) => conversation.id === id);
+      if (target) persistConversation(target);
+      return next;
+    });
+  }, []);
+
   const handleDeleteConversation = useCallback(async (id, e) => {
     if (e) e.stopPropagation();
     const title = conversations.find((conversation) => conversation.id === id)?.title || "this conversation";
@@ -1176,6 +1186,7 @@ function App() {
             saveConversationState={saveConversationState}
             onRenameConversation={handleRenameConversation}
             onPinConversation={handlePinConversation}
+            onArchiveConversation={handleArchiveConversation}
             onDeleteConversation={handleDeleteConversation}
             onClearConversations={handleClearConversations}
             setIsLlmLoaded={setIsLlmLoaded}

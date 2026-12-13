@@ -90,6 +90,7 @@ export function sanitizeConversation(conversation, now = Date.now()) {
     ? conversation.messages.map(sanitizeMessage).filter(Boolean)
     : [];
   const pinned = conversation.pinned === true;
+  const archived = conversation.archived === true;
   return {
     id,
     title: String(conversation.title || "Chat Session").trim().slice(0, 160) || "Chat Session",
@@ -99,6 +100,8 @@ export function sanitizeConversation(conversation, now = Date.now()) {
     timestamp,
     pinned,
     pinnedAt: pinned ? (Number(conversation.pinnedAt) || timestamp) : null,
+    archived,
+    archivedAt: archived ? (Number(conversation.archivedAt) || timestamp) : null,
     createdAt: typeof conversation.createdAt === "string"
       ? conversation.createdAt
       : new Date(timestamp).toISOString(),
@@ -155,6 +158,12 @@ export function removeConversation(conversations, id) {
 export function pinConversation(conversations, id, pinned, now = Date.now()) {
   return sortConversations((Array.isArray(conversations) ? conversations : []).map((item) => (
     item.id === id ? { ...item, pinned: pinned === true, pinnedAt: pinned === true ? now : null } : item
+  )));
+}
+
+export function archiveConversation(conversations, id, archived, now = Date.now()) {
+  return sortConversations((Array.isArray(conversations) ? conversations : []).map((item) => (
+    item.id === id ? { ...item, archived: archived === true, archivedAt: archived === true ? now : null } : item
   )));
 }
 
