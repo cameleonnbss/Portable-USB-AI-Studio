@@ -105,6 +105,61 @@ function countFiles(dir, filter = () => true) {
   }
 }
 
+/** What the UI shows for one profile, without exposing absolute paths. */
+function describeProfile(projectRoot, id) {
+  const profile = resolveProfile(projectRoot, { profile: id || "" });
+  let updatedAt = null;
+  try { updatedAt = fs.statSync(profile.chatHistory).mtime.toISOString(); } catch (_) {}
+  return {
+    id: profile.id,
+    label: profile.label,
+    isolated: profile.isolated,
+    conversations: countFiles(profile.chatHistory, (name) => name.toLowerCase().endsWith(".json")),
+    textModels: countFiles(profile.llmModels, (name) => /\.gguf$/i.test(name)),
+    imageModels: countFiles(profile.imageModels, (name) => /\.(safetensors|ckpt|gguf)$/i.test(name)),
+    hasSettings: fs.existsSync(path.join(profile.configDir, "ui-settings.json")),
+    updatedAt,
+  };
+}
+
+function profileDir(projectRoot, id) {
+  const clean = normalizeProfileId(id);
+  if (!clean) throw new Error("Profile names use 1-32 letters, numbers, dashes or underscores.");
+  return path.join(projectRoot, PROFILES_DIR, clean);
+}
+
+function createProfile(projectRoot, name) {
+  const id = normalizeProfileId(name);
+  if (!id) throw new Error("Profile names use 1-32 letters, numbers, dashes or underscores (for example: alice).");
+  const dir = path.join(projectRoot, PROFILES_DIR, id);
+  if (fs.existsSync(dir)) throw new Error(`Profile "${id}" already exists.`);
+  const profile = resolveProfile(projectRoot, { profile: id });
+  ensureProfileDirs(profile);
+  return describeProfile(projectRoot, id);
+}
+
+function renameProfile(projectRoot, from, to) {
+  const sourceId = normalizeProfileId(from);
+  const targetId = normalizeProfileId(to);
+  if (!sourceId || !targetId) throw new Error("Profile names use 1-32 letters, numbers, dashes or underscores.");
+  if (sourceId === targetId) return describeProfile(projectRoot, targetId);
+  const sourceDir = path.join(projectRoot, PROFILES_DIR, sourceId);
+  const targetDir = path.join(projectRoot, PROFILES_DIR, targetId);
+  if (!fs.existsSync(sourceDir)) throw new Error(`Profile "${sourceId}" does not exist.`);
+  if (fs.existsSync(targetDir)) throw new Error(`Profile "${targetId}" already exists.`);
+  fs.renameSync(sourceDir, targetDir);
+  return describeProfile(projectRoot, targetId);
+}
+
+function deleteProfile(projectRoot, id) {
+  const clean = normalizeProfileId(id);
+  if (!clean) throw new Error("The default profile cannot be deleted, and profile names use 1-32 letters, numbers, dashes or underscores.");
+  const dir = profileDir(projectRoot, clean);
+  if (!fs.existsSync(dir)) throw new Error(`Profile "${clean}" does not exist.`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { id: clean, deleted: true };
+}
+
 function listProfiles(projectRoot) {
   const base = path.join(projectRoot, PROFILES_DIR);
   let entries;
@@ -115,19 +170,7 @@ function listProfiles(projectRoot) {
   }
   return entries
     .filter((entry) => entry.isDirectory() && PROFILE_ID_PATTERN.test(entry.name))
-    .map((entry) => {
-      const root = path.join(base, entry.name);
-      const profile = resolveProfile(projectRoot, { profile: entry.name });
-      let updatedAt = null;
-      try { updatedAt = fs.statSync(profile.chatHistory).mtime.toISOString(); } catch (_) {}
-      return {
-        id: entry.name,
-        conversations: countFiles(profile.chatHistory, (name) => name.toLowerCase().endsWith(".json")),
-        textModels: countFiles(profile.llmModels, (name) => /\.gguf$/i.test(name)),
-        imageModels: countFiles(profile.imageModels, (name) => /\.(safetensors|ckpt|gguf)$/i.test(name)),
-        updatedAt,
-      };
-    })
+    .map((entry) => describeProfile(projectRoot, entry.name))
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
@@ -137,5 +180,9 @@ module.exports = {
   normalizeProfileId,
   resolveProfile,
   ensureProfileDirs,
+  describeProfile,
+  createProfile,
+  renameProfile,
+  deleteProfile,
   listProfiles,
 };

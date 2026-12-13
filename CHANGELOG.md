@@ -4,6 +4,49 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.65.0] — 2026-12-13
+
+### A profile selector, two real sticks, and a restore button
+
+- **Switch profiles from Settings, without a restart.** The new **Profiles &
+  users** section lists the shared default profile and every profile folder,
+  with its conversation, text-model and image-model counts. It can create a
+  profile, rename one (its folder moves with it) and delete one after a
+  confirmation that names it. **Use this profile** stops the running text and
+  image models, moves every path to the chosen folder and reloads the page. The
+  browser's old chat/settings mirror is dropped before the reload, and the
+  `pagehide` writer stands down, so one user's chat cannot land in the next
+  profile.
+- **Proof on the running app.** Alice was created, selected and set to French
+  through the interface; a conversation was saved. Bob was then selected: the
+  page came back in English with an empty chat list. Back on Alice, the French
+  interface and her conversation were both present, Bob's conversation was not,
+  and neither chat appeared in the other profile's `localStorage` mirror.
+  Captures: `shots/profile-selector-1.65.png`,
+  `shots/profile-selector-alice-active-1.65.png`.
+- **Two different roots, like two USB keys.** A new test starts two servers on
+  two temporary roots on the same machine, gives each root its own model and
+  conversation, then walks every file of root B and checks that no byte of root
+  A's secret or model name appears there (and the reverse). New test in
+  `scripts/tests/profiles.test.cjs`; the older one-root Alice/Bob test still
+  passes.
+- **Restore one of the three daily backups.** Each automatic backup now has a
+  **Restore** button in Settings, with a confirmation that names the day. The
+  server accepts only the exact `ai-studio-auto-YYYY-MM-DD.tar.gz` name inside
+  `app/backups/auto/`, stops running chat jobs, and puts the archived settings
+  and conversations back. A test changes a conversation after the backup, calls
+  the restore, and gets the original text back with the later text gone.
+  Captures: `shots/backup-auto-restore-1.65.png`,
+  `shots/backup-restore-confirm-1.65.png`.
+- Existing behaviour was rechecked: stop under one second, closed-tab recovery,
+  message editing and model deletion tests still pass.
+
+### Checks
+
+- `npm test`: **562 passed, 0 failed** (4 new tests: profile CRUD, two real
+  roots, runtime profile switch, automatic-backup restore).
+- `npm run build` in `app/frontend`: success.
+
 ## [1.64.0] — 2026-12-13
 
 ### Two users on one stick, a stop that stops, and a stable test browser

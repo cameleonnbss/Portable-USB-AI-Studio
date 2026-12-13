@@ -92,7 +92,9 @@ Without a profile the studio keeps the classic shared folders (`app/config`,
 
 Run one studio per profile at the same time, on different ports. The profile
 name accepts 1–32 letters, numbers, dashes or underscores. `GET /api/profile`
-shows the active profile.
+shows the active profile. Profiles can also be created, renamed, deleted and
+switched from **Settings → Profiles & users**: switching stops the loaded
+models, moves the paths and reloads the page, with no server restart.
 
 `studio status` exits with code `1` when nothing is running, and `studio` exits
 with code `2` for an unknown command, so it is safe in scripts.

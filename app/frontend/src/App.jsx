@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings } from "./services/api";
 import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
+import { consumeProfileReset, isProfileSwitchPending } from "./utils/profileStorage.mjs";
 import {
   loadChatStore,
   saveChatStore,
@@ -57,6 +58,10 @@ import { sanitizeChatSettings } from "./utils/chatSettings.mjs";
 import { setLanguage } from "./i18n";
 import "./App.css";
 import "./ui.css";
+
+// Runs before the first useState initializer: after a profile switch the old
+// user's browser mirror must not reach the new profile's screens.
+consumeProfileReset();
 
 function App() {
   const dialogResolverRef = useRef(null);
@@ -429,6 +434,9 @@ function App() {
   useEffect(() => {
     if (!uiSettingsReady) return undefined;
     const timer = setTimeout(() => {
+      // The server already serves the new profile: an old debounced write
+      // must not put this user's settings into it.
+      if (isProfileSwitchPending()) return;
       saveUiSettings({ ...collectUiSettings(), firstStepsDismissed })
         .catch((err) => console.warn("Could not save interface settings:", err));
     }, 900);

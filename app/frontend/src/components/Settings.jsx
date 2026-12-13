@@ -10,7 +10,8 @@ import {
   ChevronDown, Image, Type, Settings2, Gauge, Brain, Sparkles,
   Monitor, HardDrive, MemoryStick, Thermometer, Hash, Layers,
   ChevronRight, Box, Wand2, Lightbulb, RotateCcw, Check, Palette, Volume2,
-  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck, Globe, Wifi
+  DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck, Globe, Wifi,
+  Users, UserPlus, Pencil, Trash2, UserCheck
 } from "lucide-react";
 import {
   stopServer,
@@ -29,6 +30,11 @@ import {
   importBackup,
   getVersionInfo,
   getProfileInfo,
+  createProfile,
+  renameProfile,
+  deleteProfile,
+  switchProfile,
+  restoreAutoBackup,
   getUpdateStatus,
   checkForUpdates,
   applyUpdate,
@@ -39,6 +45,7 @@ import {
 } from "../services/api";
 import { THEMES } from "../themes";
 import { applyUiSettings, collectUiSettings } from "../utils/uiSettings.mjs";
+import { prepareProfileReset, cancelProfileReset } from "../utils/profileStorage.mjs";
 import { LANGUAGES, setLanguage as applyLanguage, t as translate, tr } from "../i18n";
 
 const ASPECT_RATIOS = [
@@ -323,6 +330,7 @@ function Settings({
 
   const [expandedSections, setExpandedSections] = useState(() => {
     return {
+      profiles: localStorage.getItem("settings_section_profiles") !== "false",
       appearance: localStorage.getItem("settings_section_appearance") === "true",
       image: localStorage.getItem("settings_section_image") === "true",
       text: localStorage.getItem("settings_section_text") === "true",
@@ -346,6 +354,12 @@ function Settings({
   const [backupInfo, setBackupInfo] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
   const [backupBusy, setBackupBusy] = useState("");
+  // ─── Profiles & users ───
+  const [newProfileName, setNewProfileName] = useState("");
+  const [renamingId, setRenamingId] = useState("");
+  const [renameDraft, setRenameDraft] = useState("");
+  const [profileBusy, setProfileBusy] = useState("");
+  const [profileError, setProfileError] = useState("");
   const [restoreFile, setRestoreFile] = useState(null);
   const [restorePreview, setRestorePreview] = useState(null);
   const [restoreResult, setRestoreResult] = useState(null);
@@ -475,10 +489,18 @@ function Settings({
     }
   }, []);
 
+  const loadProfileInfo = useCallback(async () => {
+    try {
+      setProfileInfo(await getProfileInfo());
+    } catch (_) {
+      setProfileInfo(null);
+    }
+  }, []);
+
   useEffect(() => {
     loadBackupInfo();
-    getProfileInfo().then(setProfileInfo).catch(() => setProfileInfo(null));
-  }, [loadBackupInfo]);
+    loadProfileInfo();
+  }, [loadBackupInfo, loadProfileInfo]);
 
   const handleExportBackup = useCallback(async (scope) => {
     setBackupBusy(`export-${scope}`);
@@ -543,6 +565,117 @@ function Settings({
       setBackupBusy("");
     }
   }, [restoreFile, restorePreview, showAlert, showConfirm, loadBackupInfo]);
+
+  // ─── Profiles & users ───
+  const handleCreateProfile = useCallback(async () => {
+    const name = newProfileName.trim();
+    if (!name || profileBusy) return;
+    setProfileBusy("create");
+    setProfileError("");
+    try {
+      await createProfile(name);
+      setNewProfileName("");
+      await loadProfileInfo();
+    } catch (err) {
+      setProfileError(err.message || String(err));
+    } finally {
+      setProfileBusy("");
+    }
+  }, [newProfileName, profileBusy, loadProfileInfo]);
+
+  const handleRenameProfile = useCallback(async (id) => {
+    const next = renameDraft.trim();
+    if (!next || profileBusy) return;
+    if (next === id) {
+      setRenamingId("");
+      setRenameDraft("");
+      return;
+    }
+    setProfileBusy(`rename-${id}`);
+    setProfileError("");
+    try {
+      const result = await renameProfile(id, next);
+      const active = result?.active;
+      setRenamingId("");
+      setRenameDraft("");
+      await loadProfileInfo();
+      // The active profile keeps its data but lives in a new folder now.
+      if (active && active === result?.renamed?.id) window.location.reload();
+    } catch (err) {
+      setProfileError(err.message || String(err));
+    } finally {
+      setProfileBusy("");
+    }
+  }, [renameDraft, profileBusy, loadProfileInfo]);
+
+  const handleDeleteProfile = useCallback(async (profile) => {
+    if (profileBusy) return;
+    const ok = await showConfirm({
+      title: tr("Delete this profile?"),
+      message: `"${profile.id}": ${tr("This permanently deletes its conversations, settings and models. Other profiles are not touched. This cannot be undone.")}`,
+      confirmLabel: tr("Delete"),
+      danger: true,
+    });
+    if (!ok) return;
+    setProfileBusy(`delete-${profile.id}`);
+    setProfileError("");
+    try {
+      await deleteProfile(profile.id);
+      await loadProfileInfo();
+    } catch (err) {
+      setProfileError(err.message || String(err));
+    } finally {
+      setProfileBusy("");
+    }
+  }, [profileBusy, showConfirm, loadProfileInfo]);
+
+  const handleSwitchProfile = useCallback(async (id) => {
+    if (profileBusy) return;
+    setProfileBusy(`switch-${id || "default"}`);
+    setProfileError("");
+    // Set the guard before the request: the server moves the paths before it
+    // answers, so a debounced settings write from this page must already stop.
+    prepareProfileReset();
+    try {
+      const result = await switchProfile(id);
+      if (!result?.switched) {
+        cancelProfileReset();
+        setProfileBusy("");
+        return;
+      }
+      // Drop the old browser mirror and make the pagehide handlers stand down,
+      // then load every screen from the new profile folders.
+      window.location.reload();
+    } catch (err) {
+      cancelProfileReset();
+      setProfileError(err.message || String(err));
+      setProfileBusy("");
+    }
+  }, [profileBusy]);
+
+  const handleRestoreAutoBackup = useCallback(async (item) => {
+    if (backupBusy) return;
+    const ok = await showConfirm({
+      title: tr("Restore this automatic backup?"),
+      message: `${tr("Conversations and settings go back to")} ${item.day}. ${tr("Files created after that day are replaced. Model weights are never touched.")}`,
+      confirmLabel: tr("Restore"),
+      danger: true,
+    });
+    if (!ok) return;
+    setBackupBusy(`auto-${item.filename}`);
+    try {
+      const result = await restoreAutoBackup(item.filename);
+      await loadBackupInfo();
+      showAlert({
+        title: tr("Backup Restored"),
+        message: `${result.restoredCount} ${tr("file(s) restored from")} ${item.day}. ${tr("Reload the studio (F5) to see the restored conversations.")}`,
+      });
+    } catch (err) {
+      showAlert({ title: tr("Restore Failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setBackupBusy("");
+    }
+  }, [backupBusy, showConfirm, showAlert, loadBackupInfo]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1754,26 +1887,50 @@ function Settings({
                   </div>
                   {backupInfo?.automatic && (
                     <div
-                      className="settings-option-desc"
                       style={{
-                        display: "flex",
-                        gap: "8px",
-                        alignItems: "flex-start",
-                        padding: "10px 12px",
+                        padding: "12px",
                         marginBottom: "12px",
                         border: "1px solid var(--border-color)",
                         borderRadius: "10px",
                         background: "var(--md-sys-color-surface-container-low)",
                       }}
                     >
-                      <DatabaseBackup size={15} style={{ marginTop: "2px", flexShrink: 0 }} />
-                      <span>
-                        {tr("Automatic daily backup")}: {backupInfo.automatic.backups.length} {tr("kept")}
-                        {backupInfo.automatic.backups.length > 0
-                          ? ` (${backupInfo.automatic.backups.map((item) => item.day).join(", ")})`
-                          : ""}
-                        . {tr("One backup per day, the newest three kept.")}
-                      </span>
+                      <div className="settings-option-desc" style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginBottom: backupInfo.automatic.backups.length ? "10px" : 0 }}>
+                        <DatabaseBackup size={15} style={{ marginTop: "2px", flexShrink: 0 }} />
+                        <span>
+                          {tr("Automatic daily backup")}: {backupInfo.automatic.backups.length} {tr("kept")}. {tr("One backup per day, the newest three kept.")}
+                        </span>
+                      </div>
+                      {backupInfo.automatic.backups.map((item) => (
+                        <div
+                          key={item.filename}
+                          data-auto-backup={item.filename}
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            padding: "8px 0",
+                            borderTop: "1px solid var(--border-color)",
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>{item.day}</div>
+                            <span className="settings-option-desc">{formatBytes(item.sizeBytes)}</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="m3-btn m3-btn-outlined"
+                            disabled={Boolean(backupBusy)}
+                            onClick={() => handleRestoreAutoBackup(item)}
+                            style={{ height: "32px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                          >
+                            <RotateCcw size={13} />
+                            {backupBusy === `auto-${item.filename}` ? tr("Restoring…") : tr("Restore")}
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
                   {scopes.length === 0 ? (
@@ -2193,6 +2350,179 @@ function Settings({
     </>
   );
 
+  const renderProfilesSettings = () => {
+    const activeId = profileInfo?.profile?.id ?? null;
+    const rows = [];
+    if (profileInfo?.shared) rows.push({ ...profileInfo.shared, id: null, isDefault: true });
+    for (const item of profileInfo?.profiles || []) rows.push({ ...item, isDefault: false });
+    return (
+      <>
+        <SectionHeader
+          icon={Users}
+          title={tr("Profiles & users")}
+          count={rows.length}
+          color="#8b5cf6"
+          isExpanded={expandedSections.profiles}
+          onToggle={() => toggleSection("profiles")}
+        />
+        {expandedSections.profiles && (
+          <div className="settings-expanded-content">
+            <div className="settings-subsection">
+              <div className="settings-subsection-title">
+                <UserPlus size={16} />
+                {tr("Create a profile")}
+              </div>
+              <span className="settings-option-desc" style={{ display: "block", marginTop: "6px" }}>
+                {tr("Each profile keeps its own conversations, models and settings. Switching stops the loaded text model and reloads the page; no restart is needed.")}
+              </span>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "10px", marginTop: "14px" }}>
+                <div className="m3-text-field" style={{ minWidth: "220px" }}>
+                  <label className="m3-text-field-label" htmlFor="new-profile-name">{tr("New profile name")}</label>
+                  <input
+                    id="new-profile-name"
+                    className="m3-input"
+                    type="text"
+                    value={newProfileName}
+                    maxLength={32}
+                    placeholder="alice"
+                    autoComplete="off"
+                    onChange={(event) => setNewProfileName(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === "Enter") handleCreateProfile(); }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="m3-btn m3-btn-filled"
+                  disabled={Boolean(profileBusy) || !newProfileName.trim()}
+                  onClick={handleCreateProfile}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "8px", height: "40px" }}
+                >
+                  <UserPlus size={15} />
+                  {profileBusy === "create" ? tr("Creating…") : tr("Create")}
+                </button>
+              </div>
+              {profileError && (
+                <div className="settings-option-desc" role="alert" style={{ color: "var(--md-sys-color-error)", marginTop: "10px" }}>
+                  {profileError}
+                </div>
+              )}
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "10px", marginTop: "16px" }}>
+                {rows.map((item) => {
+                  const isActive = (item.id ?? null) === activeId;
+                  const key = item.id || "default";
+                  return (
+                    <div
+                      key={key}
+                      data-profile-id={key}
+                      style={{
+                        padding: "14px",
+                        borderRadius: "12px",
+                        border: isActive ? "2px solid var(--md-sys-color-primary)" : "1px solid var(--border-color)",
+                        background: "var(--md-sys-color-surface-container-low)",
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                        <Users size={15} />
+                        <strong style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.isDefault ? tr("default (shared folders)") : item.id}</strong>
+                        {isActive && (
+                          <span className="settings-value-badge" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                            <UserCheck size={12} /> {tr("Active")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="settings-option-desc" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        <span>{item.conversations} {tr("conversations")}</span>
+                        <span>·</span>
+                        <span>{item.textModels} {tr("text models")}</span>
+                        <span>·</span>
+                        <span>{item.imageModels} {tr("image models")}</span>
+                      </div>
+
+                      {renamingId === item.id ? (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "10px" }}>
+                          <input
+                            className="m3-input"
+                            type="text"
+                            aria-label={tr("New name")}
+                            value={renameDraft}
+                            maxLength={32}
+                            autoFocus
+                            onChange={(event) => setRenameDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") handleRenameProfile(item.id);
+                              if (event.key === "Escape") { setRenamingId(""); setRenameDraft(""); }
+                            }}
+                            style={{ flex: "1 1 120px", minWidth: 0 }}
+                          />
+                          <button
+                            type="button"
+                            className="m3-btn m3-btn-filled"
+                            disabled={Boolean(profileBusy) || !renameDraft.trim()}
+                            onClick={() => handleRenameProfile(item.id)}
+                            style={{ height: "34px" }}
+                          >
+                            {profileBusy === `rename-${item.id}` ? tr("Saving…") : tr("Save")}
+                          </button>
+                          <button
+                            type="button"
+                            className="m3-btn m3-btn-outlined"
+                            onClick={() => { setRenamingId(""); setRenameDraft(""); }}
+                            style={{ height: "34px" }}
+                          >
+                            {tr("Cancel")}
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "10px" }}>
+                          {!isActive && (
+                            <button
+                              type="button"
+                              className="m3-btn m3-btn-filled"
+                              disabled={Boolean(profileBusy)}
+                              onClick={() => handleSwitchProfile(item.id)}
+                              style={{ height: "34px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                            >
+                              <UserCheck size={13} />
+                              {profileBusy === `switch-${key}` ? tr("Switching…") : tr("Use this profile")}
+                            </button>
+                          )}
+                          {!item.isDefault && (
+                            <button
+                              type="button"
+                              className="m3-btn m3-btn-outlined"
+                              disabled={Boolean(profileBusy)}
+                              onClick={() => { setRenamingId(item.id); setRenameDraft(item.id); setProfileError(""); }}
+                              style={{ height: "34px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                            >
+                              <Pencil size={13} /> {tr("Rename")}
+                            </button>
+                          )}
+                          {!item.isDefault && !isActive && (
+                            <button
+                              type="button"
+                              className="m3-btn m3-btn-outlined"
+                              disabled={Boolean(profileBusy)}
+                              onClick={() => handleDeleteProfile(item)}
+                              style={{ height: "34px", display: "inline-flex", alignItems: "center", gap: "6px", color: "var(--md-sys-color-error)" }}
+                            >
+                              <Trash2 size={13} /> {tr("Delete")}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
   const renderAppearanceSettings = () => (
     <>
       <SectionHeader 
@@ -2348,9 +2678,9 @@ function Settings({
         <p className="workspace-subtitle">
           {translate("settings.subtitle")}
         </p>
-        {profileInfo?.profile?.id && (
+        {profileInfo?.profile && (
           <div className="settings-option-desc" style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "10px" }}>
-            <span className="settings-value-badge">{tr("Profile")}: {profileInfo.profile.id}</span>
+            <span className="settings-value-badge">{tr("Profile")}: {profileInfo.profile.id || tr("default (shared folders)")}</span>
             <span>{tr("This profile has its own conversations, models and settings.")}</span>
           </div>
         )}
@@ -2379,6 +2709,9 @@ function Settings({
         </div>
       </div>
 
+
+      {/* Profiles & Users Section */}
+      {renderProfilesSettings()}
 
       {/* Appearance & Themes Section */}
       {renderAppearanceSettings()}

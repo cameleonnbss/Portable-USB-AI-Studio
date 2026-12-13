@@ -151,13 +151,13 @@ try {
   process.exit(1);
 }
 profiles.ensureProfileDirs(activeProfile);
-const BACKUP_AREAS = activeProfile.backupAreas
+let BACKUP_AREAS = activeProfile.backupAreas
   ? [
       ...activeProfile.backupAreas,
       ...backupLib.AREAS.filter((area) => area.scopes.includes("workspace") && !["config", "chatHistory"].includes(area.key)),
     ]
   : null;
-const BACKUP_MODEL_DIRS = activeProfile.isolated
+let BACKUP_MODEL_DIRS = activeProfile.isolated
   ? [activeProfile.llmModelsDisplay, activeProfile.imageModelsDisplay]
   : undefined;
 const TOOLS   = path.join(ROOT, "app", "tools");
@@ -214,12 +214,12 @@ function refreshImageBackend() {
   if (!BACKEND_PATH || !fs.existsSync(BACKEND_PATH)) BACKEND_PATH = resolveImageBackend();
   return BACKEND_PATH;
 }
-const MODELS  = activeProfile.imageModels;
+let MODELS = activeProfile.imageModels;
 if (!fs.existsSync(MODELS)) {
   fs.mkdirSync(MODELS, { recursive: true });
 }
-const LLM_MODELS = activeProfile.llmModels;
-const LLM_MODELS_DISPLAY = activeProfile.llmModelsDisplay;
+let LLM_MODELS = activeProfile.llmModels;
+let LLM_MODELS_DISPLAY = activeProfile.llmModelsDisplay;
 if (!fs.existsSync(LLM_MODELS)) {
   fs.mkdirSync(LLM_MODELS, { recursive: true });
 }
@@ -231,7 +231,7 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
   return pathInside(absPath, dir) ? path.basename(absPath) : absPath;
 }
 
-const CHAT_HISTORY = activeProfile.chatHistory;
+let CHAT_HISTORY = activeProfile.chatHistory;
 const CLEANUP_TRASH = path.join(ROOT, "app", "cleanup-trash");
 const MAX_CHAT_CONVERSATIONS = 100;
 if (!fs.existsSync(CHAT_HISTORY)) {
@@ -251,11 +251,11 @@ const LLM_BACKEND_PATHS = {
   macArm64: path.join(ROOT, "app", "llm-backend", "mac", "arm64", "llama-server"),
   macX64: path.join(ROOT, "app", "llm-backend", "mac", "x64", "llama-server"),
 };
-const LLM_CONFIG_DIR = process.env.STUDIO_CONFIG_DIR
+let LLM_CONFIG_DIR = process.env.STUDIO_CONFIG_DIR
   ? path.resolve(process.env.STUDIO_CONFIG_DIR)
   : activeProfile.configDir;
-const LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
-const LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
+let LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
+let LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
 if (!fs.existsSync(LLM_CONFIG_DIR)) {
   fs.mkdirSync(LLM_CONFIG_DIR, { recursive: true });
 }
@@ -280,9 +280,9 @@ const VIDEOS_DIR = path.join(ROOT, "app", "videos");
 if (!fs.existsSync(VIDEOS_DIR)) {
   fs.mkdirSync(VIDEOS_DIR, { recursive: true });
 }
-const VIDEO_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "video-config.json");
-const PLUGINS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "plugins.json");
-const MODEL_HISTORY_PATH = path.join(LLM_CONFIG_DIR, "model-history.json");
+let VIDEO_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "video-config.json");
+let PLUGINS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "plugins.json");
+let MODEL_HISTORY_PATH = path.join(LLM_CONFIG_DIR, "model-history.json");
 if (!fs.existsSync(TTS_OUTPUTS)) {
   fs.mkdirSync(TTS_OUTPUTS, { recursive: true });
 }
@@ -470,7 +470,7 @@ let agentManager = null;
 // built-in llama.cpp process: Ollama, LM Studio, a remote llama-server, vLLM…
 // Precedence: STUDIO_AGENT_LLM_URL (env) > saved settings > local model.
 const agentLlm = require("./agent-llm.cjs");
-const AGENT_LLM_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "agent-llm.json");
+let AGENT_LLM_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "agent-llm.json");
 let agentLlmConfig = agentLlm.readConfig(AGENT_LLM_CONFIG_PATH);
 
 function agentBackend() {
@@ -551,18 +551,65 @@ async function agentWebSearch(query) {
 
 // ---- Studio orchestrator: models, setup, migration, Jarvis -----------------
 
-const AGENT_PERMISSIONS_PATH = path.join(LLM_CONFIG_DIR, "agent-permissions.json");
-const SETUP_STATE_PATH = path.join(LLM_CONFIG_DIR, "setup.json");
+let AGENT_PERMISSIONS_PATH = path.join(LLM_CONFIG_DIR, "agent-permissions.json");
+let SETUP_STATE_PATH = path.join(LLM_CONFIG_DIR, "setup.json");
 const REPO_URL = "https://github.com/cameleonnbss/Portable-USB-AI-Studio";
 
 // ---- Studio Agent: memory, skills, connectors, remote bot ------------------
 const AGENT_MEMORY_PATH = path.join(ROOT, "app", "agent", "memory", "notes.json");
-const CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
-const STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
-const NETWORK_ACCESS_PATH = path.join(LLM_CONFIG_DIR, "network-access.json");
-const API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
-const CLUSTER_PATH = path.join(LLM_CONFIG_DIR, "gpu-cluster.json");
-const DEVICES_PATH = path.join(LLM_CONFIG_DIR, "devices.json");
+let CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
+let STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
+let NETWORK_ACCESS_PATH = path.join(LLM_CONFIG_DIR, "network-access.json");
+let API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
+let CLUSTER_PATH = path.join(LLM_CONFIG_DIR, "gpu-cluster.json");
+let DEVICES_PATH = path.join(LLM_CONFIG_DIR, "devices.json");
+
+/**
+ * Point every profile-owned folder at `nextProfile`. The server keeps running;
+ * only the paths change, so a switch from Settings needs no restart. The
+ * managers read these variables at call time, never at startup.
+ */
+function applyProfilePaths(nextProfile) {
+  profiles.ensureProfileDirs(nextProfile);
+  activeProfile = nextProfile;
+  MODELS = nextProfile.imageModels;
+  LLM_MODELS = nextProfile.llmModels;
+  LLM_MODELS_DISPLAY = nextProfile.llmModelsDisplay;
+  CHAT_HISTORY = nextProfile.chatHistory;
+  LLM_CONFIG_DIR = process.env.STUDIO_CONFIG_DIR
+    ? path.resolve(process.env.STUDIO_CONFIG_DIR)
+    : nextProfile.configDir;
+  LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
+  LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
+  VIDEO_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "video-config.json");
+  PLUGINS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "plugins.json");
+  MODEL_HISTORY_PATH = path.join(LLM_CONFIG_DIR, "model-history.json");
+  AGENT_LLM_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "agent-llm.json");
+  AGENT_PERMISSIONS_PATH = path.join(LLM_CONFIG_DIR, "agent-permissions.json");
+  SETUP_STATE_PATH = path.join(LLM_CONFIG_DIR, "setup.json");
+  CONNECTORS_PATH = path.join(LLM_CONFIG_DIR, "connectors.json");
+  STUDIO_PREFS_PATH = path.join(LLM_CONFIG_DIR, "studio-prefs.json");
+  NETWORK_ACCESS_PATH = path.join(LLM_CONFIG_DIR, "network-access.json");
+  API_KEYS_PATH = path.join(LLM_CONFIG_DIR, "api-keys.json");
+  CLUSTER_PATH = path.join(LLM_CONFIG_DIR, "gpu-cluster.json");
+  DEVICES_PATH = path.join(LLM_CONFIG_DIR, "devices.json");
+  BACKUP_AREAS = nextProfile.backupAreas
+    ? [
+        ...nextProfile.backupAreas,
+        ...backupLib.AREAS.filter((area) => area.scopes.includes("workspace") && !["config", "chatHistory"].includes(area.key)),
+      ]
+    : null;
+  BACKUP_MODEL_DIRS = nextProfile.isolated
+    ? [nextProfile.llmModelsDisplay, nextProfile.imageModelsDisplay]
+    : undefined;
+  for (const dir of [MODELS, LLM_MODELS, CHAT_HISTORY, LLM_CONFIG_DIR]) {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  }
+  // The saved agent endpoint belongs to the profile too.
+  agentLlmConfig = agentLlm.readConfig(AGENT_LLM_CONFIG_PATH);
+  return nextProfile;
+}
+
 const SCREENSHOT_DIR = path.join(ROOT, "app", "outputs", "screenshots");
 const SKILLS_DIRS = [path.join(ROOT, "skills"), path.join(ROOT, "app", "skills")];
 const RECOMMENDED_LANGUAGE = (process.env.STUDIO_LANG || (String(process.env.LANG || "").toLowerCase().startsWith("fr") ? "fr" : "en"));
@@ -1799,7 +1846,7 @@ function getAgentManager() {
       search: agentWebSearch,
       extraTools: STUDIO_AGENT_TOOLS,
       getPermissions: () => getOrchestrator().permissions(),
-      storePath: path.join(ROOT, "app", "config", "agent-sessions.json"),
+      storePath: path.join(LLM_CONFIG_DIR, "agent-sessions.json"),
     });
   }
   return agentManager;
@@ -10417,6 +10464,13 @@ const chatJobs = createChatJobManager({
   partialIntervalMs: 400,
 });
 
+/** Stop everything that writes into the old profile before its paths move. */
+async function stopStudioForProfileChange() {
+  try { chatJobs.cancelAll(); } catch (_) {}
+  try { await killLlm(); } catch (err) { console.warn("  [profile] Could not stop the text model:", err.message || err); }
+  try { await killBackend(); } catch (err) { console.warn("  [profile] Could not stop the image backend:", err.message || err); }
+}
+
 async function handleRequest(req, res) {
   for (const [name, value] of Object.entries(networkSecurity.securityHeaders())) {
     res.setHeader(name, value);
@@ -10571,6 +10625,7 @@ async function handleRequest(req, res) {
         modelsFolder: LLM_MODELS_DISPLAY,
         historyFolder: path.relative(ROOT, CHAT_HISTORY).split(path.sep).join("/"),
       },
+      shared: profiles.describeProfile(ROOT, null),
       profiles: profiles.listProfiles(ROOT),
     });
   }
@@ -10580,6 +10635,112 @@ async function handleRequest(req, res) {
     return json(res, 200, {
       ok: true,
       active: activeProfile.id,
+      shared: profiles.describeProfile(ROOT, null),
+      profiles: profiles.listProfiles(ROOT),
+    });
+  }
+
+  // POST /api/profiles/create {name} — a new empty profile on this stick.
+  if (req.url === "/api/profiles/create" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return undefined;
+    try {
+      const profile = profiles.createProfile(ROOT, body.name);
+      console.log(`  [profile] Created "${profile.id}".`);
+      return json(res, 200, {
+        ok: true,
+        created: profile,
+        active: activeProfile.id,
+        shared: profiles.describeProfile(ROOT, null),
+        profiles: profiles.listProfiles(ROOT),
+      });
+    } catch (err) {
+      return json(res, /already exists/i.test(err.message) ? 409 : 400, { ok: false, error: err.message });
+    }
+  }
+
+  // POST /api/profiles/rename {from,to} — keeps every conversation and setting.
+  if (req.url === "/api/profiles/rename" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return undefined;
+    const wasActive = activeProfile.id === profiles.normalizeProfileId(body.from);
+    try {
+      const fromId = profiles.normalizeProfileId(body.from);
+      if (!fromId) throw new Error("Choose a profile to rename.");
+      if (wasActive) await stopStudioForProfileChange();
+      const renamed = profiles.renameProfile(ROOT, fromId, body.to);
+      if (wasActive) applyProfilePaths(profiles.resolveProfile(ROOT, { profile: renamed.id }));
+      console.log(`  [profile] Renamed "${fromId}" to "${renamed.id}".`);
+      return json(res, 200, {
+        ok: true,
+        renamed,
+        active: activeProfile.id,
+        shared: profiles.describeProfile(ROOT, null),
+        profiles: profiles.listProfiles(ROOT),
+      });
+    } catch (err) {
+      return json(res, /already exists/i.test(err.message) ? 409 : 400, { ok: false, error: err.message });
+    }
+  }
+
+  // POST /api/profiles/delete {id} — the active profile cannot delete itself.
+  if (req.url === "/api/profiles/delete" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return undefined;
+    const id = profiles.normalizeProfileId(body.id);
+    if (!id) return json(res, 400, { ok: false, error: "The default profile cannot be deleted." });
+    if (id === activeProfile.id) {
+      return json(res, 409, { ok: false, error: "Switch to another profile before deleting this one." });
+    }
+    try {
+      const deleted = profiles.deleteProfile(ROOT, id);
+      console.log(`  [profile] Deleted "${id}".`);
+      return json(res, 200, {
+        ok: true,
+        deleted,
+        active: activeProfile.id,
+        shared: profiles.describeProfile(ROOT, null),
+        profiles: profiles.listProfiles(ROOT),
+      });
+    } catch (err) {
+      return json(res, 404, { ok: false, error: err.message });
+    }
+  }
+
+  // POST /api/profile/switch {profile} — stop the model, move every path, keep
+  // the server up. The browser reloads afterwards so all screens read it.
+  if (req.url === "/api/profile/switch" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return undefined;
+    const requested = body.profile === null || body.profile === undefined ? "" : String(body.profile);
+    let target;
+    try {
+      target = profiles.resolveProfile(ROOT, { profile: requested });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+    if (target.isolated && !fs.existsSync(target.root)) {
+      return json(res, 404, { ok: false, error: `Profile "${target.id}" does not exist.` });
+    }
+    if (target.id === activeProfile.id) {
+      return json(res, 200, { ok: true, switched: false, profile: profiles.describeProfile(ROOT, target.id) });
+    }
+    const previous = activeProfile.id;
+    await stopStudioForProfileChange();
+    applyProfilePaths(target);
+    // Managers cache the folder they were built with and API keys come from
+    // the config folder: rebuild them for the new profile.
+    agentManager = null;
+    coachManager = null;
+    studioOrchestrator = null;
+    applyApiKeysToEnv();
+    console.log(`  [profile] Switched from "${previous || "default"}" to "${target.id || "default"}"; model stopped, paths moved.`);
+    return json(res, 200, {
+      ok: true,
+      switched: true,
+      previous,
+      profile: profiles.describeProfile(ROOT, target.id),
+      shared: profiles.describeProfile(ROOT, null),
       profiles: profiles.listProfiles(ROOT),
     });
   }
@@ -12563,6 +12724,22 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
+  // POST /api/backup/auto/restore {filename} — put one of the three daily
+  // backups back. The UI asks for confirmation before calling this.
+  if (req.url === "/api/backup/auto/restore" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return undefined;
+    try {
+      chatJobs.cancelAll();
+      const result = autoBackup.restoreAutoBackup(ROOT, body.filename, { areas: BACKUP_AREAS });
+      console.log(`  [api] Automatic backup restored: ${body.filename} (${result.restoredCount} file(s)).`);
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      console.error("  [api] Automatic backup restore failed:", err);
+      return json(res, 400, { ok: false, error: err.message });
+    }
+  }
+
   // POST /api/backup/export — same archive, plus the live browser settings.
   if (req.url.startsWith("/api/backup/export") && req.method === "POST") {
     const body = await readJsonBody(req, res);
@@ -14477,6 +14654,9 @@ server.listen(PORT_FRONTEND, serverHost, () => {
     areas: BACKUP_AREAS,
     modelDirs: BACKUP_MODEL_DIRS,
     initialDelayMs: 5000,
+    // Read the live paths on every run: a profile switch must not keep
+    // backing up the previous user's folders.
+    getOptions: () => ({ areas: BACKUP_AREAS, modelDirs: BACKUP_MODEL_DIRS }),
   });
 
   // Do not auto-start backend; wait for selection from the Web UI

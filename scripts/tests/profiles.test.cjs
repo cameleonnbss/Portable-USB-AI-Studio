@@ -119,6 +119,136 @@ test("profile names are safe and distinct", () => {
   assert.throws(() => profiles.resolveProfile(root, { profile: "../bad" }), /not valid/i);
 });
 
+test("profile files can be created, renamed and deleted without mixing users", () => {
+  const root = tempRoot();
+  const created = profiles.createProfile(root, "Carol");
+  assert.equal(created.id, "carol");
+  assert.equal(fs.existsSync(path.join(root, "app", "profiles", "carol", "chat-history")), true);
+  assert.throws(() => profiles.createProfile(root, "carol"), /already exists/i);
+
+  fs.writeFileSync(path.join(root, "app", "profiles", "carol", "chat-history", "chat_carol.json"), "{}");
+  const renamed = profiles.renameProfile(root, "carol", "dave");
+  assert.equal(renamed.id, "dave");
+  assert.equal(fs.existsSync(path.join(root, "app", "profiles", "carol")), false);
+  assert.equal(fs.existsSync(path.join(root, "app", "profiles", "dave", "chat-history", "chat_carol.json")), true);
+
+  profiles.deleteProfile(root, "dave");
+  assert.equal(fs.existsSync(path.join(root, "app", "profiles", "dave")), false);
+  assert.throws(() => profiles.deleteProfile(root, "default"), /cannot be deleted/i);
+});
+
+test("two real roots on one machine never see each other's files", { timeout: 60000 }, async () => {
+  const rootA = tempRoot();
+  const rootB = tempRoot();
+  const portA = basePort() + 2;
+  const portB = portA + 1;
+
+  // Each stick has its own private model before the server starts.
+  fs.mkdirSync(path.join(rootA, "app", "llm-models"), { recursive: true });
+  fs.mkdirSync(path.join(rootB, "app", "llm-models"), { recursive: true });
+  fs.writeFileSync(path.join(rootA, "app", "llm-models", "root-a-private.gguf"), Buffer.alloc(512, 1));
+  fs.writeFileSync(path.join(rootB, "app", "llm-models", "root-b-private.gguf"), Buffer.alloc(512, 2));
+
+  const serverA = await startServer(rootA, "", portA);
+  const serverB = await startServer(rootB, "", portB);
+  try {
+    await request(portA, "POST", "/api/llm/save-conversation", {
+      conversation: { id: "chat_root_a", title: "Stick A", messages: [{ role: "user", content: "root-a-secret" }] },
+    });
+    await request(portA, "POST", "/api/settings/ui", { settings: { theme: "dark", language: "fr" } });
+
+    const bChats = await request(portB, "GET", "/api/llm/conversations");
+    assert.deepEqual(bChats.body.conversations, [], "stick B must start empty");
+    const bModels = await request(portB, "GET", "/api/llm/models");
+    assert.deepEqual(bModels.body.models.map((model) => model.filename), ["root-b-private.gguf"]);
+    const bSettings = await request(portB, "GET", "/api/settings/ui");
+    assert.deepEqual(bSettings.body.settings, {});
+
+    await request(portB, "POST", "/api/llm/save-conversation", {
+      conversation: { id: "chat_root_b", title: "Stick B", messages: [{ role: "user", content: "root-b-secret" }] },
+    });
+
+    // Neither folder contains the other stick's chat, settings or model.
+    assert.equal(fs.existsSync(path.join(rootB, "app", "chat-history", "chat_root_a.json")), false);
+    assert.equal(fs.existsSync(path.join(rootB, "app", "llm-models", "root-a-private.gguf")), false);
+    assert.equal(fs.existsSync(path.join(rootA, "app", "chat-history", "chat_root_b.json")), false);
+    assert.equal(fs.existsSync(path.join(rootA, "app", "llm-models", "root-b-private.gguf")), false);
+    const bFiles = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else bFiles.push(full);
+      }
+    };
+    walk(rootB);
+    for (const file of bFiles) {
+      const raw = fs.readFileSync(file);
+      assert.equal(raw.includes("root-a-secret"), false, `${file} leaked stick A data`);
+      assert.equal(raw.includes("root-a-private"), false, `${file} leaked stick A model`);
+    }
+    assert.match(fs.readFileSync(path.join(rootA, "app", "chat-history", "chat_root_a.json"), "utf8"), /root-a-secret/);
+    assert.match(fs.readFileSync(path.join(rootB, "app", "chat-history", "chat_root_b.json"), "utf8"), /root-b-secret/);
+  } finally {
+    await stopServer(serverA);
+    await stopServer(serverB);
+  }
+});
+
+test("switching profiles through the API keeps each profile's own data", { timeout: 90000 }, async () => {
+  const root = tempRoot();
+  const port = basePort() + 4;
+  const server = await startServer(root, "", port);
+  try {
+    for (const name of ["alice", "bob"]) {
+      const created = await request(port, "POST", "/api/profiles/create", { name });
+      assert.equal(created.status, 200, created.body.error);
+    }
+    const listed = await request(port, "GET", "/api/profiles");
+    assert.deepEqual(listed.body.profiles.map((item) => item.id), ["alice", "bob"]);
+
+    const toAlice = await request(port, "POST", "/api/profile/switch", { profile: "alice" });
+    assert.equal(toAlice.body.switched, true);
+    assert.equal(toAlice.body.profile.id, "alice");
+    await request(port, "POST", "/api/llm/save-conversation", {
+      conversation: { id: "chat_alice", title: "Alice UI", messages: [{ role: "user", content: "alice-keeps-this" }] },
+    });
+    await request(port, "POST", "/api/settings/ui", { settings: { language: "fr", theme: "dark" } });
+    fs.writeFileSync(path.join(root, "app", "profiles", "alice", "llm-models", "alice-private.gguf"), Buffer.alloc(256, 1));
+
+    const toBob = await request(port, "POST", "/api/profile/switch", { profile: "bob" });
+    assert.equal(toBob.body.profile.id, "bob");
+    const bobChats = await request(port, "GET", "/api/llm/conversations");
+    assert.deepEqual(bobChats.body.conversations, [], "bob must not receive alice's conversation");
+    const bobSettings = await request(port, "GET", "/api/settings/ui");
+    assert.deepEqual(bobSettings.body.settings, {});
+    const bobModels = await request(port, "GET", "/api/llm/models");
+    assert.deepEqual(bobModels.body.models, []);
+    await request(port, "POST", "/api/llm/save-conversation", {
+      conversation: { id: "chat_bob", title: "Bob UI", messages: [{ role: "user", content: "bob-keeps-this" }] },
+    });
+    await request(port, "POST", "/api/settings/ui", { settings: { language: "en", theme: "light" } });
+
+    const backToAlice = await request(port, "POST", "/api/profile/switch", { profile: "alice" });
+    assert.equal(backToAlice.body.profile.id, "alice");
+    const aliceChats = await request(port, "GET", "/api/llm/conversations");
+    assert.deepEqual(aliceChats.body.conversations.map((chat) => chat.id), ["chat_alice"]);
+    assert.match(JSON.stringify(aliceChats.body.conversations), /alice-keeps-this/);
+    const aliceSettings = await request(port, "GET", "/api/settings/ui");
+    assert.equal(aliceSettings.body.settings.language, "fr");
+    const aliceModels = await request(port, "GET", "/api/llm/models");
+    assert.deepEqual(aliceModels.body.models.map((model) => model.filename), ["alice-private.gguf"]);
+
+    const backToBob = await request(port, "POST", "/api/profile/switch", { profile: "bob" });
+    assert.equal(backToBob.body.profile.id, "bob");
+    const bobAgain = await request(port, "GET", "/api/llm/conversations");
+    assert.deepEqual(bobAgain.body.conversations.map((chat) => chat.id), ["chat_bob"]);
+    assert.equal(JSON.stringify(bobAgain.body.conversations).includes("alice-keeps-this"), false);
+  } finally {
+    await stopServer(server);
+  }
+});
+
 test("two profiles on one stick never see each other's chats, settings or models", { timeout: 60000 }, async () => {
   const root = tempRoot();
   const portA = basePort();

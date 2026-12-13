@@ -29,6 +29,7 @@ import ConversationPanel from "./ConversationPanel";
 import GuidedModels from "./GuidedModels";
 import { buildConversationHtml, buildConversationMarkdown, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, buildConversationJsonExport, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
+import { isProfileSwitchPending } from "../utils/profileStorage.mjs";
 import {
   ATTACHMENT_LIMITS,
   attachmentValidationError,
@@ -901,6 +902,9 @@ function TextChat({
   // that was still streaming as stopped.
   useEffect(() => {
     const flush = () => {
+      // A profile switch is reloading the tab: the old chat must not land in
+      // the new profile's browser mirror.
+      if (isProfileSwitchPending()) return;
       if (!activeConversationId || messages.length === 0) return;
       const last = messages[messages.length - 1];
       const flushedMessages = last?.role === "assistant"

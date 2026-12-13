@@ -278,13 +278,23 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
     return publicSnapshot(job);
   }
 
+  function cancelAll() {
+    const cancelled = [];
+    for (const job of jobs.values()) {
+      if (job.status === "running" || job.status === "starting") {
+        cancelled.push(cancel(job.id));
+      }
+    }
+    return cancelled.filter(Boolean);
+  }
+
   function list() {
     return [...jobs.values()]
       .sort((a, b) => b.startedAt - a.startedAt)
       .map(publicSnapshot);
   }
 
-  return { start, get, findByConversation, cancel, list, prune };
+  return { start, get, findByConversation, cancel, cancelAll, list, prune };
 }
 
 module.exports = { createChatJobManager, MAX_JOBS, publicSnapshot };

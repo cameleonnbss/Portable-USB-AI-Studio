@@ -197,6 +197,51 @@ export async function getProfileInfo() {
   return data;
 }
 
+export async function createProfile(name) {
+  const res = await fetch("/api/profiles/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid profile data.");
+}
+
+export async function renameProfile(from, to) {
+  const res = await fetch("/api/profiles/rename", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid profile data.");
+}
+
+export async function deleteProfile(id) {
+  const res = await fetch("/api/profiles/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid profile data.");
+}
+
+export async function switchProfile(profile) {
+  const res = await fetch("/api/profile/switch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profile }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid profile data.");
+}
+
+export async function restoreAutoBackup(filename) {
+  const res = await fetch("/api/backup/auto/restore", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid restore data.");
+}
+
 // Returns the archive as a Blob plus the filename the server suggested.
 // The live browser settings travel in the request body, so the file really
 // contains the settings the user sees now.

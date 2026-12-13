@@ -81,7 +81,10 @@ function pruneAutoBackups(projectRoot, keep = AUTO_BACKUP_KEEP) {
  */
 function runDailyBackup(projectRoot, options = {}) {
   const { createBackup } = require("./backup.cjs");
-  const now = options.now ? new Date(options.now) : new Date();
+  const live = typeof options.getOptions === "function"
+    ? { ...options, ...options.getOptions() }
+    : options;
+  const now = live.now ? new Date(live.now) : new Date();
   const dir = backupDir(projectRoot);
   const filename = fileForDay(now);
   const target = path.join(dir, filename);
@@ -97,19 +100,19 @@ function runDailyBackup(projectRoot, options = {}) {
     };
   }
 
-  const build = typeof options.createBackup === "function" ? options.createBackup : createBackup;
+  const build = typeof live.createBackup === "function" ? live.createBackup : createBackup;
   const archive = build(projectRoot, {
     scope: "config",
-    areas: options.areas,
-    modelDirs: options.modelDirs,
-    uiSettings: options.uiSettings,
+    areas: live.areas,
+    modelDirs: live.modelDirs,
+    uiSettings: live.uiSettings,
     now,
   });
   const temp = `${target}.tmp`;
   fs.writeFileSync(temp, archive.buffer);
   fs.renameSync(temp, target);
 
-  const removed = pruneAutoBackups(projectRoot, options.keep || AUTO_BACKUP_KEEP);
+  const removed = pruneAutoBackups(projectRoot, live.keep || AUTO_BACKUP_KEEP);
   return {
     created: true,
     filename,
@@ -149,6 +152,26 @@ function startDailyBackup(projectRoot, options = {}) {
   return { timer, interval, run };
 }
 
+/** Put one automatic backup back. The filename is checked against the exact
+ * pattern and must already be in app/backups/auto, so a request can never read
+ * another folder on the disk. */
+function restoreAutoBackup(projectRoot, filename, options = {}) {
+  const { restoreBackup } = require("./backup.cjs");
+  const safe = path.basename(String(filename || ""));
+  if (!new RegExp(`^${AUTO_BACKUP_PREFIX}\\d{4}-\\d{2}-\\d{2}\\.tar\\.gz$`).test(safe)) {
+    throw new Error("Choose an automatic backup from the list.");
+  }
+  const file = path.join(backupDir(projectRoot), safe);
+  if (!fs.existsSync(file)) throw new Error("That automatic backup no longer exists.");
+  return {
+    filename: safe,
+    ...restoreBackup(projectRoot, fs.readFileSync(file), {
+      areas: options.areas,
+      dryRun: options.dryRun === true,
+    }),
+  };
+}
+
 function getAutoBackupStatus(projectRoot) {
   return {
     enabled: true,
@@ -169,5 +192,6 @@ module.exports = {
   pruneAutoBackups,
   runDailyBackup,
   startDailyBackup,
+  restoreAutoBackup,
   getAutoBackupStatus,
 };

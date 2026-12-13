@@ -408,7 +408,9 @@ to run a real generation and fill in the numbers.
 
 > Backups live in **Settings → Backup & Restore**: choose *Settings only* for a
 > tiny archive of your configuration and histories, or *Settings + generated
-> media* to include images, transcriptions, TTS audio and videos.
+> media* to include images, transcriptions, TTS audio and videos. One automatic
+> backup is also written each day (the newest three kept); each one has its own
+> **Restore** button with a confirmation.
 
 ## 📚 Documentation
 
@@ -455,7 +457,9 @@ cd portable-ai-studio
 Two people can share one USB key: `./studio serve --profile alice` and
 `./studio serve --profile bob --port 1421` keep separate conversations,
 settings and model folders under `app/profiles/<name>/`. Without `--profile`
-the classic shared layout is used, so existing sticks keep working.
+the classic shared layout is used, so existing sticks keep working. The same
+profiles can be created, renamed, deleted and switched from **Settings →
+Profiles & users** without restarting the studio.
 
 Windows uses `studio.cmd` instead of `./studio`. Both need Node.js 18+; the single executable does not. `--json` on `status`, `models`, `version`, `where` and `update` makes the output scriptable. `STUDIO_ROOT` keeps the data somewhere else (a USB stick, a NAS mount).
 

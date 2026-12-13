@@ -76,6 +76,31 @@ test("a second run on the same day does not create another file", () => {
   }
 });
 
+test("restoring an automatic backup brings conversations back", () => {
+  const root = makeWorkspace();
+  try {
+    const made = autoBackup.runDailyBackup(root, { now: atNoon(7) });
+    assert.equal(made.created, true);
+    const chatFile = path.join(root, "app", "chat-history", "chat_daily.json");
+
+    // The user keeps chatting after the backup: this is what must be undone.
+    fs.writeFileSync(chatFile, JSON.stringify({ id: "chat_daily", messages: [{ role: "user", content: "written after the backup" }] }));
+    fs.writeFileSync(path.join(root, "app", "config", "plugins.json"), JSON.stringify({ appearance: false }));
+
+    assert.throws(() => autoBackup.restoreAutoBackup(root, "../outside.tar.gz"), /Choose an automatic backup/i);
+    assert.throws(() => autoBackup.restoreAutoBackup(root, "ai-studio-auto-1999-01-01.tar.gz"), /no longer exists/i);
+
+    const result = autoBackup.restoreAutoBackup(root, made.filename);
+    assert.ok(result.restoredCount > 0);
+    const restored = fs.readFileSync(chatFile, "utf8");
+    assert.match(restored, /keep me/);
+    assert.equal(restored.includes("written after the backup"), false);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, "app", "config", "plugins.json"), "utf8")).appearance, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("automatic backups follow a profile's own folders", () => {
   const root = makeWorkspace();
   try {
