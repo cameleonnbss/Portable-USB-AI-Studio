@@ -1005,7 +1005,7 @@ export async function prewarmTts() {
   return await readJsonResponse(res, "The local server returned an invalid prewarm response.");
 }
 
-export async function downloadLlmModel(url, filename = null, companion = null) {
+export async function downloadLlmModel(url, filename = null, companion = null, verification = null) {
   const res = await fetch("/api/llm/download-model", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1014,9 +1014,16 @@ export async function downloadLlmModel(url, filename = null, companion = null) {
       filename,
       projectorUrl: companion?.url || "",
       projectorFilename: companion?.filename || "",
+      sha256: verification?.sha256 || "",
+      sizeBytes: verification?.sizeBytes || 0,
     }),
   });
   return await readJsonResponse(res, "The local server returned an invalid text download response.");
+}
+
+export async function testLocalLlm() {
+  const res = await fetch("/api/llm/test-local", { method: "POST" });
+  return await readJsonResponse(res, "The local model test returned an invalid response.");
 }
 
 export async function importLlmModel(file, onProgress, signal) {

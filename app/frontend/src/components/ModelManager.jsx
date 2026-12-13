@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
-import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play } from "lucide-react";
+import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, FlaskConical } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
 import { 
   listLocalModels, 
@@ -25,6 +25,7 @@ import {
   listLlmModels,
   startLlm,
   stopLlm,
+  testLocalLlm,
   downloadLlmModel,
   deleteLlmModel,
   importLlmModel,
@@ -234,38 +235,52 @@ const MODEL_LIBRARY = [
 
 const TEXT_MODEL_LIBRARY = [
   {
-    group: "Recommended Text Models (llama.cpp)",
+    group: "Start here — 3 small local models (Q4_K_M)",
     items: [
       {
-        name: "Qwen2.5 Coder 0.5B Instruct Q4_K_M",
-        filename: "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
-        format: "GGUF",
+        name: "Qwen2.5 0.5B Instruct",
+        filename: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        format: "GGUF Q4_K_M",
         approxSize: "491 MB",
+        sizeBytes: 491400032,
+        sha256: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
         resolution: "N/A",
-        notes: "Extremely fast, lightweight assistant, perfect for low RAM/VRAM machines.",
-        url: "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
-        recommendedTiers: ["Low"],
+        notes: "Fastest general chat model. Small enough for almost any PC, and a good first local model.",
+        url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        recommendedFit: true,
+        fitLabel: "Fastest",
       },
       {
-        name: "SmolLM2 1.7B Instruct Q4_K_M",
+        name: "Qwen2.5 1.5B Instruct",
+        filename: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        format: "GGUF Q4_K_M",
+        approxSize: "1.12 GB",
+        sizeBytes: 1117320736,
+        sha256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+        resolution: "N/A",
+        notes: "Strong multilingual answers and good French. A clear quality step up when RAM allows.",
+        url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        recommendedFit: true,
+        fitLabel: "Best quality",
+      },
+      {
+        name: "SmolLM2 1.7B Instruct",
         filename: "smollm2-1.7b-instruct-q4_k_m.gguf",
-        format: "GGUF",
-        approxSize: "1.1 GB",
+        format: "GGUF Q4_K_M",
+        approxSize: "1.06 GB",
+        sizeBytes: 1055609536,
+        sha256: "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
         resolution: "N/A",
-        notes: "Excellent lightweight assistant with strong logic, reasoning, and prompt expansion capabilities.",
+        notes: "Compact reasoning assistant. Good for short instructions and low-RAM machines.",
         url: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
-        recommendedTiers: ["Low"],
+        recommendedFit: true,
+        fitLabel: "Compact",
       },
-      {
-        name: "Qwen2.5 3B Instruct Q4_K_M",
-        filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
-        format: "GGUF",
-        approxSize: "2.1 GB",
-        resolution: "N/A",
-        notes: "Smart, multilingual 3B assistant — a great balance of speed and quality for most PCs.",
-        url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
-        recommendedTiers: ["Low", "Mid"],
-      },
+    ],
+  },
+  {
+    group: "Larger text models (need more RAM)",
+    items: [
       {
         name: "Qwen2.5-Coder-7B-Instruct",
         filename: "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
@@ -747,6 +762,11 @@ function ModelManager({
   };
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadSpeed, setDownloadSpeed] = useState("");
+  const [failedDownload, setFailedDownload] = useState(null);
+  const failedDownloadRef = React.useRef(null);
+  const [lastVerifiedDownload, setLastVerifiedDownload] = useState(null);
+  const [localTestResult, setLocalTestResult] = useState(null);
+  const [isTestingLocal, setIsTestingLocal] = useState(false);
   const [loadingModelId, setLoadingModelId] = useState(null);
   const [modelLoadProgress, setModelLoadProgress] = useState(null);
   const [importProgress, setImportProgress] = useState(null); // null when not importing
@@ -882,7 +902,8 @@ function ModelManager({
       : TEXT_MODEL_LIBRARY;
     visibleModelLibrary = hasHuggingFaceResults && modelSearch
       ? [{ group: "Recommended Text Models from Hugging Face", items: displayedHuggingFaceModels }]
-      : curatedLibrary;
+      // The three starter models have their own card at the top of the tab.
+      : curatedLibrary.filter((section) => !section.group.startsWith("Start here"));
   } else if (activeModelType === "speech") {
     visibleModelLibrary = [{
       group: "Whisper Speech Models",
@@ -1092,6 +1113,9 @@ function ModelManager({
     // Allow an explicit model kind (needed when a pasted Hugging Face link
     // resolves to a type other than the currently open tab).
     const kind = options.kind || activeModelType;
+    const verification = kind === "text" && options.sha256
+      ? { sha256: options.sha256, sizeBytes: options.sizeBytes || 0 }
+      : null;
 
     if (!options.skipExistingConfirm && allModelNames.includes(expectedFilename)) {
       if (!(await showConfirm({
@@ -1112,11 +1136,13 @@ function ModelManager({
 
     try {
       pendingCompanionDownloadRef.current = companion;
+      failedDownloadRef.current = { url, filename: expectedFilename, companion, options: { ...options, kind } };
+      setFailedDownload(null);
       let res;
       if (kind === "image") {
         res = await downloadModel(url);
       } else if (kind === "text") {
-        res = await downloadLlmModel(url, expectedFilename, companion);
+        res = await downloadLlmModel(url, expectedFilename, companion, verification);
       } else if (kind === "speech") {
         res = await downloadSpeechModel(url, expectedFilename);
       } else {
@@ -1132,10 +1158,12 @@ function ModelManager({
         startProgressPolling(expectedFilename);
       } else {
         pendingCompanionDownloadRef.current = null;
+        setFailedDownload({ filename: expectedFilename, error: res.error || "Unknown error" });
         showAlert({ title: "Download Failed", message: res.error || "Unknown error", danger: true });
       }
     } catch (err) {
       pendingCompanionDownloadRef.current = null;
+      setFailedDownload({ filename: expectedFilename, error: err.message || String(err) });
       showAlert({ title: "Download Error", message: err.message, danger: true });
     }
   };
@@ -1154,9 +1182,19 @@ function ModelManager({
           setDownloadingModelId(null);
           if (status.error) {
             if (!String(status.error).toLowerCase().includes("cancelled")) {
+              setFailedDownload({ filename: status.filename || modelId, error: status.error });
               showAlert({ title: "Download Failed", message: status.error, danger: true });
             }
           } else {
+            setFailedDownload(null);
+            failedDownloadRef.current = null;
+            if (status.verified) {
+              setLastVerifiedDownload({
+                filename: status.filename || modelId,
+                bytes: status.bytes || status.downloadedBytes || 0,
+                sha256: status.actualSha256 || status.expectedSha256 || "",
+              });
+            }
             fetchModels();
             const companion = pendingCompanionDownloadRef.current;
             pendingCompanionDownloadRef.current = null;
@@ -1176,6 +1214,13 @@ function ModelManager({
         console.error("Polling error:", e);
       }
     }, 1000);
+  };
+
+  const handleRetryDownload = () => {
+    const request = failedDownloadRef.current;
+    if (!request || downloadingModelId) return;
+    setFailedDownload(null);
+    downloadByUrl(request.url, request.filename, request.companion, request.options);
   };
 
   const handleUrlDownloadSubmit = async (e) => {
@@ -1335,7 +1380,8 @@ function ModelManager({
         model.filename,
         model.projectorUrl && model.projectorFilename
           ? { url: model.projectorUrl, filename: model.projectorFilename }
-          : null
+          : null,
+        { sha256: model.sha256, sizeBytes: model.sizeBytes }
       );
     }
   };
@@ -1766,6 +1812,7 @@ function ModelManager({
 
   const loadTextModel = async (modelId) => {
     setLoadingModelId(modelId);
+    setLocalTestResult(null);
     setModelLoadProgress({
       progress: 40,
       phase: "Starting llama.cpp server...",
@@ -1793,6 +1840,21 @@ function ModelManager({
     } finally {
       setModelLoadProgress(null);
       setLoadingModelId(null);
+    }
+  };
+
+  const handleTestLocalModel = async () => {
+    if (isTestingLocal) return;
+    setIsTestingLocal(true);
+    setLocalTestResult(null);
+    try {
+      const result = await testLocalLlm();
+      if (!result || !result.ok) throw new Error(result?.error || "The local model test failed.");
+      setLocalTestResult(result);
+    } catch (err) {
+      showAlert({ title: "Local Model Test Failed", message: err.message || String(err), danger: true });
+    } finally {
+      setIsTestingLocal(false);
     }
   };
 
@@ -2305,9 +2367,35 @@ function ModelManager({
         </div>
       )}
 
+      {activeModelType === "text" && failedDownload && (
+        <div className="m3-card" role="alert" style={{ borderLeft: "4px solid var(--md-sys-color-error)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", display: "flex", gap: "12px", alignItems: "flex-start", flexWrap: "wrap" }}>
+          <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <strong>Download failed: {failedDownload.filename}</strong>
+            <p style={{ fontSize: "0.82rem", margin: "4px 0 2px", lineHeight: 1.4 }}>{failedDownload.error}</p>
+            <span style={{ fontSize: "0.72rem", opacity: 0.85 }}>Retry starts a new attempt. A transfer cut by the network resumes from the byte it reached.</span>
+          </div>
+          <button className="m3-btn m3-btn-filled" style={{ height: 34, display: "flex", gap: 6, alignItems: "center" }} onClick={handleRetryDownload} disabled={Boolean(downloadingModelId)}>
+            <RefreshCw size={14} className={downloadingModelId ? "progress-spinner" : ""} /> Retry
+          </button>
+        </div>
+      )}
+
+      {activeModelType === "text" && lastVerifiedDownload && !failedDownload && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-success)", display: "flex", gap: "10px", alignItems: "center" }}>
+          <CheckCircle2 size={19} style={{ color: "var(--md-sys-color-success)", flexShrink: 0 }} />
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ fontSize: "0.86rem" }}>Download verified: {lastVerifiedDownload.filename}</strong>
+            <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {formatBytes(lastVerifiedDownload.bytes)} • SHA-256 {lastVerifiedDownload.sha256.slice(0, 16)}…
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeModelType === "text" && activeLlmModel && (
         <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", background: "var(--md-sys-color-primary-container)", color: "var(--md-sys-color-on-primary-container)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <div>
               <h4 style={{ fontWeight: 700 }}>Active Text Model: {activeLlmModel}</h4>
               <p style={{ fontSize: "0.85rem", marginTop: "2px", opacity: 0.9 }}>
@@ -2321,6 +2409,78 @@ function ModelManager({
                 </div>
               )}
             </div>
+            <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+              <button className="m3-btn m3-btn-filled" style={{ height: 36, display: "flex", gap: 6, alignItems: "center" }} onClick={handleTestLocalModel} disabled={isTestingLocal}>
+                <FlaskConical size={15} /> {isTestingLocal ? "Running a real local generation…" : "Test local model"}
+              </button>
+              {!localTestResult && !isTestingLocal && (
+                <span style={{ fontSize: "0.74rem", opacity: 0.8 }}>One short answer from the loaded model, timed on this machine.</span>
+              )}
+            </div>
+            {localTestResult && (
+              <div style={{ background: "var(--md-sys-color-surface)", color: "var(--md-sys-color-on-surface)", borderRadius: "var(--md-shape-corner-medium)", padding: "12px 14px" }}>
+                <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--md-sys-color-outline)" }}>Real local reply</div>
+                <p style={{ fontSize: "0.92rem", lineHeight: 1.45, margin: "5px 0 8px" }}>“{localTestResult.reply}”</p>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "0.76rem", fontWeight: 600 }}>
+                  <span>{localTestResult.durationMs} ms response</span>
+                  <span>•</span>
+                  <span>{localTestResult.tokens} tokens</span>
+                  <span>•</span>
+                  <span>{Number(localTestResult.tokensPerSecond || 0).toFixed(1)} tokens/s</span>
+                </div>
+                <div style={{ fontSize: "0.68rem", color: "var(--md-sys-color-outline)", marginTop: 4 }}>{localTestResult.model}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeModelType === "text" && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)" }}>
+          <h3 className="m3-card-title">
+            <DownloadCloud size={18} style={{ color: "var(--md-sys-color-primary)" }} />
+            Start here — 3 small local models
+          </h3>
+          <p style={{ fontSize: "0.82rem", color: "var(--md-sys-color-outline)", margin: "0 0 14px", lineHeight: 1.45 }}>
+            One click. The file is saved to <b>app/llm-models</b> on this USB key, never to the browser. The exact size and SHA-256 are checked when it finishes.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+            {TEXT_MODEL_LIBRARY[0].items.map((model) => {
+              const installed = allModelNames.includes(model.filename);
+              const downloading = downloadingModelId === model.filename;
+              return (
+                <div key={model.filename} style={{ display: "flex", flexDirection: "column", gap: "7px", padding: "14px", background: "var(--md-sys-color-surface-variant)", border: "1px solid var(--md-sys-color-outline-variant)", borderRadius: "var(--md-shape-corner-medium)" }}>
+                  <strong style={{ fontSize: "0.92rem" }}>{model.name}</strong>
+                  <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--md-sys-color-on-surface-variant)" }}>
+                    {model.approxSize} • {Number(model.sizeBytes).toLocaleString()} bytes
+                  </span>
+                  <span title={model.sha256} style={{ fontSize: "0.65rem", fontFamily: "monospace", color: "var(--md-sys-color-outline)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    SHA-256 {model.sha256.slice(0, 16)}…
+                  </span>
+                  <p style={{ fontSize: "0.76rem", lineHeight: 1.35, margin: 0, flex: 1 }}>{model.notes}</p>
+                  {downloading && (
+                    <div className="model-progress-section" style={{ marginTop: 2 }}>
+                      <div className="model-progress-label">
+                        <span>{downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
+                        <span>{downloadSpeed || "Starting…"}</span>
+                      </div>
+                      <div className="model-progress-bar">
+                        <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, downloadProgress))}%`, transition: "width 0.2s ease" }}></div>
+                      </div>
+                    </div>
+                  )}
+                  <button
+                    className={installed ? "m3-btn m3-btn-tonal" : "m3-btn m3-btn-filled"}
+                    style={{ height: 36, marginTop: "auto", display: "flex", gap: 6, alignItems: "center", justifyContent: "center" }}
+                    onClick={() => handleLibraryDownload(model)}
+                    disabled={installed || Boolean(downloadingModelId)}
+                  >
+                    {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
+                    <span>{installed ? "Downloaded" : downloading ? "Downloading" : "Download"}</span>
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -2896,9 +3056,14 @@ function ModelManager({
                         </span>
                       ) : model.approxSize ? (
                         <span style={{ fontSize: "0.75rem", color: "var(--md-sys-color-on-surface-variant)", fontWeight: 600 }}>
-                          File size: approx. {model.approxSize}
+                          Expected size: {model.approxSize}{model.sizeBytes ? ` (${Number(model.sizeBytes).toLocaleString()} bytes)` : " (approx.)"}
                         </span>
                       ) : null}
+                      {model.sha256 && (
+                        <span title={model.sha256} style={{ fontSize: "0.68rem", fontFamily: "monospace", color: "var(--md-sys-color-outline)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          SHA-256 {model.sha256.slice(0, 16)}… checked after download
+                        </span>
+                      )}
                     </div>
                     <p style={{ fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.35, margin: 0 }}>
                       {model.notes}

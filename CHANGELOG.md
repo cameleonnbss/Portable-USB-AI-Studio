@@ -4,6 +4,66 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.50.0] — 2026-12-13
+
+### Added
+
+- **A Start here list of 3 small local models.** Model Manager → Text Models
+  now starts its library with Qwen2.5 0.5B Instruct Q4_K_M (491 MB), Qwen2.5
+  1.5B Instruct Q4_K_M (1.12 GB) and SmolLM2 1.7B Instruct Q4_K_M (1.06 GB).
+  Each card shows the exact byte size and SHA-256 before download.
+- **Size and SHA-256 checks after every recommended download.** The server
+  compares the finished file with the expected byte count and SHA-256. A
+  mismatch deletes the bad file and reports an error; a file is never offered
+  for loading after a failed check.
+- **A real Test local model button.** It sends one short generation to the
+  loaded llama.cpp model and shows the reply, total response time, generated
+  tokens and tokens per second from llama.cpp timings.
+- **A persistent Retry action after a failed download.** The error card keeps
+  the filename and the reason (network, disk, HTTP or verification) and a Retry
+  button starts the same request again. An interrupted transfer resumes from
+  the byte it reached.
+- 4 verification tests: exact size and SHA-256 pass, a changed file fails with
+  `SHA256_MISMATCH`, and a truncated file fails with `SIZE_MISMATCH`.
+
+### Changed
+
+- Model downloads stay in `app/llm-models/` on the app folder / USB key. The
+  browser is not used for weights, and a restart reuses the file without a new
+  download.
+- The initial text collection is split into the 3 small starter models and a
+  separate “Larger text models” group, so the first choice is small.
+
+### Verified
+
+- `npm test`: **421/421**. Frontend build: passes.
+- Real download of the smallest model: Qwen2.5 0.5B Instruct Q4_K_M,
+  **491,400,032 bytes**. The transfer was killed at **84.0 MB**, the server was
+  restarted, and the next attempt resumed at 84.0 MB. The final SHA-256 was
+  `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`,
+  exactly the catalog hash.
+- Browser download of Qwen2.5 1.5B Instruct: progress showed 11% at 109.1 MB/s,
+  the finished file was **1,117,320,736 bytes**, and the UI showed
+  “Download verified” with the expected SHA-256.
+- Real local generation on Linux CPU: “2 + 2 equals 4.”, **169 ms**, 9 tokens,
+  **61.4 tokens/s**. A Text Chat question also produced a real local answer
+  (51 tokens, 1.11 s).
+- After a server stop and start, the model file was still present with the same
+  SHA-256, the UI listed it, and Load started the model again without a
+  download.
+- Failure UI: a refused connection showed “Download failed”, the reason, and a
+  Retry button.
+
+### Not verified
+
+- A full disk. The preflight space check is in place, but no real full volume
+  was used.
+- A corrupted file from the network. The SHA mismatch path is unit-tested; the
+  live download was correct.
+- The SmolLM2 1.7B file was listed and hashed from the Hugging Face metadata but
+  was not downloaded in this pass. The 1.5B file was downloaded through the UI.
+- Windows and macOS generation, GPU/Metal acceleration, and very long chats.
+
 ## [1.49.0] — 2026-12-13
 
 ### Added

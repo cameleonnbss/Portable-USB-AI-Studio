@@ -36,6 +36,7 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume } = require("./resumable-download.cjs");
+const { verifyModelFile } = require("./model-verify.cjs");
 const networkSecurity = require("./network-security.cjs");
 const cloudChat = require("./cloud-chat.cjs");
 const activityLib = require("./activity.cjs");
@@ -6858,7 +6859,7 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
   return `HTTP ${statusCode}`;
 }
 
-function startModelDownload(url, overrideFilename = null, targetDir = MODELS, kind = "image") {
+function startModelDownload(url, overrideFilename = null, targetDir = MODELS, kind = "image", verification = {}) {
   // An "active" state with no live handle (server restarted, stream died) must
   // never block every later download for the rest of the session.
   if (downloadState.active && !activeDownload) {
@@ -6922,19 +6923,25 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
 
   const destPath = path.join(targetDir, filename);
   const tempPath = `${destPath}.part`;
+  const expectedSha256 = String(verification.sha256 || "").trim().toLowerCase();
+  const expectedBytes = Number(verification.sizeBytes) || 0;
   downloadState = {
     active: true,
     filename: filename,
     progress: 0,
     speed: "0 MB/s",
     eta: 0,
-    totalBytes: 0,
+    totalBytes: expectedBytes,
     downloadedBytes: 0,
     resumedFrom: 0,
     retrying: 0,
     retryMax: 0,
     error: null,
     kind,
+    verified: false,
+    expectedSha256,
+    expectedBytes,
+    actualSha256: "",
     startedAt: new Date().toISOString(),
     finishedAt: "",
   };
@@ -6991,7 +6998,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
   });
   activeDownload = { cancel: () => controller.cancel(), destPath, tempPath };
 
-  controller.promise.then(({ bytes, resumedFrom }) => {
+  controller.promise.then(async ({ bytes, resumedFrom }) => {
     if (destPath.toLowerCase().endsWith(".zip")) {
       try {
         const { execSync } = require("child_process");
@@ -7001,6 +7008,25 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
         console.error("Failed to unzip", err);
       }
     }
+
+    // A complete transfer can still be a corrupted file. Check the exact size
+    // and SHA-256 before the model becomes loadable, and remove a bad file so
+    // the next try starts clean.
+    if (expectedBytes > 0 || expectedSha256) {
+      downloadState.speed = expectedSha256 ? "Verifying SHA-256" : "Verifying size";
+      downloadState.progress = 99;
+      try {
+        const check = await verifyModelFile(destPath, { sizeBytes: expectedBytes, sha256: expectedSha256 });
+        downloadState.verified = check.shaVerified || check.sizeVerified;
+        downloadState.actualSha256 = check.sha256;
+        downloadState.bytes = check.bytes;
+        console.log(`  [download] Verified ${filename}: ${formatBytes(check.bytes)}${check.shaVerified ? ` sha256 ${check.sha256.slice(0, 12)}…` : ""}`);
+      } catch (verifyErr) {
+        try { fs.unlinkSync(destPath); } catch (_) {}
+        throw verifyErr;
+      }
+    }
+
     downloadState.active = false;
     downloadFinalized = true;
     downloadState.progress = 100;
@@ -7018,6 +7044,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     downloadState.active = false;
     downloadState.error = cancelled ? "Download cancelled" : (err?.message || String(err));
     downloadState.speed = "";
+    downloadState.verified = false;
     downloadState.finishedAt = new Date().toISOString();
     activeDownload = null;
     downloadFinalized = true;
@@ -11137,6 +11164,45 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return;
   }
 
+  // POST /api/llm/test-local — one real, short generation on the loaded model.
+  // The reply and llama.cpp timings are returned so the UI can show actual
+  // latency and tokens per second (not an estimate).
+  if (req.url === "/api/llm/test-local" && req.method === "POST") {
+    if (!llmReady) {
+      return json(res, 409, { ok: false, error: "Load a local text model first, then test it." });
+    }
+    const startedAt = Date.now();
+    try {
+      const result = await requestJson(`http://127.0.0.1:${PORT_LLM}/v1/chat/completions`, {
+        model: llmSettings.model || "local-model",
+        messages: [
+          { role: "system", content: "You are a concise local AI assistant. Answer directly." },
+          { role: "user", content: "In one short sentence, what is 2 + 2?" },
+        ],
+        temperature: 0,
+        max_tokens: 40,
+        stream: false,
+      }, 120000);
+      const finishedAt = Date.now();
+      const timings = result.timings || {};
+      const reply = String(result.choices?.[0]?.message?.content || "").trim();
+      if (!reply) throw new Error("The local model returned an empty answer.");
+      const tokens = Number(timings.predicted_n) || 0;
+      const tokensPerSecond = Number(timings.predicted_per_second) || 0;
+      return json(res, 200, {
+        ok: true,
+        model: llmSettings.model || "local-model",
+        reply,
+        durationMs: finishedAt - startedAt,
+        tokens,
+        tokensPerSecond,
+        promptTokens: Number(timings.prompt_n) || 0,
+      });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
   // OpenAI-compatible cloud chat. The key travels with the request and is
   // never written to disk or to the log by this endpoint.
   if (req.url === "/api/cloud/test" && req.method === "POST") {
@@ -11532,7 +11598,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       const projector = body.projectorUrl && body.projectorFilename
         ? { url: String(body.projectorUrl), filename: path.basename(String(body.projectorFilename)) }
         : await resolveHuggingFaceProjector(directUrl, filename);
-      startModelDownload(directUrl, filename, LLM_MODELS, "text");
+      const sha256 = String(body.sha256 || "").trim().toLowerCase();
+      if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) {
+        return json(res, 400, { ok: false, error: "sha256 must be a 64-character hexadecimal SHA-256 value." });
+      }
+      const sizeBytes = Number(body.sizeBytes) || 0;
+      if (sizeBytes < 0) {
+        return json(res, 400, { ok: false, error: "sizeBytes must be a positive byte count." });
+      }
+      startModelDownload(directUrl, filename, LLM_MODELS, "text", { sha256, sizeBytes });
       return json(res, 200, {
         ok: true,
         message: "Text model download started",
