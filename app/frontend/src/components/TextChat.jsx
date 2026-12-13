@@ -1748,8 +1748,8 @@ function TextChat({
     <div className="text-chat-layout" style={{ display: "flex", height: "100%", width: "100%", boxSizing: "border-box", overflow: "hidden" }}>
       <section className="text-chat-main" style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column" }}>
         {/* ─── Header ─────────────────────────────────────────── */}
-        <div className="text-chat-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
+        <div className="text-chat-header">
+          <div className="text-chat-header-left">
             <button
               onClick={() => setShowConversationPanel(true)}
               className="m3-btn m3-btn-tonal"
@@ -1784,7 +1784,7 @@ function TextChat({
               <Plus size={17} />
             </button>
 
-            <div ref={modelMenuRef} style={{ position: "relative", display: "inline-block", flex: "0 1 280px", maxWidth: "280px", width: "100%" }}>
+            <div ref={modelMenuRef} className="chat-model-picker">
               <button
                 onClick={() => !isBusy && setShowModelMenu(!showModelMenu)}
                 className={`chat-model-select-trigger ${showModelMenu ? "active" : ""}`}
@@ -1842,7 +1842,7 @@ function TextChat({
             )}
             {!cloudActive && selectedModel && (!status.ready || status.settings?.model !== selectedModel) && !loadingModel && (
               <button
-                className="m3-btn m3-btn-filled"
+                className="m3-btn m3-btn-filled chat-load-model-btn"
                 onClick={() => handleModelChange(selectedModel)}
                 disabled={isBusy}
                 style={{
@@ -1859,7 +1859,7 @@ function TextChat({
             )}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
+          <div className="text-chat-header-right">
             {/* Context gauge */}
             {(() => {
               const maxTokens = status.settings?.contextSize || 4096;
@@ -2182,6 +2182,7 @@ function TextChat({
                   onTestCloud={testCloudModel}
                   onUseCloud={() => setCloudActive(true)}
                   onSendFirst={sendFirstMessage}
+                  onRefreshModels={refresh}
                 />
               )}
 

@@ -56,7 +56,8 @@ function diskSpaceError(filename, plan) {
     `Not enough disk space for ${name}: ${formatDiskBytes(plan.remainingBytes)} needed, ` +
     `but only ${formatDiskBytes(plan.freeBytes)} is free. ` +
     `Free at least ${formatDiskBytes(plan.neededBytes)} ` +
-    `(file plus ${formatDiskBytes(plan.headroomBytes)} headroom).`
+    `(file plus ${formatDiskBytes(plan.headroomBytes)} headroom). ` +
+    `Delete unused models in Model Manager, choose a smaller model, or free space on the USB key, then try again.`
   );
   err.code = "INSUFFICIENT_DISK_SPACE";
   err.statusCode = 507;

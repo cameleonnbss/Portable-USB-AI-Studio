@@ -39,6 +39,7 @@ const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
 const { planDownloadSpace, diskSpaceError } = require("./disk-space.cjs");
+const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
 const { checkInstallation } = require("./install-check.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
@@ -5958,7 +5959,7 @@ async function startLlm(settings = {}) {
   const filename = path.basename(String(settings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
-    throw new Error("Select a downloaded GGUF text model first.");
+    throw missingModelError(filename);
   }
   if (!filename.toLowerCase().endsWith(".gguf")) {
     throw new Error("Text generation requires a .gguf model.");
@@ -5966,7 +5967,7 @@ async function startLlm(settings = {}) {
 
   const candidates = getLlmBackendCandidates();
   if (candidates.length === 0) {
-    throw new Error("llama.cpp is not installed. Run the platform setup script to install the text backend.");
+    throw missingTextBackendError();
   }
   const persistedSettings = getLlmModelSettings(filename);
   const preferredBackend = String(settings.preferredBackend || persistedSettings.preferredBackend || "").toLowerCase();
@@ -6025,14 +6026,14 @@ async function startLlmWithBackend(settings = {}, backend) {
   const filename = path.basename(String(settings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
-    throw new Error("Select a downloaded GGUF text model first.");
+    throw missingModelError(filename);
   }
   if (!filename.toLowerCase().endsWith(".gguf")) {
     throw new Error("Text generation requires a .gguf model.");
   }
 
   if (!backend) {
-    throw new Error("llama.cpp is not installed. Run the platform setup script to install the text backend.");
+    throw missingTextBackendError();
   }
 
   // A complete file can still be damaged. Check it before the current model is
@@ -7122,7 +7123,11 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
       try { fs.unlinkSync(tempPath); } catch (_) {}
     }
     downloadState.active = false;
-    downloadState.error = cancelled ? "Download cancelled" : (err?.message || String(err));
+    downloadState.error = cancelled
+      ? "Download cancelled"
+      : isDiskFullError(err)
+        ? diskFullMessage(filename, err)
+        : (err?.message || String(err));
     downloadState.speed = "";
     downloadState.verified = false;
     downloadState.finishedAt = new Date().toISOString();
@@ -10582,7 +10587,9 @@ async function handleRequest(req, res) {
       return json(res, 200, { ok: true, ready: llmReady, port: PORT_LLM, settings: llmSettings });
     } catch (err) {
       llmError = err.message || String(err);
-      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED", "MODELS_FOLDER_MISSING"].includes(err.code)) {
+      // A wrong model choice happens before anything is unloaded. Keep the
+      // working model instead of turning that mistake into an outage.
+      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED", "MODELS_FOLDER_MISSING", "MODEL_NOT_FOUND", "TEXT_BACKEND_MISSING"].includes(err.code)) {
         await runExclusiveLlmOperation(() => killLlm());
       }
       return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null });

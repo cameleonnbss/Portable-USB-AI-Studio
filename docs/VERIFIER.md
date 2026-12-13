@@ -42,7 +42,7 @@ Mettez le fichier dans un dossier de la clé USB. Gardez ce dossier sur la clé.
 - Linux : `chmod +x PortableAIStudio-linux-x64` puis `./PortableAIStudio-linux-x64`.
 - macOS : `chmod +x PortableAIStudio-macos-arm64` puis `./PortableAIStudio-macos-arm64`.
 
-**Résultat attendu :** une fenêtre de commande affiche `Portable AI Studio 1.58.0 — starting…`, puis une adresse `http://localhost:…`. Le navigateur s’ouvre sur le studio.
+**Résultat attendu :** une fenêtre de commande affiche `Portable AI Studio 1.59.0 — starting…`, puis une adresse `http://localhost:…`. Le navigateur s’ouvre sur le studio.
 
 ## 4. Lire le guide de démarrage
 
@@ -52,9 +52,9 @@ Au premier lancement, le guide doit s’ouvrir seul. Lisez les deux colonnes : f
 
 ## 5. Télécharger un petit modèle
 
-Ouvrez **Gestionnaire de modèles**. Choisissez **Qwen2.5 0.5B Instruct**. Lancez le téléchargement.
+Ouvrez **Chat**. Sans modèle installé, l’écran **Start your first chat** montre les 3 étapes. Choisissez **Qwen 2.5 0.5B Instruct** et lancez le téléchargement. Vous pouvez aussi passer par **Gestionnaire de modèles**.
 
-**Résultat attendu :** la progression atteint 100 %. Le modèle apparaît dans la liste avec sa taille. Le fichier `.gguf` est dans `app/llm-models/`.
+**Résultat attendu :** la taille et une durée estimée sont affichées avant le clic. La progression atteint 100 %, puis la liste des modèles se met à jour sans recharger la page. Le fichier `.gguf` est dans `app/llm-models/`.
 
 ## 6. Charger le modèle et écrire
 

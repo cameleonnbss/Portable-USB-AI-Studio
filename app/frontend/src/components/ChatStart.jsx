@@ -10,9 +10,18 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  ArrowRight, Bot, CheckCircle2, Cloud, FolderDown, KeyRound,
+  ArrowRight, Bot, CheckCircle2, Cloud, Download, FolderDown, KeyRound,
   LoaderCircle, Play, Settings as SettingsIcon, XCircle,
 } from "lucide-react";
+import { downloadLlmModel, getDownloadProgress, getSetupWizard } from "../services/api";
+import { formatDownloadEta, formatModelSize } from "../utils/downloadEstimate.mjs";
+
+function formatProgressEta(seconds) {
+  const value = Number(seconds) || 0;
+  if (value <= 0) return "";
+  if (value < 60) return `${Math.ceil(value)} s left`;
+  return `${Math.ceil(value / 60)} min left`;
+}
 
 const CLOUD_PROVIDERS = [
   { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -43,11 +52,19 @@ export default function ChatStart({
   onTestCloud = async () => ({ ok: false, message: "No test is available." }),
   onUseCloud = () => {},
   onSendFirst = () => {},
+  onRefreshModels = () => {},
 }) {
   const [choice, setChoice] = useState(selectedModel || models[0]?.filename || "");
-  const [showCloud, setShowCloud] = useState(models.length === 0);
+  const [showCloud, setShowCloud] = useState(false);
   const [testing, setTesting] = useState("");
   const [result, setResult] = useState(null);
+  const [starterModels, setStarterModels] = useState([]);
+  const [starterState, setStarterState] = useState("idle");
+  const [starterError, setStarterError] = useState("");
+  const [downloading, setDownloading] = useState("");
+  const [downloadState, setDownloadState] = useState(null);
+  const [downloadStartedAt, setDownloadStartedAt] = useState(0);
+  const [downloadDone, setDownloadDone] = useState("");
 
   // Initialize once, and again when the model list changes. A user selection
   // must not be overwritten by a parent re-render.
@@ -59,6 +76,93 @@ export default function ChatStart({
       setChoice(saved);
     }
   }, [models, selectedModel]);
+
+  // With no local model, offer the smallest text models that fit this machine.
+  // The time is a reference at a labelled speed, never a promise.
+  useEffect(() => {
+    if (models.length > 0) return undefined;
+    let cancelled = false;
+    setStarterState("loading");
+    getSetupWizard()
+      .then((payload) => {
+        if (cancelled) return;
+        const textGroup = (payload?.catalog?.groups || []).find((group) => group.id === "text");
+        const picks = [...(textGroup?.models || [])]
+          .sort((a, b) => (Number(a.sizeGb) || 0) - (Number(b.sizeGb) || 0))
+          .slice(0, 3);
+        setStarterModels(picks);
+        setStarterState(picks.length > 0 ? "ready" : "empty");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setStarterState("empty");
+        setStarterError(err.message || String(err));
+      });
+    return () => { cancelled = true; };
+  }, [models.length]);
+
+  useEffect(() => {
+    if (!downloading) return undefined;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const state = await getDownloadProgress();
+        if (cancelled) return;
+        if (state.filename && state.filename !== downloading) return;
+        // Ignore the result of an older download from the same page: the
+        // progress endpoint still returns the previous state until the new
+        // request replaces it.
+        const finishedAt = Date.parse(state.finishedAt || "");
+        if (!state.active && finishedAt && finishedAt < downloadStartedAt) return;
+        setDownloadState(state);
+        if (!state.active) {
+          if (state.error) {
+            setStarterError(state.error);
+            setDownloading("");
+          } else if (state.progress === 100) {
+            setDownloadDone(downloading);
+            setDownloading("");
+            onRefreshModels();
+          }
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setStarterError(err.message || String(err));
+        setDownloading("");
+      }
+    };
+    const firstPoll = setTimeout(poll, 900);
+    const timer = setInterval(poll, 1200);
+    return () => {
+      cancelled = true;
+      clearTimeout(firstPoll);
+      clearInterval(timer);
+    };
+  }, [downloading, downloadStartedAt, onRefreshModels]);
+
+  const startStarterDownload = async (entry) => {
+    if (!entry?.url || !entry?.filename) return;
+    setStarterError("");
+    setDownloadDone("");
+    setDownloadState({
+      active: true,
+      filename: entry.filename,
+      progress: 0,
+      speed: "Starting",
+      eta: 0,
+    });
+    setDownloadStartedAt(Date.now());
+    setDownloading(entry.filename);
+    try {
+      // `sizeGb` is an estimate for the screen, not an exact byte count. The
+      // server verifies the real Content-Length after the first response.
+      await downloadLlmModel(entry.url, entry.filename);
+    } catch (err) {
+      setDownloading("");
+      setDownloadState(null);
+      setStarterError(err.message || String(err));
+    }
+  };
 
   const activeModel = status?.settings?.model || "";
   const localLoaded = Boolean(status?.ready);
@@ -127,7 +231,7 @@ export default function ChatStart({
         <div className="chat-empty-icon"><Bot size={30} /></div>
         <h3 id="chat-start-title">Start your first chat</h3>
         <p>
-          Three short steps. Choose a brain, test it, and send one message.
+          Three short steps: choose a model, load it, then write one message.
           Everything stays on this computer unless you choose an API.
         </p>
       </div>
@@ -136,7 +240,7 @@ export default function ChatStart({
       <div className="chat-start-step">
         <span className="chat-start-num" aria-hidden="true">1</span>
         <div className="chat-start-main">
-          <h4>Choose a model or an API key</h4>
+          <h4>Choose a model</h4>
           <p>
             A local GGUF model is private and free after the download. An
             OpenAI-compatible API works without a download and needs a key.
@@ -156,18 +260,7 @@ export default function ChatStart({
                     <option key={model.filename} value={model.filename}>{model.filename}</option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  className="m3-btn m3-btn-filled"
-                  onClick={() => { setResult(null); onLoadModel(choice); }}
-                  disabled={busy || !choice || choiceLoaded}
-                >
-                  {choiceLoaded ? <><CheckCircle2 size={14} /> Loaded</> : <><Play size={14} /> Load this model</>}
-                </button>
               </div>
-              <p className="chat-start-note">
-                The first load takes a few seconds. The model stays in memory until you unload it.
-              </p>
               <div className="chat-start-row">
                 <button type="button" className="chat-start-link" onClick={() => setShowCloud((value) => !value)}>
                   <KeyRound size={13} /> {showCloud ? "Hide the API form" : "Use an API key instead"}
@@ -180,11 +273,89 @@ export default function ChatStart({
           ) : (
             <>
               <p className="chat-start-note">
-                No local model is on this stick yet. Download one, or connect an API key now.
+                No local model is on this stick yet. Pick one below; the size and
+                a download time are shown before anything starts.
               </p>
+
+              {starterState === "loading" && (
+                <div className="chat-start-loading" role="status">
+                  <LoaderCircle size={14} className="progress-spinner" /> Finding small models for this computer…
+                </div>
+              )}
+
+              {starterModels.length > 0 && (
+                <div className="chat-start-suggestions" aria-label="Models you can download now">
+                  {starterModels.map((entry) => {
+                    const isDownloading = downloading === entry.filename;
+                    const progress = isDownloading && downloadState?.filename === entry.filename
+                      ? downloadState
+                      : null;
+                    const percent = progress && Number(progress.progress) >= 0
+                      ? Math.min(99, Math.round(Number(progress.progress)))
+                      : null;
+                    return (
+                      <div className="chat-start-suggestion" key={entry.id || entry.filename}>
+                        <div className="chat-start-suggestion-main">
+                          <b>{entry.name}</b>
+                          <span>{entry.why}</span>
+                          <span className="chat-start-suggestion-meta">
+                            {formatModelSize(entry.sizeGb)} · {formatDownloadEta(entry.sizeGb)}
+                          </span>
+                          {isDownloading && (
+                            <div className="chat-start-download" role="status">
+                              <div className="chat-start-download-line">
+                                <span>{percent === null ? "Starting download…" : `${percent}% downloaded`}</span>
+                                <span>{progress?.speed || ""} {progress?.eta > 0 ? `· ${formatProgressEta(progress.eta)}` : ""}</span>
+                              </div>
+                              <div className="chat-start-download-track">
+                                <span style={{ width: `${percent === null ? 4 : Math.max(4, percent)}%` }} />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="m3-btn m3-btn-filled chat-start-download-btn"
+                          onClick={() => startStarterDownload(entry)}
+                          disabled={Boolean(downloading) || busy}
+                          aria-label={`Download ${entry.name}, ${formatModelSize(entry.sizeGb)}`}
+                        >
+                          {isDownloading
+                            ? <><LoaderCircle size={14} className="progress-spinner" /> Downloading</>
+                            : <><Download size={14} /> Download</>}
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <p className="chat-start-note">
+                    Times are a reference at 8 MB/s. A slow connection takes longer.
+                  </p>
+                </div>
+              )}
+
+              {downloadDone && (
+                <div className="chat-start-result ok" role="status">
+                  <CheckCircle2 size={16} />
+                  <div><b>Download complete.</b> <span>Choose {downloadDone} above, then press Load in step 2.</span></div>
+                </div>
+              )}
+
+              {starterError && (
+                <div className="chat-start-result fail" role="alert">
+                  <XCircle size={16} />
+                  <div><b>Download did not start.</b> <span>{starterError}</span></div>
+                </div>
+              )}
+
+              {starterState === "empty" && !starterError && (
+                <p className="chat-start-note">
+                  No starter suggestion is available. Open Model Manager to import a GGUF file or pick a model yourself.
+                </p>
+              )}
+
               <div className="chat-start-row">
-                <button type="button" className="m3-btn m3-btn-filled" onClick={onOpenModels}>
-                  <FolderDown size={14} /> Open Model Manager
+                <button type="button" className="m3-btn m3-btn-outlined" onClick={onOpenModels}>
+                  <FolderDown size={14} /> More models
                 </button>
                 {!showCloud && (
                   <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setShowCloud(true)}>
@@ -263,12 +434,25 @@ export default function ChatStart({
       <div className="chat-start-step">
         <span className="chat-start-num" aria-hidden="true">2</span>
         <div className="chat-start-main">
-          <h4>Test the connection</h4>
+          <h4>Load the model</h4>
           <p>
-            We send a very short prompt. A real answer means the model, the URL
-            and the key all work. If it fails, the exact reason is shown below.
+            Load the model you chose. The first load takes a few seconds and the
+            model stays in memory until you unload it. The test is optional: a
+            real short answer means the model, the URL and the key all work.
           </p>
           <div className="chat-start-row">
+            <button
+              type="button"
+              className="m3-btn m3-btn-filled"
+              onClick={() => { setResult(null); onLoadModel(choice); }}
+              disabled={busy || !choice || choiceLoaded || models.length === 0}
+            >
+              {choiceLoaded
+                ? <><CheckCircle2 size={14} /> Loaded</>
+                : busy
+                  ? <><LoaderCircle size={14} className="progress-spinner" /> Loading…</>
+                  : <><Play size={14} /> Load this model</>}
+            </button>
             <button
               type="button"
               className="m3-btn m3-btn-outlined"
@@ -308,7 +492,7 @@ export default function ChatStart({
       <div className="chat-start-step">
         <span className="chat-start-num" aria-hidden="true">3</span>
         <div className="chat-start-main">
-          <h4>Send your first message</h4>
+          <h4>Write your first message</h4>
           <p>
             This sends a short hello. The answer appears in the chat and the
             conversation is saved under Text Chat.

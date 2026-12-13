@@ -33,6 +33,7 @@ const CATEGORIES = [
 // `languages` are ISO codes the model handles well; "multi" means broadly
 // multilingual, which matters when the studio is used in French or Spanish.
 const MODELS = [
+  { id: "qwen25-05b", name: "Qwen 2.5 0.5B Instruct", category: "text", kind: "text", repo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", filename: "qwen2.5-0.5b-instruct-q4_k_m.gguf", sizeGb: 0.5, minRamGb: 2, why: "The smallest real chat model: fast, light, and a good very first download.", languages: ["multi"] },
   { id: "qwen25-3b", name: "Qwen 2.5 3B Instruct", category: "text", kind: "text", repo: "bartowski/Qwen2.5-3B-Instruct-GGUF", filename: "Qwen2.5-3B-Instruct-Q4_K_M.gguf", sizeGb: 2.0, minRamGb: 6, why: "The smallest assistant that still holds a conversation in French.", languages: ["multi"] },
   { id: "qwen25-7b", name: "Qwen 2.5 7B Instruct", category: "text", kind: "text", repo: "bartowski/Qwen2.5-7B-Instruct-GGUF", filename: "Qwen2.5-7B-Instruct-Q4_K_M.gguf", sizeGb: 4.7, minRamGb: 10, why: "Best general chat for 8–12 GB machines, strong in French and English.", languages: ["multi"] },
   { id: "qwen25-14b", name: "Qwen 2.5 14B Instruct", category: "text", kind: "text", repo: "bartowski/Qwen2.5-14B-Instruct-GGUF", filename: "Qwen2.5-14B-Instruct-Q4_K_M.gguf", sizeGb: 9.0, minRamGb: 20, why: "Noticeably better reasoning when you have 20 GB of RAM.", languages: ["multi"] },

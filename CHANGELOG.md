@@ -4,6 +4,60 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.59.0] — 2026-12-13
+
+### A first run that explains itself, and a chat that lasts
+
+- **First launch with no model now shows three steps.** The empty Text Chat
+  opens on **Choose a model → Load the model → Write your first message**. With
+  no `.gguf` on the stick it offers three downloads, each with its size and an
+  estimate at a stated reference speed of 8 MB/s. The real test moved every
+  model out of `app/llm-models`, reloaded the app, downloaded Qwen2.5 0.5B
+  (491,400,032 bytes) from the screen, and saw the list refresh to the loaded
+  model with no error. Proof: `shots/onboarding-empty-1.59.png`,
+  `shots/onboarding-download-1.59.png`, `shots/onboarding-loaded-1.59.png`.
+- **A 30-message session without a reload.** Qwen2.5 0.5B on the CPU backend
+  answered **30/30** messages in one conversation (60 saved messages, no
+  truncation). Browser JS heap went from **44,125,335 to 45,082,815 bytes**
+  (**+957,480 bytes**, about +0.9 MiB). Server RSS went from **140,904 to
+  142,032 KB**; llama.cpp RSS went from **785,176 to 787,356 KB**. The page's
+  two-frame UI latency stayed at **20.6 ms → 32.9 ms** (max 33.4 ms). Sending
+  and seeing the reply took **923 ms on average** (772–1,251 ms); the model
+  itself reported **235 ms average** (141–335 ms). Proof:
+  `shots/session-30-1.59.json`, `shots/session-30-1.59.png`.
+- **A 5,000-character message and a long answer were not cut.** The sent text
+  was exactly **5,000 characters**; the saved user message was 5,000, and the
+  answer was **3,658 characters / 57 lines**, **799 tokens in 27.62 s**, with
+  `finishReason: stop` and `truncated: false`. The chat scrolled from the first
+  message to the last (`scrollHeight 8,069`, `clientHeight 333`). Copying both
+  messages produced the full text: after normalising the browser's CRLF line
+  endings, the SHA-256 of each copied message matched the message on disk
+  (`0e03ec…` and `55bc01…`). Proof: `shots/long-message-1.59.json`,
+  `shots/long-message-bottom-1.59.png`.
+- **Three failures now say what to do.** A missing model returns HTTP **404**
+  `MODEL_NOT_FOUND` (“Open Model Manager, download it again, or choose another
+  model”); a missing text backend returns HTTP **503** `TEXT_BACKEND_MISSING`
+  (“Open Install & History > Local engines and install the Text backend”); a
+  10 GB download with 2.3 GB free returns HTTP **507**
+  `INSUFFICIENT_DISK_SPACE` (“Delete unused models in Model Manager, choose a
+  smaller model, or free space”). The three messages came from the real server;
+  4 unit tests cover the same cases. Proof: `shots/errors-1.59.log`,
+  `scripts/tests/user-errors.test.cjs`.
+- **The chat header wraps on a narrow screen.** At 360 px the model selector,
+  **Load Model**, context gauge and export controls now use two rows instead of
+  covering each other. Measured boxes: model picker 101 px, Load Model 104 px,
+  both inside the 334 px header with no overlap. Proof:
+  `shots/long-message-bottom-1.59.png`.
+
+### Checks
+
+- `npm test`: **502/502** pass, including 9 new download-estimate and
+  actionable-error tests.
+- Frontend build: pass.
+- Not tested: Windows and macOS launched for real, a physical second PC, or a
+  real FAT32/exFAT USB stick. The 30-message and long-message runs used Linux,
+  the CPU backend and the copied folder `/tmp/Mes outils/Clé USB/Studio IA`.
+
 ## [1.58.0] — 2026-12-13
 
 ### Real portable-folder use
