@@ -6,8 +6,8 @@
 
 import React, { memo, useState, useEffect, useRef, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
-import { Server, RefreshCw, Square, Play, RotateCcw, AlertTriangle, LoaderCircle, Trash2 } from "lucide-react";
-import { getServerStatus, stopLlm, startLlm } from "../services/api";
+import { Server, RefreshCw, Square, Play, RotateCcw, AlertTriangle, LoaderCircle, Trash2, ShieldCheck, CheckCircle2, XCircle } from "lucide-react";
+import { getServerStatus, stopLlm, startLlm, getInstallCheck } from "../services/api";
 
 const KIND_COLOR = {
   llm: "#1976d2",
@@ -20,6 +20,8 @@ function ServerTab({ showAlert = async () => {} }) {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyLlm, setBusyLlm] = useState(false);
+  const [installReport, setInstallReport] = useState(null);
+  const [installBusy, setInstallBusy] = useState(false);
   const [error, setError] = useState("");
   // Timestamp of the last "Clear view" — logs older than this stay hidden even
   // though the status poll keeps returning the full server buffer.
@@ -49,6 +51,18 @@ function ServerTab({ showAlert = async () => {} }) {
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [status?.logs, logsClearedAt]);
+
+  const handleInstallCheck = async () => {
+    setInstallBusy(true);
+    try {
+      const report = await getInstallCheck();
+      setInstallReport(report);
+    } catch (err) {
+      showAlert({ title: "Installation check failed", message: err.message || String(err), danger: true });
+    } finally {
+      setInstallBusy(false);
+    }
+  };
 
   const handleStopLlm = async () => {
     setBusyLlm(true);
@@ -99,10 +113,41 @@ function ServerTab({ showAlert = async () => {} }) {
         <button className="m3-btn m3-btn-outlined" onClick={refresh} style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <RefreshCw size={14} className={loading || busyLlm ? "progress-spinner" : ""} /> Refresh
         </button>
+        <button className="m3-btn m3-btn-filled" onClick={handleInstallCheck} disabled={installBusy} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {installBusy ? <LoaderCircle size={14} className="progress-spinner" /> : <ShieldCheck size={15} />}
+          {installBusy ? "Checking…" : "Verify installation"}
+        </button>
         <span style={{ fontSize: 12, color: "var(--md-sys-color-on-surface-variant)" }}>
           {loading && !status ? "Loading…" : error ? "Cannot reach the local server." : ready ? "At least one runtime is online." : "No runtime is currently running."}
         </span>
       </div>
+
+      {installReport && (
+        <div className="m3-card" style={{ margin: 0, padding: 16, borderLeft: `4px solid ${installReport.ok ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)"}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            <ShieldCheck size={17} color={installReport.ok ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)"} />
+            <strong style={{ flex: 1 }}>Installation check</strong>
+            <span style={{ fontSize: 11, fontWeight: 700, color: installReport.ok ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)" }}>
+              {installReport.ok ? "READY" : "NEEDS ATTENTION"}
+            </span>
+          </div>
+          <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--md-sys-color-on-surface-variant)" }}>{installReport.summary}</p>
+          <div style={{ fontSize: 11, color: "var(--md-sys-color-outline)", wordBreak: "break-all", marginBottom: 10 }}>{installReport.root} · {installReport.platform}/{installReport.arch} · {installReport.freeSize} free</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 8 }}>
+            {(installReport.checks || []).map((check) => (
+              <div key={check.id} style={{ display: "flex", gap: 7, alignItems: "flex-start", padding: "7px 9px", borderRadius: 8, background: "var(--md-sys-color-surface-container)" }}>
+                {check.ok
+                  ? <CheckCircle2 size={15} color="var(--md-sys-color-success)" style={{ flexShrink: 0, marginTop: 1 }} />
+                  : <XCircle size={15} color="var(--md-sys-color-error)" style={{ flexShrink: 0, marginTop: 1 }} />}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 650 }}>{check.label}</div>
+                  <div style={{ fontSize: 11, color: "var(--md-sys-color-on-surface-variant)", overflowWrap: "anywhere" }}>{check.detail}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--md-sys-color-error)", background: "rgba(211,47,47,0.08)", border: "1px solid rgba(211,47,47,0.3)", borderRadius: 8, padding: "8px 10px" }}>

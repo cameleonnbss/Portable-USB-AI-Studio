@@ -99,6 +99,11 @@ async function readJsonResponse(res, fallbackMessage = "The local server returne
   return data;
 }
 
+export async function getInstallCheck() {
+  const res = await fetch("/api/install-check");
+  return await readJsonResponse(res, "The local server returned an invalid installation report.");
+}
+
 export async function getHealth() {
   try {
     const res = await fetch("/api/health");

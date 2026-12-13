@@ -421,6 +421,7 @@ to run a real generation and fill in the numbers.
 * [**Coach Studio**](docs/COACH.md) — plans, check-ins, metrics, skills, MCP servers and the coach API.
 * [**Control Center, Setup & Migration**](docs/CONTROL.md) — auto model pilot, agent permissions, first-run wizard, USB migration, Jarvis and the new agent tools.
 * [**Video Models, Sound & Agent Terminals**](docs/MEDIA.md) — the local video catalog, hardware fit, downloads, ffmpeg, soundtracks and effects, detected CLI agents, system actions and installable plugins.
+* [**Portable USB Folder**](docs/PORTABLE.md) — what to copy, what stays on the key or the PC, cold start, exact tested size and the installation check.
 * [**Portable Bundle & CLI**](docs/CLI.md) — the `.tar.gz` bundle, `studio` commands and auto-update.
 
 ---

@@ -40,6 +40,7 @@ const motionRender = require("./motion-render.cjs");
 const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
 const { planDownloadSpace, diskSpaceError } = require("./disk-space.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
+const { checkInstallation } = require("./install-check.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
@@ -10227,6 +10228,11 @@ async function handleRequest(req, res) {
     return proxyImageBackendRequest(req, res);
   }
   // ── Management API ────────────────────────────────────────────────────────
+  // GET /api/install-check — clear report for a copied USB folder.
+  if (req.url === "/api/install-check" && req.method === "GET") {
+    return json(res, 200, checkInstallation({ root: ROOT }));
+  }
+
   // GET /api/health
   if (req.url === "/api/health" && req.method === "GET") {
     return json(res, 200, await getHealth());

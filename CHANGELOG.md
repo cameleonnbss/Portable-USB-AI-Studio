@@ -4,6 +4,48 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.58.0] — 2026-12-13
+
+### Real portable-folder use
+
+- **A full copy runs away from the project folder.** The complete studio
+  (4,677,978,153 bytes including models, backends and conversations) was copied
+  to `/tmp/Mes outils/Clé USB/Studio IA`. The copied launcher reported that
+  data folder, version 1.58.0, and the copied llama.cpp backend. It loaded
+  Qwen2.5 0.5B from `app/llm-models` and answered a real message with
+  **ACCENT158**. The new conversation lived in the copied `app/chat-history`
+  and was absent from the source folder. The copy listed 30 saved
+  conversations. Proof: `shots/portable-copy-1.58.log`,
+  `shots/portable-accent-conversation-1.58.json`,
+  `shots/portable-ui-1.58.png`.
+- **Spaces and accents work on Linux.** The tested path contains two spaces
+  (`Mes outils`, `Clé USB`) and the accent `é` in `Clé`. Startup, model load,
+  chat and conversation save all passed from that path. Windows paths are
+  covered by a `path.win32` unit test with backslashes, spaces and accents; it
+  does not claim a Windows run. macOS arm64 backend selection is tested in the
+  same file. Proof: `scripts/tests/portable-paths.test.cjs`.
+- **Cold-start documentation with exact size.** `docs/PORTABLE.md` lists what
+  to put on the key, what stays on the key, what stays on the PC, the cold-start
+  commands, the tested 4.4 GiB size and the folder breakdown. Proof:
+  `docs/PORTABLE.md`.
+- **Verify installation.** **Server → Verify installation** now shows a clear
+  READY / NEEDS ATTENTION report for the program, interface build, llama.cpp
+  backend, text models, free space, write access in the studio, models and
+  conversations folders, and saved conversations. The real copied folder
+  returned READY with 2 models, 2.8 GB free and 30 conversations. Unit tests
+  cover a ready folder, a missing backend/model and low free space. Proof:
+  `shots/install-check-1.58.png`, `shots/install-check-1.58.log`,
+  `scripts/tests/install-check.test.cjs`.
+
+### Checks
+
+- `npm test`: **493/493** pass, including 6 new portable-path and
+  installation-check tests.
+- Frontend build: pass.
+- Not tested: Windows launched for real, macOS launched for real, a physical
+  second PC, or a real USB stick. Linux used a copied folder on the same
+  machine.
+
 ## [1.57.0] — 2026-12-13
 
 ### Practical daily use

@@ -1,0 +1,165 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * Read-only installation report for a copied studio folder. It checks the
+ * program, the llama.cpp backend, downloaded text models, free space and write
+ * access. The only writes are temporary probe files, removed immediately.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { buildPortablePaths } = require("./portable-paths.cjs");
+
+const MIN_FREE_BYTES = 512 * 1024 * 1024;
+
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const index = Math.min(units.length - 1, Math.floor(Math.log(value) / Math.log(1024)));
+  return `${(value / (1024 ** index)).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+function countByExtension(dir, extension) {
+  try {
+    return fs.readdirSync(dir).filter((name) => name.toLowerCase().endsWith(extension)).sort();
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeProbe(dir) {
+  if (!dir || !fs.existsSync(dir)) return false;
+  const probe = path.join(dir, `.studio-install-check-${process.pid}-${Date.now()}.tmp`);
+  try {
+    fs.writeFileSync(probe, "ok", "utf8");
+    fs.unlinkSync(probe);
+    return true;
+  } catch (_) {
+    try { fs.unlinkSync(probe); } catch (_) {}
+    return false;
+  }
+}
+
+function freeBytesFor(target) {
+  try {
+    const stats = fs.statfsSync(target);
+    const available = Number(stats.bavail) * Number(stats.bsize);
+    return Number.isFinite(available) && available >= 0 ? available : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function backendChoice(paths) {
+  const existing = paths.backendCandidates.filter((candidate) => fs.existsSync(candidate));
+  return { existing, selected: existing[0] || null };
+}
+
+/**
+ * @param {object} options
+ * @param {string} options.root       Copied studio folder.
+ * @param {string} [options.platform] Defaults to this process.
+ * @param {string} [options.arch]     Defaults to this process.
+ * @param {number|null} [options.freeBytes] Inject for tests; otherwise statfs.
+ */
+function checkInstallation({ root, platform = process.platform, arch = process.arch, freeBytes = undefined } = {}) {
+  if (!root) throw new Error("root is required");
+  const paths = buildPortablePaths(path.resolve(root), platform, arch);
+  const checks = [];
+  const add = (check) => checks.push(check);
+
+  const appExists = fs.existsSync(paths.appDir);
+  add({
+    id: "app",
+    label: "Studio folder",
+    ok: appExists,
+    detail: appExists ? paths.root : `Missing folder: ${paths.root}`,
+  });
+
+  const distExists = fs.existsSync(paths.distIndex);
+  add({
+    id: "frontend",
+    label: "Interface build",
+    ok: distExists,
+    detail: distExists ? "app/dist/index.html found" : `Missing ${paths.distIndex}`,
+  });
+
+  const backend = backendChoice(paths);
+  add({
+    id: "backend",
+    label: "Text backend",
+    ok: backend.existing.length > 0,
+    detail: backend.existing.length > 0
+      ? backend.existing[0]
+      : `No llama.cpp backend found. Checked: ${paths.backendCandidates.join(", ")}`,
+  });
+
+  const modelFiles = countByExtension(paths.llmModels, ".gguf");
+  add({
+    id: "models",
+    label: "Text models",
+    ok: modelFiles.length > 0,
+    detail: modelFiles.length > 0
+      ? `${modelFiles.length} model(s): ${modelFiles.slice(0, 4).join(", ")}${modelFiles.length > 4 ? ", …" : ""}`
+      : `No .gguf file in ${paths.llmModels}`,
+  });
+
+  const free = freeBytes === undefined ? freeBytesFor(paths.root) : freeBytes;
+  add({
+    id: "space",
+    label: "Free space",
+    ok: free !== null && free >= MIN_FREE_BYTES,
+    detail: free === null
+      ? "Could not read the free space."
+      : `${formatBytes(free)} free. At least ${formatBytes(MIN_FREE_BYTES)} is needed.`,
+  });
+
+  const writeTargets = [
+    ["root", "Studio folder", paths.root],
+    ["models-write", "Models folder", paths.llmModels],
+    ["chat-write", "Conversations folder", paths.chatHistory],
+  ];
+  for (const [id, label, dir] of writeTargets) {
+    const exists = fs.existsSync(dir);
+    const writable = writeProbe(dir);
+    add({
+      id,
+      label: `${label} write access`,
+      ok: exists && writable,
+      detail: !exists ? `Missing folder: ${dir}` : writable ? "Write test passed" : `Cannot write in ${dir}`,
+    });
+  }
+
+  const chatFiles = countByExtension(paths.chatHistory, ".json");
+  add({
+    id: "conversations",
+    label: "Conversations",
+    ok: fs.existsSync(paths.chatHistory),
+    detail: fs.existsSync(paths.chatHistory)
+      ? `${chatFiles.length} saved file(s) in app/chat-history`
+      : `Missing folder: ${paths.chatHistory}`,
+  });
+
+  const failed = checks.filter((check) => !check.ok);
+  return {
+    ok: failed.length === 0,
+    root: paths.root,
+    platform,
+    arch,
+    freeBytes: free,
+    freeSize: free === null ? "unknown" : formatBytes(free),
+    minimumFreeBytes: MIN_FREE_BYTES,
+    models: { count: modelFiles.length, names: modelFiles },
+    backend: backend.selected,
+    checks,
+    summary: failed.length === 0
+      ? "Installation ready: program, backend, models, space and write access are all present."
+      : `${failed.length} problem(s): ${failed.map((check) => check.label).join(", ")}.`,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+module.exports = { checkInstallation, formatBytes, MIN_FREE_BYTES };
