@@ -15,10 +15,11 @@ the project uses [Semantic Versioning](https://semver.org/).
   taken on the real interface: `shots/guide-first-launch-1.54.png`. The Help
   link was clicked after closing the guide, and reopened it
   (`shots/guide-help-link-1.54.png`).
-- **Windows executable checked under Wine.** The v1.53.0 x64 executable is a
+- **Windows executable checked under Wine.** The v1.54.0 x64 executable is a
   PE32+ console binary for x86-64. Wine 12.0 started it on Linux; the server
-  answered `/api/version` with version 1.53.0 and `platform: win32`, and served
+  answered `/api/version` with version 1.54.0 and `platform: win32`, and served
   the web UI HTML. The Windows interface and model loading were not tested.
+  Log: `shots/wine-windows-1.54.log`.
 - **Five question types on Qwen2.5 1.5B Instruct**, one real run each, with the
   app's normal q8_0 KV cache and flash attention. Summary, 1,338 ms, 20 tokens:
   “Le chat dort sur le canapé dans un salon chaud avec la fenêtre ouverte.”

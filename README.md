@@ -271,7 +271,7 @@ Ensure you have a modern web browser installed. Follow the quick guide below for
 
 > [!WARNING]
 > **Platform test status — no unverified claims.**
-> - **Windows is not tested on a real Windows PC.** The v1.53.0 x64 executable (PE32+ console, x86-64) was started with **Wine 12.0** on Linux. It answered `/api/version` with version 1.53.0 and `platform: win32`, and served the web UI. The Windows UI was not opened, no local model was loaded, and no real Windows hardware was used.
+> - **Windows is not tested on a real Windows PC.** The v1.54.0 x64 executable (PE32+ console, x86-64) was started with **Wine 12.0** on Linux. It answered `/api/version` with version 1.54.0 and `platform: win32`, and served the web UI. The Windows UI was not opened, no local model was loaded, and no real Windows hardware was used.
 > - **macOS is not tested.** No Mac hardware was available. The arm64 and x64 executables are built by CI, but they were not executed.
 > - **Linux is the only platform tested here** (server, UI, local generation). CI compiles the Windows and macOS binaries; a successful build is not a runtime test.
 
