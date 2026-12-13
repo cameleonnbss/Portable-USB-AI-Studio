@@ -99,8 +99,8 @@ n’écrit rien et ne dépasse pas les données de la première.
 | --- | --- | --- |
 | Linux x64 | oui | oui (démarrage, `/api/version`, arrêt) |
 | Windows x64 | oui | non (pas de Windows sur la machine de test) |
-| macOS arm64 | oui | non |
-| macOS x64 | oui | non |
+| macOS arm64 | oui, signé ad-hoc (ldid) | non |
+| macOS x64 | oui, signé ad-hoc (ldid) | non |
 
 `studio.cmd` garde son comportement : il vérifie Node.js, lance
 `scripts\exe\entry.cjs` avec le chemin entre guillemets et rend le code de

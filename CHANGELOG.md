@@ -47,14 +47,15 @@ the project uses [Semantic Versioning](https://semver.org/).
   `DriveInfo` through PowerShell on Windows, with a 5-second cache. The install
   report and the USB migration use the same helper. The Linux executable was
   rebuilt and started here: its `/api/storage` returns real numbers.
-- **macOS binaries are signed ad-hoc on a macOS runner.** pkg on Linux produces
-  unsigned Mach-O files, and macOS kills an unsigned arm64 binary at launch.
-  The release workflow now builds the two macOS executables on `macos-14`,
-  signs them with `codesign --sign -`, verifies the signature and uploads them;
-  the Linux/Windows job keeps the bundle and the other two executables. A final
-  job writes one `SHA256SUMS.txt` for all five downloads. The local bundle also
-  no longer includes `shots/` or a local `tools/ffmpeg/` download, so a build on
-  a development machine matches the CI bundle.
+- **macOS binaries are signed ad-hoc.** pkg on Linux produces unsigned Mach-O
+  files, and macOS kills an unsigned arm64 binary at launch. A GitHub macOS
+  runner was tried first and GitHub cancelled that job at once for this
+  repository, so the release job stays on Ubuntu and uses `ldid` (pinned by URL
+  and SHA-256) before pkg writes the two Mach-O files. The workflow checks both
+  signatures with `ldid -e` after the build. A final job writes one
+  `SHA256SUMS.txt` for all five downloads. The local bundle also no longer
+  includes `shots/` or a local `tools/ffmpeg/` download, so a build on a
+  development machine matches the CI bundle.
 - **The conversation sidebar gets the liquid glass pass.** It is now a floating
   translucent rail with a blurred, saturated background, a light inner edge and
   a soft halo (Apple Liquid Glass), a gradient active pill with a small state

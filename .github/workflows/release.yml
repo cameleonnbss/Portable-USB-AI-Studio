@@ -1,14 +1,12 @@
 name: Release artifacts
 
-# Builds the portable bundle, the Windows/Linux executables and the macOS
-# executables, then attaches all six files to the GitHub release.
+# Builds the portable bundle and the four executables, then attaches all six
+# files to the GitHub release.
 #
-# The macOS binaries are built on a macOS runner and signed ad-hoc. pkg on Linux
-# produces unsigned Mach-O files, and macOS kills an unsigned arm64 binary at
-# launch, so an Ubuntu-only build would ship a package that cannot start.
-#
-# Checksums are written once, after every job, so SHA256SUMS.txt covers all five
-# artifacts.
+# The macOS binaries are signed ad-hoc with ldid before pkg writes them: pkg on
+# Linux produces unsigned Mach-O files, and macOS kills an unsigned arm64 binary
+# at launch. ldid is pinned by URL and SHA-256 so a runner cannot silently use
+# another build of the signing tool.
 
 on:
   release:
@@ -28,8 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  linux-windows:
-    name: Bundle, Linux and Windows
+  artifacts:
+    name: Bundle and executables
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -66,78 +64,41 @@ jobs:
       - name: Build the frontend and the portable bundle
         run: npm run build:release
 
-      - name: Build the Windows and Linux executables
-        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64
-
-      - name: Keep the artifacts for the publish job
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-windows
-          path: |
-            dist-release/PortableAIStudio-*.tar.gz
-            dist-exe/PortableAIStudio-win-x64.exe
-            dist-exe/PortableAIStudio-linux-x64
-          if-no-files-found: error
-
-  macos:
-    name: macOS executables (ad-hoc signed)
-    runs-on: macos-14
-    timeout-minutes: 30
-    steps:
-      - name: Resolve the release tag
-        id: tag
+      - name: Install ldid, pinned
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            echo "No release tag resolved." >&2
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          set -eu
+          curl -fsSL -o /tmp/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64
+          echo "d7d8c8b06ec913b2778e3e2e0306b5383e83fafe994a3f8acf25f4a525e2a9e9  /tmp/ldid" | sha256sum -c -
+          sudo install -m 0755 /tmp/ldid /usr/local/bin/ldid
+          ldid -v
 
-      - name: Checkout the release tag
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.tag.outputs.tag }}
+      - name: Build the four executables
+        # macOS arm64 and x64 are cross-compiled from Linux. ldid is in PATH, so
+        # pkg signs both Mach-O files ad-hoc during the build.
+        run: node scripts/build-exe.cjs --skip-build --targets win-x64,linux-x64,macos-arm64,macos-x64
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: app/frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: app/frontend
-        run: npm ci
-
-      - name: Build the frontend
-        working-directory: app/frontend
-        run: npm run build
-
-      - name: Build the macOS executables
-        run: node scripts/build-exe.cjs --skip-build --targets macos-arm64,macos-x64
-
-      - name: Sign ad-hoc so macOS allows the launch
+      - name: Check that the macOS binaries carry a code signature
         run: |
-          codesign --force --sign - dist-exe/PortableAIStudio-macos-arm64
-          codesign --force --sign - dist-exe/PortableAIStudio-macos-x64
-          codesign --verify --verbose dist-exe/PortableAIStudio-macos-arm64
-          codesign --verify --verbose dist-exe/PortableAIStudio-macos-x64
+          set -eu
+          ldid -e dist-exe/PortableAIStudio-macos-arm64 > /dev/null
+          ldid -e dist-exe/PortableAIStudio-macos-x64 > /dev/null
           file dist-exe/PortableAIStudio-macos-arm64 dist-exe/PortableAIStudio-macos-x64
 
       - name: Keep the artifacts for the publish job
         uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: artifacts
           path: |
+            dist-release/PortableAIStudio-*.tar.gz
+            dist-exe/PortableAIStudio-win-x64.exe
+            dist-exe/PortableAIStudio-linux-x64
             dist-exe/PortableAIStudio-macos-arm64
             dist-exe/PortableAIStudio-macos-x64
           if-no-files-found: error
 
   publish:
     name: Checksums and release assets
-    needs: [linux-windows, macos]
+    needs: [artifacts]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

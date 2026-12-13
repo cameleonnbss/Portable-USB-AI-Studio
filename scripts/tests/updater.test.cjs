@@ -120,12 +120,12 @@ test("CI builds and attaches the artifacts the updater looks for", () => {
     /gh release upload[\s\S]{0,200}PortableAIStudio-\*\.tar\.gz/,
     "a wildcard would attach older bundles kept in dist-release/",
   );
-  // macOS must be built on macOS and signed ad-hoc, or the arm64 binary is
-  // killed at launch by the kernel.
-  assert.match(releaseWorkflow, /runs-on: macos-14/);
-  assert.match(releaseWorkflow, /--targets macos-arm64,macos-x64/);
-  assert.match(releaseWorkflow, /codesign --force --sign -/);
-  assert.match(releaseWorkflow, /PortableAIStudio-macos-arm64/);
+  // macOS binaries need an ad-hoc signature, or the arm64 binary is killed at
+  // launch by the kernel. ldid is pinned by SHA-256 and checked after the build.
+  assert.match(releaseWorkflow, /ldid_linux_x86_64/);
+  assert.match(releaseWorkflow, /sha256sum -c -/);
+  assert.match(releaseWorkflow, /--targets win-x64,linux-x64,macos-arm64,macos-x64/);
+  assert.match(releaseWorkflow, /ldid -e dist-exe\/PortableAIStudio-macos-arm64/);
   assert.match(releaseWorkflow, /PortableAIStudio-macos-x64/);
 
   const ciWorkflow = fs.readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
