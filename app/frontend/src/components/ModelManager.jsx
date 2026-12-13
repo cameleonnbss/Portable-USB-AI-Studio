@@ -713,6 +713,7 @@ function ModelManager({
   useLanguage();
   const [activeModelType, setActiveModelType] = useState("image"); // "image", "text", "speech", or "tts"
   const [localModels, setLocalModels] = useState([]);
+  const [modelsFolderError, setModelsFolderError] = useState("");
   const [isLoadingModels, setIsLoadingModels] = useState(true);
   const [downloadingModelId, setDownloadingModelId] = useState(null);
   // Qwen sizes ticked for the batch queue, e.g. "qwen:qwen3-8b:Q4_K_M".
@@ -1024,13 +1025,26 @@ function ModelManager({
         const list = await listTtsModels();
         setLocalModels(list.filter((model) => model.filename));
       }
+      setModelsFolderError("");
     } catch (e) {
       console.error(e);
       setLocalModels([]);
+      setModelsFolderError(
+        activeModelType === "text" && e.code === "MODELS_FOLDER_MISSING"
+          ? (e.message || "The app/llm-models folder is not available. Reconnect the USB key.")
+          : ""
+      );
     } finally {
       setIsLoadingModels(false);
     }
   }, [activeModelType]);
+
+  useEffect(() => {
+    if (!modelsFolderError) return undefined;
+    // The folder may come back when the USB key is reconnected. Retry quietly.
+    const timer = setInterval(() => { fetchModels().catch(() => {}); }, 3000);
+    return () => clearInterval(timer);
+  }, [modelsFolderError, fetchModels]);
 
   useEffect(() => {
     if (activeTab === "models") {
@@ -2594,7 +2608,15 @@ function ModelManager({
           Local {activeModelType === "image" ? "Image" : activeModelType === "text" ? "Text" : activeModelType === "speech" ? "Speech" : "TTS"} Models ({displayedLocalModels.length})
         </h3>
         
-        {isLoadingModels ? (
+        {modelsFolderError ? (
+          <div className="chat-models-folder-banner" role="alert" style={{ margin: "8px 0 0" }}>
+            <AlertTriangle size={17} />
+            <div>
+              <strong>Models folder unavailable</strong>
+              <span>{modelsFolderError}</span>
+            </div>
+          </div>
+        ) : isLoadingModels ? (
           <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", padding: "24px 0", color: "var(--md-sys-color-outline)" }}>
             <RefreshCw className="progress-spinner" size={16} />
             <span style={{ fontSize: "0.9rem" }}>Scanning models folder...</span>

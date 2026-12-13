@@ -31,8 +31,20 @@ Every known error, its cause, and the fix. If your issue isn't listed, open an i
 - **Fix:** press **Download** again on the same model. The studio keeps a
   `<file>.part` file and continues from the byte it reached — it does not start
   at zero. It also retries three times by itself before it reports the error.
-- If the new attempt reports **Not enough disk space**, free space (or delete a
-  model you do not use) and press Download again. The partial file is kept.
+- If the new attempt reports **Not enough disk space**, the message gives the
+  file size and the free space, and keeps 64 MB of headroom. Free space (or
+  delete a model you do not use) and press Download again. The partial file is
+  kept.
+
+### The models folder disappeared (USB key unplugged)
+- **Cause:** the USB key was removed, or its mount point changed while the
+  studio was open.
+- **Signs:** the model list returns `503 MODELS_FOLDER_MISSING`, a red **Models
+  folder unavailable** banner says the USB key may be unplugged, and the loaded
+  model stays ready.
+- **Fix:** reconnect the same key at the same path. The banner clears, the model
+  list reloads, and conversations remain in `app/chat-history`. The studio does
+  not create an empty models folder at the old mount point.
 
 ### The download says "Hugging Face rejected the download request"
 - **Cause:** the model is gated, or the link is a model page and not a file.

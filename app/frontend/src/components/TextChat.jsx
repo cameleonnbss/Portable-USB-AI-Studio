@@ -374,6 +374,7 @@ function TextChat({
   const followGenerationRef = useRef(false);
   const abortControllerRef = useRef(null);
   const modelChangeSeqRef = useRef(0);
+  const modelsFolderWasUnavailableRef = useRef(false);
   // rAF batching: accumulate token updates and flush once per frame
   const tokenBufferRef = useRef(null);
   const rafRef = useRef(null);
@@ -815,6 +816,19 @@ function TextChat({
       return active || current || (savedExists ? saved : "") || selectableModels[0]?.filename || "";
     });
   }, []);
+
+  useEffect(() => {
+    const unavailable = status.modelsAvailable === false;
+    if (unavailable) {
+      modelsFolderWasUnavailableRef.current = true;
+      return;
+    }
+    if (modelsFolderWasUnavailableRef.current) {
+      // The USB key is back. Reload the list without asking the user to refresh.
+      modelsFolderWasUnavailableRef.current = false;
+      refresh().catch(() => {});
+    }
+  }, [status.modelsAvailable, refresh]);
 
   useEffect(() => {
     refresh().catch(() => {});
@@ -1888,6 +1902,18 @@ function TextChat({
             </button>
           </div>
         </div>
+
+        {status.modelsAvailable === false && (
+          <div className="chat-models-folder-banner" role="alert">
+            <AlertTriangle size={17} />
+            <div>
+              <strong>Models folder unavailable</strong>
+              <span>
+                {status.modelsError || "The app/llm-models folder is not available. Reconnect the USB key. Your conversations are safe."}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* ─── Per-conversation instructions and settings ─────── */}
         <div className="chat-conversation-settings">

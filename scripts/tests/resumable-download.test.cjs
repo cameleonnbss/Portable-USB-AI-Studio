@@ -233,6 +233,29 @@ test("the retry budget stops, and the partial file stays for the next try", asyn
   }
 });
 
+test("a refused preflight leaves no partial file", async () => {
+  const origin = await startServer("range");
+  const dir = tempDir();
+  const dest = path.join(dir, "model.gguf");
+  try {
+    await assert.rejects(
+      downloadWithResume({
+        url: origin.url,
+        destPath: dest,
+        onHeaders: () => {
+          throw Object.assign(new Error("Not enough disk space"), { code: "INSUFFICIENT_DISK_SPACE" });
+        },
+      }).promise,
+      /Not enough disk space/
+    );
+    assert.strictEqual(fs.existsSync(`${dest}.part`), false);
+    assert.strictEqual(fs.existsSync(dest), false);
+  } finally {
+    await origin.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("cancel stops the request and rejects with cancelled", async () => {
   const origin = await startServer("slow");
   const dir = tempDir();

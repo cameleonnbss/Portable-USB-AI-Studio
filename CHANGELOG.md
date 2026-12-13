@@ -4,6 +4,52 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.56.0] — 2026-12-13
+
+### Added for daily USB use
+
+- **Resume survives a dead server.** A real 469 MB Qwen2.5 0.5B download was
+  started from Hugging Face, then the studio process was killed with SIGKILL
+  after **9,303,180 bytes** reached disk. The partial file was **9,385,100
+  bytes** once the process exited. A new studio process downloaded only the
+  missing bytes: the progress reported `resumedFrom: 9,385,100`, the log said
+  “Resuming … at 9.0 MB”, and the final file was **491,400,032 bytes** with the
+  exact SHA-256 `74a4da8c…a9db`. The checksum check passed and the `.part` file
+  was removed. Proof: `shots/download-resume-1.56.log`.
+- **A USB key can disappear while the studio runs.** Moving `app/llm-models`
+  away while the 0.5B model was loaded now returns HTTP **503** with
+  `MODELS_FOLDER_MISSING` for the model list, a model start and a download. The
+  loaded model stays ready, and a visible warning explains that the USB key may
+  be unplugged and that conversations are safe. Conversations are stored in
+  `app/chat-history`, not in the models folder. On restore, the warning clears,
+  the model list returns without a reload, and the saved test conversation is
+  still listed. Proof: `shots/proof-usb-unplugged-1.56.png`,
+  `shots/proof-usb-restored-1.56.png`,
+  `shots/proof-usb-conversation-1.56.png`,
+  `shots/usb-unplugged-1.56.log`.
+- **Disk space is checked before the download.** The check now uses the target
+  filesystem, not the project folder, counts an existing `.part` file, and keeps
+  64 MB of headroom. A real `/dev/shm` volume was limited to **300 MB free**,
+  then a 1.2 GB request returned HTTP **507** before any file was written:
+  “Not enough disk space for too-big.gguf: 1.2 GB needed, but only 300.0 MB is
+  free. Free at least 1.3 GB (file plus 64.0 MB headroom).” The same check
+  covers the single downloader and the parallel batch. Proof:
+  `shots/disk-space-1.56.log`.
+- **Startup timings measured.** From process spawn to HTTP ready: **83 ms**.
+  From browser navigation to a visible, usable page with a cold cache: **1,227
+  ms**. Total launch-to-page: **about 1.31 s**. Loading the Qwen2.5 0.5B model on
+  CPU: **1.592 s**. Both are under 3 s, so no delay needs an explanation. Proof:
+  `shots/startup-1.56.log`.
+
+### Checks
+
+- `npm test`: **482/482** pass, including 8 new tests for disk preflight, a
+  refused request with no partial file, and USB-folder loss/recovery.
+- Frontend build: pass.
+- Not tested: a physical USB unplug on another PC, a Windows run, or a network
+  cable cut. The folder was really moved and restored, the process was really
+  killed, and the file came from Hugging Face over the network.
+
 ## [1.55.0] — 2026-12-13
 
 ### Fixed and added

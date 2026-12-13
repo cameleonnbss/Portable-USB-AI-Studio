@@ -252,7 +252,15 @@ function downloadWithResume(options = {}) {
       totalBytes = Number(response.headers["content-length"]) || 0;
     }
 
-    onHeaders({ totalBytes, resumedFrom, attempt });
+    try {
+      onHeaders({ totalBytes, resumedFrom, attempt });
+    } catch (err) {
+      // A preflight refusal (for example not enough disk) must close the
+      // response instead of leaving the socket open until its timeout.
+      try { response.destroy(err); } catch (_) {}
+      try { request.destroy(err); } catch (_) {}
+      throw err;
+    }
 
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     const out = fs.createWriteStream(partPath, { flags: append ? "a" : "w" });

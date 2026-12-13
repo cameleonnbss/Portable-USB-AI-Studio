@@ -9,6 +9,8 @@
 // serve.cjs — portable static file server + backend process manager
 // Serves app/dist/, manages sd-vulkan.exe lifecycle with correct CLI flags
 
+const BOOT_STARTED_AT = Date.now();
+
 const http     = require("http");
 const https    = require("https");
 const fs       = require("fs");
@@ -35,7 +37,9 @@ const { encodeGif } = require("./video-gif.cjs");
 const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
-const { downloadWithResume } = require("./resumable-download.cjs");
+const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
+const { planDownloadSpace, diskSpaceError } = require("./disk-space.cjs");
+const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
@@ -184,6 +188,7 @@ if (!fs.existsSync(MODELS)) {
   fs.mkdirSync(MODELS, { recursive: true });
 }
 const LLM_MODELS = path.join(ROOT, "app", "llm-models");
+const LLM_MODELS_DISPLAY = "app/llm-models";
 if (!fs.existsSync(LLM_MODELS)) {
   fs.mkdirSync(LLM_MODELS, { recursive: true });
 }
@@ -5903,6 +5908,7 @@ function buildLlmLoadProfiles(settings = {}, backend = {}) {
 }
 
 async function startLlm(settings = {}) {
+  assertModelsFolder(LLM_MODELS, LLM_MODELS_DISPLAY);
   const filename = path.basename(String(settings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
@@ -5969,6 +5975,7 @@ async function startLlm(settings = {}) {
 }
 
 async function startLlmWithBackend(settings = {}, backend) {
+  assertModelsFolder(LLM_MODELS, LLM_MODELS_DISPLAY);
   const filename = path.basename(String(settings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
@@ -6940,12 +6947,19 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     return;
   }
   filename = safeFilename;
+  // A missing USB folder must not be recreated on the internal disk at the old
+  // mount point. Refuse first, keep the conversations, and let the folder come
+  // back before anything is written.
+  if (targetDir === LLM_MODELS) assertModelsFolder(LLM_MODELS, LLM_MODELS_DISPLAY);
   try { fs.mkdirSync(targetDir, { recursive: true }); } catch (_) {}
 
   const destPath = path.join(targetDir, filename);
   const tempPath = `${destPath}.part`;
   const expectedSha256 = String(verification.sha256 || "").trim().toLowerCase();
   const expectedBytes = Number(verification.sizeBytes) || 0;
+  // The catalog usually knows the exact size before the first request. Refuse
+  // now with the real numbers, instead of failing after a partial write.
+  checkDownloadSpace(targetDir, destPath, expectedBytes);
   downloadState = {
     active: true,
     filename: filename,
@@ -6988,13 +7002,9 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
         console.log(`  [download] Resuming ${filename} at ${formatBytes(resumedFrom)}`);
       }
       if (totalBytes > 0) {
-        const disk = freeDiskBytes();
-        const required = (totalBytes - resumedFrom) + 64 * 1024 * 1024; // rest of the file + headroom
-        if (disk && disk.free > 0 && disk.free < required) {
-          throw new Error(
-            `Not enough disk space for ${filename}: ${formatBytes(required)} needed (file plus headroom), only ${formatBytes(disk.free)} free.`
-          );
-        }
+        // The Content-Length can differ from the catalog size (or be unknown
+        // for a pasted link), so check again before the first chunk is written.
+        checkDownloadSpace(path.dirname(destPath), destPath, totalBytes);
       }
     },
     onProgress: ({ downloadedBytes, totalBytes, bytesPerSecond }) => {
@@ -7169,6 +7179,7 @@ function startParallelItemDownload({ filename, url, kind }) {
         if (resumedFrom > 0) {
           console.log(`  [parallel-download] Resuming ${filename} at ${formatBytes(resumedFrom)}`);
         }
+        if (totalBytes > 0) checkDownloadSpace(path.dirname(destPath), destPath, totalBytes);
       },
       onProgress: ({ downloadedBytes, totalBytes, bytesPerSecond }) => {
         if (parallelBatchState.cancelled) return;
@@ -7951,14 +7962,41 @@ function writeJsonFileSafe(filePath, data) {
 
 function dirExists(p) { try { return fs.existsSync(p); } catch (_) { return false; } }
 
-function freeDiskBytes() {
+function freeDiskBytes(target = ROOT) {
+  let probe = target;
+  // A USB folder can be missing right now. Use the nearest existing parent so
+  // the preflight still reports the real disk instead of an unknown value.
+  for (let depth = 0; depth < 8 && probe; depth += 1) {
+    try {
+      if (fs.existsSync(probe)) break;
+      const parent = path.dirname(probe);
+      if (parent === probe) break;
+      probe = parent;
+    } catch (_) {
+      break;
+    }
+  }
   try {
     if (typeof fs.statfs === "function") {
-      const s = fs.statfsSync(ROOT);
+      const s = fs.statfsSync(probe || ROOT);
       return { free: Number(s.bavail || 0) * Number(s.bsize || 0), total: Number(s.blocks || 0) * Number(s.bsize || 0) };
     }
   } catch (_) {}
   return null;
+}
+
+function checkDownloadSpace(targetDir, destPath, fileBytes) {
+  const total = Number(fileBytes) || 0;
+  if (total <= 0) return null;
+  const disk = freeDiskBytes(targetDir);
+  if (!disk || disk.free <= 0) return null;
+  const plan = planDownloadSpace({
+    fileBytes: total,
+    existingBytes: fileSize(`${destPath}.part`),
+    freeBytes: disk.free,
+  });
+  if (!plan.enough) throw diskSpaceError(path.basename(destPath), plan);
+  return plan;
 }
 
 function getSetupStatus() {
@@ -10358,6 +10396,11 @@ async function handleRequest(req, res) {
   if (req.url === "/api/llm/status" && req.method === "GET") {
     const backend = getLlmBackend();
     const probe = getLlmBackendProbe();
+    const modelsFolder = modelsFolderState(LLM_MODELS, LLM_MODELS_DISPLAY);
+    // A stale "folder missing" error must disappear once the USB key is back.
+    if (modelsFolder.available && llmError && /folder is not available/i.test(llmError)) {
+      llmError = null;
+    }
     return json(res, 200, {
       ready: llmReady,
       running: llmProc !== null,
@@ -10365,6 +10408,9 @@ async function handleRequest(req, res) {
       preferredPort: PREFERRED_LLM_PORT,
       error: llmError,
       settings: llmSettings,
+      modelsAvailable: modelsFolder.available,
+      modelsFolder: LLM_MODELS_DISPLAY,
+      modelsError: modelsFolder.error,
       backendInstalled: Boolean(backend),
       backendMode: backend?.mode || "",
       backendPath: backend?.path || "",
@@ -10436,7 +10482,18 @@ async function handleRequest(req, res) {
   }
 
   if (req.url === "/api/llm/models" && req.method === "GET") {
-    return json(res, 200, { models: getLlmModels() });
+    const modelsFolder = modelsFolderState(LLM_MODELS, LLM_MODELS_DISPLAY);
+    if (!modelsFolder.available) {
+      return json(res, 503, {
+        ok: false,
+        code: modelsFolder.code,
+        error: modelsFolder.error,
+        models: [],
+        modelsAvailable: false,
+        modelsFolder: LLM_MODELS_DISPLAY,
+      });
+    }
+    return json(res, 200, { ok: true, models: getLlmModels(), modelsAvailable: true, modelsFolder: LLM_MODELS_DISPLAY });
   }
 
   if (req.url.startsWith("/api/huggingface/models") && req.method === "GET") {
@@ -10474,7 +10531,7 @@ async function handleRequest(req, res) {
       return json(res, 200, { ok: true, ready: llmReady, port: PORT_LLM, settings: llmSettings });
     } catch (err) {
       llmError = err.message || String(err);
-      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED"].includes(err.code)) {
+      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED", "MODELS_FOLDER_MISSING"].includes(err.code)) {
         await runExclusiveLlmOperation(() => killLlm());
       }
       return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null });
@@ -11635,9 +11692,18 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 400, { ok: false, error: "URL must start with http:// or https://" });
     }
 
-    startModelDownload(url);
+    try {
+      startModelDownload(url);
+    } catch (err) {
+      return json(res, jsonErrorStatus(err), {
+        ok: false,
+        code: err.code || "",
+        error: err.message || String(err),
+        details: err.details || null,
+      });
+    }
     if (downloadState.error && !downloadState.active) {
-      return json(res, 400, { ok: false, error: downloadState.error });
+      return json(res, 400, { ok: false, code: downloadState.code || "", error: downloadState.error });
     }
     if (!downloadState.active) {
       return json(res, 409, { ok: false, error: "Another model download is already active." });
@@ -11650,6 +11716,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!body) return;
     const url = String(body.url || "");
     if (!url) return json(res, 400, { ok: false, error: "URL is required" });
+    const unavailable = modelsFolderError(LLM_MODELS, LLM_MODELS_DISPLAY);
+    if (unavailable) {
+      return json(res, 503, {
+        ok: false,
+        code: unavailable.code,
+        error: unavailable.message,
+        details: unavailable.details || null,
+      });
+    }
     if (downloadState.active) return json(res, 409, { ok: false, error: "Another model download is already active." });
     try {
       const directUrl = url.includes("huggingface.co") ? url.replace("/blob/", "/resolve/") : url;
@@ -11678,7 +11753,12 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         projectorFilename: projector?.filename || "",
       });
     } catch (err) {
-      return json(res, 400, { ok: false, error: err.message || String(err) });
+      return json(res, jsonErrorStatus(err), {
+        ok: false,
+        code: err.code || "",
+        error: err.message || String(err),
+        details: err.details || null,
+      });
     }
   }
 
@@ -11737,6 +11817,17 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       kind: String(item.kind || body.kind || "image"),
     })).filter((item) => item.filename && /^https?:\/\//i.test(item.url));
     if (cleanItems.length === 0) return json(res, 400, { ok: false, error: "Each download needs a filename and a valid URL." });
+    if (cleanItems.some((item) => item.kind === "text")) {
+      const unavailable = modelsFolderError(LLM_MODELS, LLM_MODELS_DISPLAY);
+      if (unavailable) {
+        return json(res, 503, {
+          ok: false,
+          code: unavailable.code,
+          error: unavailable.message,
+          details: unavailable.details || null,
+        });
+      }
+    }
     const result = startParallelBatch(cleanItems, String(body.kind || "image"));
     return json(res, result.ok ? 200 : 409, result);
   }
@@ -13904,6 +13995,7 @@ function rebindServer(enabled) {
 const startupNetwork = readNetworkAccess();
 serverHost = process.env.STUDIO_HOST || (startupNetwork.enabled ? "0.0.0.0" : "127.0.0.1");
 server.listen(PORT_FRONTEND, serverHost, () => {
+  console.log(`  [startup] HTTP ready in ${Date.now() - BOOT_STARTED_AT} ms.`);
   logListening();
 
   // Do not auto-start backend; wait for selection from the Web UI

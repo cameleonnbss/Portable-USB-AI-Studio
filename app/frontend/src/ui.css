@@ -1355,3 +1355,41 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   color: var(--md-sys-color-error);
   font-size: 0.82rem;
 }
+
+/* A USB models folder disappeared while the app was running. Keep this
+   warning visible on every chat and model screen until the folder is back. */
+.chat-models-folder-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 14px 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 42%, transparent);
+  border-radius: var(--md-shape-corner-medium);
+  background: color-mix(in srgb, var(--md-sys-color-error) 8%, var(--md-sys-color-surface));
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.chat-models-folder-banner > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--md-sys-color-error);
+}
+
+.chat-models-folder-banner > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-models-folder-banner strong {
+  color: var(--md-sys-color-error);
+  font-size: 0.82rem;
+}
+
+.chat-models-folder-banner span {
+  color: var(--md-sys-color-on-surface-variant);
+}
