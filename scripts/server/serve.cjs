@@ -57,6 +57,7 @@ const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./
 const { checkInstallation, diskSpaceFor, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
 const guidedModelsLib = require("./guided-models.cjs");
 const modelPathImport = require("./model-path-import.cjs");
+const benchmarkAll = require("./benchmark-all.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
@@ -11919,6 +11920,41 @@ async function handleRequest(req, res) {
     }
   }
 
+  if (req.url === "/api/llm/benchmark-all" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const models = getLlmModels().filter((model) => !model.isProjector).map((model) => model.filename);
+    if (models.length === 0) {
+      return json(res, 400, { ok: false, error: "No text model is present. Import or download a GGUF first." });
+    }
+    const prompt = String(body.prompt || "Reply with one short sentence about local AI performance.").slice(0, 2000);
+    const raw = [];
+    const previous = { ready: llmReady, model: llmSettings.model, settings: { ...llmSettings } };
+    try {
+      await runExclusiveLlmOperation(async () => {
+        for (const model of models) {
+          try {
+            const result = await benchmarkLlmModel({ ...body, model, prompt, contextSize: 2048, restorePrevious: false });
+            raw.push({ model, winner: result.winner, error: "" });
+          } catch (err) {
+            raw.push({ model, winner: null, error: err.message || String(err) });
+          }
+        }
+        if (previous.ready && previous.model) {
+          try {
+            await startLlm({ ...previous.settings, model: previous.model });
+          } catch (err) {
+            console.warn("  [llm] Failed to restore the model after the full benchmark:", err.message || err);
+          }
+        }
+      });
+      const rows = benchmarkAll.buildBenchmarkTable(raw);
+      return json(res, 200, { ok: true, count: rows.length, prompt, rows });
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
   if (req.url === "/api/speech/status" && req.method === "GET") {
     const backend = getSpeechBackend();
     return json(res, 200, {
@@ -12403,6 +12439,7 @@ async function benchmarkLlmBackend(model, backend, baseSettings = {}) {
     ok: true,
     total_ms: finishedAt - startedAt,
     prompt_ms: Number(timings.prompt_ms) || null,
+    firstTokenMs: Number(timings.prompt_ms) || null,
     predicted_ms: Number(timings.predicted_ms) || null,
     predicted_n: Number(timings.predicted_n) || null,
     predicted_per_second: Number(timings.predicted_per_second) || null,
@@ -12477,7 +12514,7 @@ async function benchmarkLlmModel(settings = {}) {
 
   // Benchmarking another model must not leave the user without the model they
   // had loaded. Restore it after the measurement, even when every backend failed.
-  if (previous.ready && previous.model) {
+  if (settings.restorePrevious !== false && previous.ready && previous.model) {
     try {
       const restore = { ...previous.settings, model: previous.model };
       if (winner && previous.model === filename) restore.preferredBackend = winner.backendKey;

@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
-import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, Pause, FlaskConical } from "lucide-react";
+import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, Pause, FlaskConical, Gauge } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
 import { 
   listLocalModels, 
@@ -29,6 +29,7 @@ import {
   stopLlm,
   testLocalLlm,
   benchmarkLlm,
+  benchmarkAllLlmModels,
   downloadLlmModel,
   deleteLlmModel,
   importLlmModel,
@@ -777,6 +778,8 @@ function ModelManager({
   const [isTestingLocal, setIsTestingLocal] = useState(false);
   const [benchmarkModelId, setBenchmarkModelId] = useState(null);
   const [pathImport, setPathImport] = useState({ path: "", mode: "copy", busy: "", file: null, error: "" });
+  const [allBenchmark, setAllBenchmark] = useState({ busy: false, rows: [], error: "" });
+  const [allBenchmarkPrompt, setAllBenchmarkPrompt] = useState("Reply with one short sentence about local AI performance.");
   const [spaceReport, setSpaceReport] = useState(null);
   const [loadingModelId, setLoadingModelId] = useState(null);
   const [modelLoadProgress, setModelLoadProgress] = useState(null);
@@ -2406,6 +2409,18 @@ function ModelManager({
     }
   };
 
+  const handleBenchmarkAll = async () => {
+    if (allBenchmark.busy) return;
+    setAllBenchmark({ busy: true, rows: [], error: "" });
+    try {
+      const result = await benchmarkAllLlmModels(allBenchmarkPrompt.trim());
+      setAllBenchmark({ busy: false, rows: Array.isArray(result.rows) ? result.rows : [], error: "" });
+      await fetchModels();
+    } catch (err) {
+      setAllBenchmark({ busy: false, rows: [], error: err.message || String(err) });
+    }
+  };
+
   const inspectPathImport = async () => {
     if (!pathImport.path.trim() || pathImport.busy) return;
     setPathImport((previous) => ({ ...previous, busy: "inspect", file: null, error: "" }));
@@ -3480,6 +3495,60 @@ function ModelManager({
               <div className="model-progress-fill" style={{ width: `${importProgress}%`, transition: "width 0.15s ease" }}></div>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeModelType === "text" && (
+        <div className="m3-card" style={{ marginTop: "24px" }}>
+          <h4 style={{ fontWeight: 600, marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
+            <Gauge size={16} /> {tr("Benchmark all models")}
+          </h4>
+          <p style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", marginBottom: "12px" }}>
+            {tr("One prompt, every model, one after another. This can take several minutes.")}
+          </p>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <input
+              className="chat-settings-input"
+              style={{ flex: "1 1 320px", minWidth: 0 }}
+              value={allBenchmarkPrompt}
+              onChange={(event) => setAllBenchmarkPrompt(event.target.value)}
+              aria-label={tr("Benchmark prompt")}
+              spellCheck={false}
+            />
+            <button type="button" className="m3-btn m3-btn-filled" onClick={handleBenchmarkAll} disabled={allBenchmark.busy || displayedLocalModels.length === 0}>
+              {allBenchmark.busy ? <RefreshCw size={14} className="progress-spinner" /> : <Play size={14} />}
+              {allBenchmark.busy ? tr("Benchmarking…") : tr("Run benchmark")}
+            </button>
+          </div>
+          {allBenchmark.error && <div className="network-error" role="alert" style={{ marginTop: "10px" }}>{allBenchmark.error}</div>}
+          {allBenchmark.rows.length > 0 && (
+            <div style={{ overflowX: "auto", marginTop: "14px" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.78rem" }}>
+                <thead>
+                  <tr style={{ textAlign: "left", color: "var(--md-sys-color-outline)" }}>
+                    <th style={{ padding: "6px 8px" }}>{tr("Model")}</th>
+                    <th style={{ padding: "6px 8px" }}>{tr("Backend")}</th>
+                    <th style={{ padding: "6px 8px", textAlign: "right" }}>{tr("Tokens/s")}</th>
+                    <th style={{ padding: "6px 8px", textAlign: "right" }}>{tr("First token")}</th>
+                    <th style={{ padding: "6px 8px" }}>{tr("Status")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allBenchmark.rows.map((row) => (
+                    <tr key={row.model} style={{ borderTop: "1px solid var(--md-sys-color-outline-variant)" }}>
+                      <td style={{ padding: "6px 8px", overflowWrap: "anywhere" }}>{row.model}</td>
+                      <td style={{ padding: "6px 8px" }}>{row.backend || "—"}</td>
+                      <td style={{ padding: "6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{row.ok ? Number(row.tokensPerSecond).toFixed(2) : "—"}</td>
+                      <td style={{ padding: "6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{row.firstTokenMs ? `${row.firstTokenMs} ms` : "—"}</td>
+                      <td style={{ padding: "6px 8px", color: row.ok ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)" }} title={row.error || ""}>
+                        {row.ok ? tr("Done") : tr("Failed")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

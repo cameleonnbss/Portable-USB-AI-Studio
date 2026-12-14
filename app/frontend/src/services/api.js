@@ -661,6 +661,15 @@ export async function summarizeLlmContext({ messages, systemPrompt = "", context
   }
 }
 
+export async function benchmarkAllLlmModels(prompt = "") {
+  const res = await fetch("/api/llm/benchmark-all", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, includeCpu: true, contextSize: 2048 }),
+  });
+  return await readJsonResponse(res, "The local server returned invalid batch benchmark data.");
+}
+
 export async function benchmarkLlm(model, options = {}) {
   const res = await fetch("/api/llm/benchmark", {
     method: "POST",
