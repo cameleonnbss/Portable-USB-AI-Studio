@@ -42,6 +42,7 @@ import {
   installStagedUpdate,
   getNetworkAccess,
   setNetworkAccess,
+  setLocalOnlyMode,
   rotateNetworkCode,
   forgetNetworkDevices,
   getStudioFolders,
@@ -487,6 +488,35 @@ function Settings({
       setNetworkInfo(info);
     } catch (err) {
       setNetworkError(err.message || tr("Could not change the network access."));
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
+
+  const handleToggleLocalOnly = async () => {
+    if (!networkInfo || networkBusy) return;
+    const enabled = !networkInfo.localOnly;
+    const ok = await showConfirm({
+      title: enabled ? tr("Turn on local-only mode?") : tr("Turn off local-only mode?"),
+      message: enabled
+        ? tr("The studio will answer only on 127.0.0.1 and ask for a random access token. The link and token appear in the console. Phone access is turned off. You can keep using this page.")
+        : tr("The token check stops. The studio still answers only on 127.0.0.1 until you turn on phone access."),
+      confirmLabel: enabled ? tr("Turn on") : tr("Turn off"),
+      danger: false,
+    });
+    if (!ok) return;
+    setNetworkBusy(true);
+    setNetworkError("");
+    try {
+      setNetworkInfo(await setLocalOnlyMode(enabled));
+      if (enabled) {
+        await showAlert({
+          title: tr("Local-only mode is on"),
+          message: tr("Open the token link shown in the server console. Other devices on the network cannot reach the studio."),
+        });
+      }
+    } catch (err) {
+      setNetworkError(err.message || tr("Could not change the local-only mode."));
     } finally {
       setNetworkBusy(false);
     }
@@ -2183,6 +2213,40 @@ function Settings({
         <div className="settings-expanded-content">
           <div className="settings-two-column">
             <div className="settings-column">
+              <div className="settings-subsection" style={{ marginBottom: "22px" }}>
+                <div className="settings-subsection-title">
+                  <ShieldCheck size={16} />
+                  {tr("Local-only mode")}
+                </div>
+                <p className="settings-option-desc" style={{ marginTop: "10px" }}>
+                  {tr("Serve the interface on 127.0.0.1 only and require a random token. The token and its link are printed in the server console. Use this to keep other devices away from the studio.")}
+                </p>
+                <div className="network-status-row">
+                  <span className={`network-dot ${networkInfo?.localOnly ? "on" : ""}`} aria-hidden="true" />
+                  <strong>{networkInfo ? (networkInfo.localOnly ? tr("On") : tr("Off")) : tr("Reading…")}</strong>
+                </div>
+                {networkInfo?.remote ? (
+                  <p className="settings-option-desc" style={{ marginTop: "12px" }}>
+                    {tr("Change local-only mode on the computer that runs the studio.")}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    className={networkInfo?.localOnly ? "m3-btn m3-btn-outlined" : "m3-btn m3-btn-filled"}
+                    disabled={!networkInfo || networkBusy || networkInfo.enabled}
+                    onClick={handleToggleLocalOnly}
+                    style={{ marginTop: "12px" }}
+                  >
+                    {networkBusy ? tr("Working…") : networkInfo?.localOnly ? tr("Turn off local-only mode") : tr("Turn on local-only mode")}
+                  </button>
+                )}
+                {networkInfo?.localOnly && (
+                  <p className="settings-option-desc" style={{ marginTop: "10px", overflowWrap: "anywhere" }}>
+                    {tr("The access link and token are printed in the server console.")} {networkInfo?.localUrl}
+                  </p>
+                )}
+              </div>
+
               <div className="settings-subsection">
                 <div className="settings-subsection-title">
                   <Wifi size={16} />
@@ -2206,7 +2270,7 @@ function Settings({
                   <button
                     type="button"
                     className={networkInfo?.enabled ? "m3-btn m3-btn-outlined" : "m3-btn m3-btn-filled"}
-                    disabled={!networkInfo || networkBusy}
+                    disabled={!networkInfo || networkBusy || networkInfo.localOnly}
                     onClick={handleToggleNetwork}
                     style={{ marginTop: "14px" }}
                   >

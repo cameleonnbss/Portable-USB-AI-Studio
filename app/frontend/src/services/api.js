@@ -2430,6 +2430,10 @@ export async function setNetworkAccess(enabled) {
   return studioJson("/api/network", { method: "POST", body: JSON.stringify({ enabled: Boolean(enabled) }) });
 }
 
+export async function setLocalOnlyMode(enabled) {
+  return studioJson("/api/network/local-only", { method: "POST", body: JSON.stringify({ enabled: Boolean(enabled) }) });
+}
+
 export async function rotateNetworkCode() {
   return studioJson("/api/network/code", { method: "POST" });
 }

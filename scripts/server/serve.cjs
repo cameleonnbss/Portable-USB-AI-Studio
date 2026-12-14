@@ -69,6 +69,7 @@ const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum, readExpectedC
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
 const networkSecurity = require("./network-security.cjs");
+const localAccess = require("./local-access.cjs");
 const cloudChat = require("./cloud-chat.cjs");
 const activityLib = require("./activity.cjs");
 const thumbnailLib = require("./thumbnails.cjs");
@@ -142,6 +143,8 @@ const ALLOWED_ORIGINS = String(process.env.STUDIO_ALLOWED_ORIGINS || "")
 // 127.0.0.1 by default. Settings → Phone & Network Access can rebind this to
 // 0.0.0.0 for phones and tablets, with a code-protected session.
 let serverHost = "127.0.0.1";
+let localOnlyMode = false;
+let localOnlyToken = "";
 // Packaged as a single executable, the server code and the built frontend live
 // inside the binary, while everything the user downloads (models, outputs,
 // chats, settings) must stay next to the .exe so the studio remains portable.
@@ -772,6 +775,8 @@ function readNetworkAccess() {
   const secret = typeof saved.secret === "string" && saved.secret.length >= 32 ? saved.secret : "";
   return {
     enabled: saved.enabled === true,
+    localOnly: saved.localOnly === true,
+    localToken: localAccess.normalizeToken(saved.localToken),
     code,
     secret,
     createdAt: Number(saved.createdAt) || 0,
@@ -781,6 +786,8 @@ function readNetworkAccess() {
 function writeNetworkAccess(value) {
   return writeJsonFile(NETWORK_ACCESS_PATH, {
     enabled: value.enabled === true,
+    localOnly: value.localOnly === true,
+    localToken: localAccess.normalizeToken(value.localToken),
     code: value.code,
     secret: value.secret,
     createdAt: value.createdAt || Date.now(),
@@ -809,8 +816,10 @@ function getNetworkStatus(req) {
   return {
     ok: true,
     enabled: access.enabled,
+    localOnly: localOnlyMode,
     host: serverHost,
     port: PORT_FRONTEND,
+    tokenHint: localOnlyMode ? "The access link and token are printed in the server console." : "",
     localUrl: `http://localhost:${PORT_FRONTEND}`,
     lanIp,
     url: lanIp ? `http://${lanIp}:${PORT_FRONTEND}` : "",
@@ -911,6 +920,21 @@ function lanLoginPage({ error = false, blocked = "" } = {}) {
 </main>
 </body>
 </html>`;
+}
+
+function serveLocalOnlyGate(res, status = 401) {
+  const body = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uncensored AI Studio — Local only</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5}main{max-width:460px;padding:28px;border:1px solid #27272a;border-radius:16px;background:#18181b}h1{font-size:1.15rem;margin:0 0 10px}p{margin:0;color:#a1a1aa;line-height:1.55;font-size:.9rem}code{color:#c7d2fe}</style>
+</head><body><main><h1>This studio accepts only a local, token link</h1>
+<p>Open the <code>http://127.0.0.1:${PORT_FRONTEND}/?token=…</code> link printed in the terminal that runs the studio. This mode does not answer other devices on the network.</p></main></body></html>`;
+  res.writeHead(status, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  });
+  res.end(body);
 }
 
 function serveLanLogin(res, { error = false, status = 200, blocked = "" } = {}) {
@@ -11060,6 +11084,33 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Local-only mode: the listener is on 127.0.0.1, and every request needs the
+  // token from the console. A reverse proxy or a port forward alone cannot open it.
+  if (localOnlyMode) {
+    let parsedUrl = null;
+    try { parsedUrl = new URL(req.url, "http://127.0.0.1"); } catch (_) {}
+    const supplied = parsedUrl?.searchParams.get("token") || "";
+    if (supplied) {
+      if (!localAccess.tokenAuthorized({ "x-studio-token": supplied }, localOnlyToken)) {
+        if (String(req.headers.accept || "").includes("text/html")) return serveLocalOnlyGate(res, 401);
+        return json(res, 401, { ok: false, error: "Invalid local access token." });
+      }
+      parsedUrl.searchParams.delete("token");
+      res.writeHead(303, {
+        Location: `${parsedUrl.pathname}${parsedUrl.search}`,
+        "Set-Cookie": localAccess.tokenCookie(localOnlyToken),
+        "Cache-Control": "no-store",
+      });
+      return res.end();
+    }
+    if (!localAccess.tokenAuthorized(req.headers, localOnlyToken)) {
+      if (req.method === "GET" && !requestPath.startsWith("/api/") && String(req.headers.accept || "").includes("text/html")) {
+        return serveLocalOnlyGate(res, 401);
+      }
+      return json(res, 401, { ok: false, error: "This studio is in local-only mode. Use the token link printed in the console." });
+    }
+  }
+
   // The lock screen and the code exchange are the only remote entry points.
   if (requestPath === "/lan" && req.method === "GET") {
     if (!remote) {
@@ -11135,6 +11186,9 @@ async function handleRequest(req, res) {
     if (!isLoopbackRequest(req)) {
       return json(res, 403, { ok: false, error: "Network settings are available only on the host." });
     }
+    if (localOnlyMode) {
+      return json(res, 409, { ok: false, error: "Turn off local-only mode before you change phone access." });
+    }
     const body = await readJsonBody(req, res);
     if (!body) return;
     if (typeof body.enabled !== "boolean") {
@@ -11150,6 +11204,35 @@ async function handleRequest(req, res) {
     // Answer first, then move the listener: closing the server would cut this
     // response and the browser would show a network error.
     setTimeout(() => rebindServer(access.enabled), 700);
+    return json(res, 200, getNetworkStatus(req));
+  }
+
+  if (requestPath === "/api/network/local-only" && req.method === "POST") {
+    if (!isLoopbackRequest(req)) {
+      return json(res, 403, { ok: false, error: "Local-only mode is available only on the host." });
+    }
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (typeof body.enabled !== "boolean") {
+      return json(res, 400, { ok: false, error: "Send { enabled: true } or { enabled: false }." });
+    }
+    const access = ensureNetworkAccess();
+    if (body.enabled) {
+      const token = access.localToken || localAccess.createLocalToken();
+      writeNetworkAccess({ ...access, localOnly: true, enabled: false, localToken: token });
+      localOnlyMode = true;
+      localOnlyToken = token;
+      console.log("  [api] Local-only mode ON. The listener stays on 127.0.0.1.");
+      console.log("  [api] Access token: " + token);
+      console.log("  [api] Local link: " + localAccess.localOnlyUrl(PORT_FRONTEND, token));
+      res.setHeader("Set-Cookie", localAccess.tokenCookie(token));
+      setTimeout(() => rebindServer(false, true), 700);
+    } else {
+      writeNetworkAccess({ ...access, localOnly: false });
+      localOnlyMode = false;
+      console.log("  [api] Local-only mode OFF.");
+      setTimeout(() => rebindServer(false, false), 700);
+    }
     return json(res, 200, getNetworkStatus(req));
   }
 
@@ -15527,7 +15610,11 @@ function logListening() {
   console.log("   UNCENSORED AI STUDIO      |  Running");
   console.log("   Server Build: " + SERVER_BUILD);
   console.log("   Frontend : http://localhost:" + PORT_FRONTEND);
-  if (serverHost !== "127.0.0.1") {
+  if (localOnlyMode) {
+    console.log("   Local only: " + localAccess.localOnlyUrl(PORT_FRONTEND, localOnlyToken));
+    console.log("   Access token: " + localOnlyToken);
+    console.log("   Network  : disabled (127.0.0.1 only)");
+  } else if (serverHost !== "127.0.0.1") {
     if (lanIp) console.log("   Network  : http://" + lanIp + ":" + PORT_FRONTEND + "  (access code required)");
     const access = readNetworkAccess();
     if (access.code) console.log("   Phone code: " + access.code);
@@ -15542,8 +15629,9 @@ function logListening() {
   console.log("");
 }
 
-function rebindServer(enabled) {
-  const nextHost = enabled ? "0.0.0.0" : "127.0.0.1";
+function rebindServer(enabled, localOnly = false) {
+  localOnlyMode = localOnly === true;
+  const nextHost = localOnlyMode ? "127.0.0.1" : enabled ? "0.0.0.0" : "127.0.0.1";
   if (nextHost === serverHost) return;
   serverHost = nextHost;
   try {
@@ -15577,7 +15665,12 @@ try {
 }
 
 const startupNetwork = readNetworkAccess();
-serverHost = process.env.STUDIO_HOST || (startupNetwork.enabled ? "0.0.0.0" : "127.0.0.1");
+localOnlyMode = startupNetwork.localOnly === true || process.env.STUDIO_LOCAL_ONLY === "1";
+localOnlyToken = startupNetwork.localToken || (localOnlyMode ? localAccess.createLocalToken() : "");
+serverHost = localOnlyMode ? "127.0.0.1" : process.env.STUDIO_HOST || (startupNetwork.enabled ? "0.0.0.0" : "127.0.0.1");
+if (localOnlyMode) {
+  console.log("  [api] Local-only mode: 127.0.0.1 only, access token required.");
+}
 server.listen(PORT_FRONTEND, serverHost, () => {
   console.log(`  [startup] HTTP ready in ${Date.now() - BOOT_STARTED_AT} ms.`);
   if (activeProfile.isolated) console.log(`  [profile] ${activeProfile.id} — conversations, settings and models stay in ${activeProfile.root}`);
