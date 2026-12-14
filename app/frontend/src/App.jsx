@@ -38,7 +38,8 @@ import {
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle,
 } from "lucide-react";
-import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings } from "./services/api";
+import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
+import { shortcutFor } from "./utils/shortcuts.mjs";
 import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
 import { consumeProfileReset, isProfileSwitchPending } from "./utils/profileStorage.mjs";
 import {
@@ -452,8 +453,10 @@ function App() {
     });
   }, [showAlert]);
 
-  // Command palette (Ctrl/Cmd+K) and a few global shortcuts.
+  // Command palette (Ctrl/Cmd+Shift+K) and the global shortcuts.
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [chatSearchSignal, setChatSearchSignal] = useState(0);
+  const [newChatSignal, setNewChatSignal] = useState(0);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -461,9 +464,11 @@ function App() {
       if (!isMod || event.altKey) return;
       const key = String(event.key || "").toLowerCase();
       if (key === "k" && !event.shiftKey) {
-        // Text Chat gives Ctrl/Cmd+K to conversation search.
-        const chat = document.querySelector(".text-chat-layout");
-        if (chat && chat.offsetWidth > 0 && chat.offsetHeight > 0) return;
+        // Ctrl/Cmd+K searches every message, from any tab (1.68.0).
+        event.preventDefault();
+        setActiveTab("chat");
+        setChatSearchSignal((value) => value + 1);
+      } else if (key === "k" && event.shiftKey) {
         event.preventDefault();
         setPaletteOpen((previous) => !previous);
       } else if (key === "b" && !event.shiftKey) {
@@ -476,6 +481,37 @@ function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Ctrl/Cmd+N and Alt+N start a fresh conversation from any tab.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (shortcutFor(event) !== "new") return;
+      event.preventDefault();
+      setActiveTab("chat");
+      setNewChatSignal((value) => value + 1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // The local engine state stays visible on every tab (1.68.0).
+  const [engine, setEngine] = useState({ state: "idle", model: "", error: "" });
+  useEffect(() => {
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const status = await getLlmStatus();
+        if (!cancelled && status && status.engine) setEngine(status.engine);
+      } catch (_) {}
+    };
+    tick();
+    const timer = setInterval(tick, 4000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, []);
+
+  const stopGeneration = useCallback(() => {
+    window.dispatchEvent(new CustomEvent("studio:stop-generation"));
   }, []);
   const [speechTranscriptions, setSpeechTranscriptions] = useState([]);
   const [selectedSpeechTranscript, setSelectedSpeechTranscript] = useState(null);
@@ -1119,6 +1155,8 @@ function App() {
           sidebarVisible={sidebarVisible}
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
           onOpenPalette={() => setPaletteOpen(true)}
+          engine={engine}
+          onStopGeneration={stopGeneration}
           showTheme={plugins?.appearance?.enabled !== false}
           onNavigate={navigateToTab}
         />
@@ -1183,6 +1221,8 @@ function App() {
             setConversations={setConversations}
             activeConversationId={activeConversationId}
             setActiveConversationId={setActiveConversationId}
+            searchSignal={chatSearchSignal}
+            newChatSignal={newChatSignal}
             saveConversationState={saveConversationState}
             onRenameConversation={handleRenameConversation}
             onPinConversation={handlePinConversation}

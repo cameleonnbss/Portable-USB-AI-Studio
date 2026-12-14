@@ -68,9 +68,10 @@ const COPY = {
     shortcutsTitle: "Keyboard shortcuts",
     shortcutSend: "Send the message",
     shortcutLine: "New line",
-    shortcutSearch: "Search conversations (in Text Chat)",
-    shortcutStop: "Stop generation",
-    mac: "On macOS, use ⌘ instead of Ctrl. Outside Text Chat, Ctrl + K opens the command palette.",
+    shortcutSearch: "Search every message, from any tab",
+    shortcutNew: "New conversation",
+    shortcutStop: "Stop generation and keep the text",
+    mac: "On macOS, use ⌘ instead of Ctrl. Ctrl + Shift + K opens the command palette. If the browser keeps Ctrl + N, use Alt + N.",
     help: "Open this guide again from the Help link in the menu.",
     closeBtn: "Close",
     modelsBtn: "Model Manager",
@@ -84,9 +85,10 @@ const COPY = {
     shortcutsTitle: "Raccourcis clavier",
     shortcutSend: "Envoyer le message",
     shortcutLine: "Nouvelle ligne",
-    shortcutSearch: "Chercher dans les conversations (dans Chat)",
-    shortcutStop: "Arrêter la génération",
-    mac: "Sur macOS, utilisez ⌘ au lieu de Ctrl. En dehors de Chat, Ctrl + K ouvre la palette de commandes.",
+    shortcutSearch: "Chercher dans tous les messages, depuis n'importe quel onglet",
+    shortcutNew: "Nouvelle conversation",
+    shortcutStop: "Arrêter la génération et garder le texte",
+    mac: "Sur macOS, utilisez ⌘ au lieu de Ctrl. Ctrl + Maj + K ouvre la palette de commandes. Si le navigateur garde Ctrl + N, utilisez Alt + N.",
     help: "Ce guide reste accessible par le lien Aide dans le menu.",
     closeBtn: "Fermer",
     modelsBtn: "Gestionnaire de modèles",
@@ -163,9 +165,10 @@ export default function GettingStartedGuide({ open = false, onClose = () => {}, 
         <section className="guide-shortcuts" aria-labelledby="guide-shortcuts-title">
           <h3 id="guide-shortcuts-title">{copy.shortcutsTitle}</h3>
           <div className="guide-shortcuts-grid">
-            <div><kbd>{french ? "Entrée" : "Enter"}</kbd><span>{copy.shortcutSend}</span></div>
+            <div><kbd>{french ? "Entrée / Ctrl + Entrée" : "Enter / Ctrl + Enter"}</kbd><span>{copy.shortcutSend}</span></div>
             <div><kbd>{french ? "Maj + Entrée" : "Shift + Enter"}</kbd><span>{copy.shortcutLine}</span></div>
             <div><kbd>Ctrl + K</kbd><span>{copy.shortcutSearch}</span></div>
+            <div><kbd>{french ? "Ctrl + N / Alt + N" : "Ctrl + N / Alt + N"}</kbd><span>{copy.shortcutNew}</span></div>
             <div><kbd>{french ? "Échap" : "Escape"}</kbd><span>{copy.shortcutStop}</span></div>
           </div>
           <p>{copy.mac}</p>

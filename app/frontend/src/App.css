@@ -561,6 +561,8 @@ body {
 }
 
 .text-chat-header {
+  position: relative;
+  z-index: 40;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5732,3 +5734,86 @@ html[data-theme="light-liquid-glass"] {
 .chat-archived-chevron { margin-left: auto; transition: transform 180ms ease; }
 .chat-archived-section[open] .chat-archived-chevron { transform: rotate(180deg); }
 .chat-archived-list { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+
+/* ─── 1.68.0: visible engine, download controls, conversation stats ─── */
+.status-indicator.generating {
+  background: var(--md-sys-color-primary);
+  animation: engine-pulse 1.15s ease-in-out infinite;
+}
+.status-indicator.error { background: var(--md-sys-color-error); }
+@keyframes engine-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent); }
+  50% { box-shadow: 0 0 0 5px transparent; }
+}
+.engine-model-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.engine-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: 4px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-sys-color-error) 12%, transparent);
+  color: var(--md-sys-color-error);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.engine-stop-btn:hover { background: color-mix(in srgb, var(--md-sys-color-error) 20%, transparent); }
+
+.download-controls { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+.download-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 26%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 70%, transparent);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.7rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.download-controls button:hover { background: var(--md-sys-color-surface); }
+.download-controls button.danger { color: var(--md-sys-color-error); border-color: color-mix(in srgb, var(--md-sys-color-error) 36%, transparent); }
+
+.chat-stats-wrap { position: relative; z-index: 30; }
+.chat-stats-btn { height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; border-radius: var(--md-shape-corner-medium); }
+.chat-stats-popover {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 60;
+  width: 260px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 22%, transparent);
+  background: var(--md-sys-color-background);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 20px 44px -24px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.24);
+}
+.chat-stats-title {
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-outline);
+  margin-bottom: 8px;
+}
+.chat-stats-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 12%, transparent);
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.chat-stats-row b { display: inline-flex; align-items: center; gap: 5px; color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
+.chat-stats-model b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

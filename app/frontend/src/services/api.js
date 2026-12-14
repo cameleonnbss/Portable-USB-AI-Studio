@@ -2043,6 +2043,24 @@ export async function downloadOpenVinoModel(modelId) {
   }
 }
 
+export async function pauseModelDownload() {
+  try {
+    const res = await fetch("/api/pause-download", { method: "POST" });
+    return await res.json();
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+export async function resumeModelDownload() {
+  try {
+    const res = await fetch("/api/resume-download", { method: "POST" });
+    return await res.json();
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 export async function cancelModelDownload() {
   try {
     const res = await fetch("/api/cancel-download", { method: "POST" });

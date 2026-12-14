@@ -1842,3 +1842,103 @@ html[data-theme^="dark"] .settings-workspace .workspace-title-section {
   .settings-workspace .workspace-title { font-size: 1.5rem; }
   .settings-workspace .settings-section-header { border-radius: 18px; }
 }
+
+/* ─── 1.68.0: Model Manager, the surface after the sidebar and Settings ─── */
+.model-manager-workspace {
+  background-image:
+    radial-gradient(760px 420px at 94% -8%, color-mix(in srgb, #14b8a6 14%, transparent), transparent 72%),
+    radial-gradient(620px 360px at -4% 22%, color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent), transparent 74%);
+  background-repeat: no-repeat;
+  background-size: 100% 620px, 100% 620px;
+}
+
+.model-manager-workspace .workspace-title-section {
+  padding: 22px 26px;
+  border-radius: 26px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 15%, transparent);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--md-sys-color-surface) 82%, transparent),
+    color-mix(in srgb, #14b8a6 6%, var(--md-sys-color-surface)));
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 24px 60px -38px rgb(15 23 42 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+.model-manager-workspace .workspace-title {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  background: linear-gradient(100deg,
+    var(--md-sys-color-on-surface) 18%,
+    color-mix(in srgb, #0d9488 78%, var(--md-sys-color-primary)) 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.model-type-tabs {
+  gap: 8px !important;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent) !important;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 68%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
+  overflow-x: auto;
+}
+
+.model-type-tabs .m3-btn {
+  height: 38px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.model-type-tabs .m3-btn-filled {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 92%, #14b8a6),
+    color-mix(in srgb, var(--md-sys-color-secondary) 78%, var(--md-sys-color-primary))) !important;
+  box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--md-sys-color-primary) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.model-type-tabs .m3-btn-outlined { background: transparent !important; }
+.model-type-tabs .m3-btn-outlined:hover { background: color-mix(in srgb, var(--md-sys-color-surface-variant) 70%, transparent) !important; }
+
+.model-manager-workspace .m3-card {
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--md-sys-color-outline) 14%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 18px 44px -34px rgb(15 23 42 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.42);
+}
+
+.model-manager-workspace .model-progress-section {
+  padding: 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent);
+}
+
+.model-manager-workspace .model-progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent);
+}
+
+.model-manager-workspace .model-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--md-sys-color-primary), color-mix(in srgb, #14b8a6 70%, var(--md-sys-color-primary)));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent);
+}
+
+@media (max-width: 720px) {
+  .model-manager-workspace .workspace-title-section { padding: 18px; border-radius: 20px; }
+  .model-manager-workspace .workspace-title { font-size: 1.5rem; }
+  .model-type-tabs { border-radius: 18px; }
+}

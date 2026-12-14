@@ -4,6 +4,49 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.68.0] — 2026-12-13
+
+### See the engine, steer the download, stop cleanly
+
+- **Real download progress, pause and resume.** The model download reports the
+  bytes received against the announced size, the speed and the time left. Pause
+  keeps the partial file and resume sends `Range: bytes=<partial size>-`, so the
+  transfer continues at the exact byte it stopped at. Cancel deletes the partial
+  file. At the end the size and, when the server publishes one, the SHA-256 are
+  checked. Test: a local server sends a 3 MB file slowly (32 KB every 15 ms); the
+  test pauses past 20 %, resumes, and compares the final file byte for byte with
+  the source, then cancels another run and checks that neither the model nor the
+  `.part` file remains.
+- **The engine is always visible.** A permanent chip in the top bar says *No
+  model loaded*, *Model loading*, *Ready*, *Generating* or *Engine error*, with
+  the model name. While a generation runs, a **Stop** button appears and sends the
+  existing stop signal: the text already produced stays in the bubble. The state
+  is built on the server (`buildEngineState`) and served with `/api/llm/status`,
+  so every window shows the same truth. Tests cover the five states and a real
+  server answering the shape; `chat-stop.test.cjs` already proves that Stop cuts
+  the stream in under a second and keeps the partial answer.
+- **Conversation statistics.** A **Stats** button in the chat header opens a
+  glass panel with the number of messages, the approximate token count, the total
+  generation time and the model used. The JSON export carries the same
+  `stats` object. Test: a three-message conversation gives 3 messages, 7 tokens
+  (35 characters ÷ 4, rounded up), 2.5 s and its model name in the panel helper
+  and in the exported JSON.
+- **Keyboard shortcuts and a Help page.** `Ctrl+K` opens and focuses the search
+  from any tab, `Ctrl+Enter` sends, `Escape` stops a generation, `Ctrl+N` (or
+  `Alt+N` when the browser keeps it) starts a new conversation. The Help page
+  lists them, and the shortcut list is the same module the app handles, so the
+  two cannot drift apart. Test: four synthetic events each call their own action
+  and nothing else.
+- **Model Manager gets the glass pass.** Floating glass title card with a
+  gradient title, a pill tab bar, softer cards, an inset progress track with a
+  gradient fill. Scoped to the Model Manager workspace. Captures:
+  `shots/models-before-1.68.png` and `shots/models-after-1.68.png`.
+- `npm test`: **590 passed, 0 failed** (5 new tests). Frontend build: success.
+
+The Windows and macOS executables are built by CI but were **not executed** on
+those systems here. The Linux executable is started from the release and answers
+`/api/version` with `1.68.0`.
+
 ## [1.67.0] — 2026-12-13
 
 ### Find, keep and copy what you wrote

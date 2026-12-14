@@ -36,7 +36,9 @@ function TopStatusBar({
   onToggleSidebar,
   onOpenPalette = null,
   showTheme = true,
-  onNavigate = null
+  onNavigate = null,
+  engine = null,
+  onStopGeneration = null
 }) {
   useLanguage();
   const [showThemeMenu, setShowThemeMenu] = useState(false);
@@ -62,7 +64,16 @@ function TopStatusBar({
   const isCloudModel = typeof isLlmLoaded === "string" && isLlmLoaded.startsWith("Cloud:");
   const cloudModelName = isCloudModel ? isLlmLoaded.slice("Cloud:".length).trim() : "";
 
+  const ENGINE_LABELS = {
+    idle: tr("No model loaded"),
+    loading: tr("Model loading"),
+    ready: tr("Ready"),
+    generating: tr("Generating"),
+    error: tr("Engine error"),
+  };
+
   const getStatusText = () => {
+    if (engine?.state) return ENGINE_LABELS[engine.state] || ENGINE_LABELS.idle;
     if (isCloudModel) return tr("Cloud API");
     if (isLlmLoaded) return tr("Model Loaded (Text)");
     if (activeModel) return tr("Model Loaded (Image)");
@@ -71,10 +82,17 @@ function TopStatusBar({
   };
 
   const getStatusClass = () => {
+    if (engine?.state === "generating") return "status-indicator generating";
+    if (engine?.state === "loading") return "status-indicator busy";
+    if (engine?.state === "error") return "status-indicator error";
+    if (engine?.state === "ready") return "status-indicator";
+    if (engine?.state === "idle") return "status-indicator offline";
     if (activeModel || isLlmLoaded) return "status-indicator";
     if (serverRunning) return "status-indicator busy";
     return "status-indicator offline";
   };
+
+  const engineModelName = engine?.model || activeModel || cloudModelName || (typeof isLlmLoaded === "string" ? isLlmLoaded : "");
 
   const isDark = (theme || "dark").startsWith("dark");
 
@@ -94,7 +112,7 @@ function TopStatusBar({
           <button
             onClick={onOpenPalette}
             className="sidebar-toggle-btn"
-            title={tr("Search tabs and commands (Ctrl+K)")}
+            title={tr("Search tabs and commands (Ctrl+Shift+K)")}
             aria-label={tr("Open the command palette")}
           >
             <Search size={18} />
@@ -106,16 +124,28 @@ function TopStatusBar({
           <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>
             {getStatusText()}
           </span>
-          {(activeModel || cloudModelName || (typeof isLlmLoaded === "string" && isLlmLoaded)) && (
+          {engineModelName && (
             <>
               <span style={{ color: "var(--md-sys-color-outline-variant)" }}>|</span>
-              <span 
+              <span
+                className="engine-model-name"
                 style={{ color: "var(--md-sys-color-primary)", fontWeight: 700 }}
-                title={activeModel || cloudModelName || isLlmLoaded}
+                title={engineModelName}
               >
-                {truncateModelName(activeModel || cloudModelName || isLlmLoaded)}
+                {truncateModelName(engineModelName)}
               </span>
             </>
+          )}
+          {engine?.state === "generating" && onStopGeneration && (
+            <button
+              type="button"
+              className="engine-stop-btn"
+              onClick={onStopGeneration}
+              title={tr("Stop the generation and keep the text already written")}
+            >
+              <Square size={11} />
+              <span>{tr("Stop")}</span>
+            </button>
           )}
         </div>
       </div>

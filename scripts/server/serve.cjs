@@ -47,6 +47,7 @@ const { planDownloadSpace, diskSpaceError, buildStorageReport, formatDiskBytes: 
 const atomicStore = require("./atomic-store.cjs");
 const conversationSearch = require("./conversation-search.cjs");
 const chatExport = require("./chat-export.cjs");
+const { buildEngineState } = require("./engine-state.cjs");
 const studioLock = require("./studio-lock.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
@@ -6760,6 +6761,9 @@ let downloadState = {
   error: null
 };
 let activeDownload = null;
+// The last request stays here so Resume can continue the .part file.
+let lastDownloadRequest = null;
+let downloadRun = 0;
 
 function startOpenVinoModelDownload(modelId) {
   if (downloadState.active) return;
@@ -7150,6 +7154,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     active: true,
     filename: filename,
     progress: 0,
+    paused: false,
     speed: "0 MB/s",
     eta: 0,
     totalBytes: expectedBytes,
@@ -7169,6 +7174,9 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
 
   console.log(`  [download] Starting download of ${filename} from ${url}`);
 
+  const runId = ++downloadRun;
+  let pausedByUser = false;
+  lastDownloadRequest = { url, filename, targetDir, kind, verification };
   let downloadFinalized = false;
   const controller = downloadWithResume({
     url,
@@ -7179,6 +7187,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
       "Referer": "https://huggingface.co/",
     },
     describeHttpError: (status, headers) => describeDownloadHttpError(status, url, headers),
+    shouldAbort: () => pausedByUser,
     onHeaders: ({ totalBytes, resumedFrom }) => {
       downloadState.totalBytes = totalBytes;
       downloadState.downloadedBytes = resumedFrom;
@@ -7213,9 +7222,18 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
       console.warn(`  [download] ${filename}: ${error.message} — retry ${attempt}/${maxRetries} in ${delayMs} ms`);
     },
   });
-  activeDownload = { cancel: () => controller.cancel(), destPath, tempPath };
+  activeDownload = {
+    cancel: () => controller.cancel(),
+    destPath,
+    tempPath,
+    pause: () => {
+      pausedByUser = true;
+      controller.cancel();
+    },
+  };
 
   controller.promise.then(async ({ bytes, resumedFrom }) => {
+    if (runId !== downloadRun) return;
     if (destPath.toLowerCase().endsWith(".zip")) {
       try {
         const { execSync } = require("child_process");
@@ -7257,11 +7275,29 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     activeDownload = null;
     console.log(`  [download] Completed download of ${filename}${resumedFrom > 0 ? ` (resumed at ${formatBytes(resumedFrom)})` : ""}`);
   }).catch((err) => {
+    if (runId !== downloadRun) return;
     const cancelled = err?.cancelled === true;
+    if (cancelled && pausedByUser) {
+      // Pause keeps the .part file: Resume asks for the rest with a Range.
+      downloadState = {
+        ...downloadState,
+        active: false,
+        paused: true,
+        speed: "Paused",
+        eta: 0,
+        error: null,
+        finishedAt: "",
+      };
+      activeDownload = null;
+      console.log(`  [download] Paused ${filename} at ${formatBytes(fileSize(tempPath))}`);
+      return;
+    }
     if (cancelled) {
       try { fs.unlinkSync(tempPath); } catch (_) {}
+      lastDownloadRequest = null;
     }
     downloadState.active = false;
+    downloadState.paused = false;
     downloadState.error = cancelled
       ? "Download cancelled"
       : isDiskFullError(err)
@@ -7276,8 +7312,52 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
   });
 }
 
+function pauseModelDownload() {
+  if (!downloadState.active || !activeDownload || typeof activeDownload.pause !== "function") return false;
+  const filename = downloadState.filename;
+  downloadState.paused = true;
+  downloadState.active = false;
+  downloadState.speed = "Paused";
+  downloadState.eta = 0;
+  downloadRun += 1;
+  activeDownload.pause();
+  console.log(`  [download] Pause requested for ${filename}`);
+  return true;
+}
+
+function resumeModelDownload() {
+  if (!downloadState.paused || !lastDownloadRequest) return false;
+  const request = lastDownloadRequest;
+  downloadState.paused = false;
+  downloadState.active = false;
+  startModelDownload(request.url, request.filename, request.targetDir, request.kind, request.verification || {});
+  return true;
+}
+
 function cancelModelDownload() {
   if (!downloadState.active) {
+    // Cancel must also clean a paused download: its .part file is still there.
+    if (downloadState.paused && lastDownloadRequest) {
+      const request = lastDownloadRequest;
+      try { fs.unlinkSync(path.join(request.targetDir, `${request.filename}.part`)); } catch (_) {}
+      activeDownload = null;
+      lastDownloadRequest = null;
+      downloadRun += 1;
+      downloadState = {
+        ...downloadState,
+        active: false,
+        paused: false,
+        progress: 0,
+        speed: "0 MB/s",
+        eta: 0,
+        totalBytes: 0,
+        downloadedBytes: 0,
+        error: "Download cancelled",
+        finishedAt: new Date().toISOString(),
+      };
+      console.log(`  [download] Cancelled paused download of ${request.filename}`);
+      return true;
+    }
     return false;
   }
   const filename = downloadState.filename;
@@ -7303,8 +7383,11 @@ function cancelModelDownload() {
     try { fs.unlinkSync(`${path.join(targetDir, filename)}.part`); } catch (_) {}
   }
   activeDownload = null;
+  lastDownloadRequest = null;
+  downloadRun += 1;
   downloadState = {
     active: false,
+    paused: false,
     filename,
     progress: 0,
     speed: "0 MB/s",
@@ -11002,9 +11085,17 @@ async function handleRequest(req, res) {
     if (modelsFolder.available && llmError && /folder is not available/i.test(llmError)) {
       llmError = null;
     }
+    const liveJob = chatJobs.list().find((job) => job.status === "running" || job.status === "starting");
     return json(res, 200, {
       ready: llmReady,
       running: llmProc !== null,
+      engine: buildEngineState({
+        ready: llmReady,
+        running: llmProc !== null,
+        error: llmError || "",
+        generating: Boolean(liveJob),
+        model: llmSettings.model || "",
+      }),
       port: PORT_LLM,
       preferredPort: PREFERRED_LLM_PORT,
       error: llmError,
@@ -12508,6 +12599,18 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       }
     }
     return json(res, 200, downloadState);
+  }
+
+  // POST /api/pause-download — stop the stream, keep the .part file
+  if (req.url === "/api/pause-download" && req.method === "POST") {
+    const paused = pauseModelDownload();
+    return json(res, paused ? 200 : 409, { ok: paused, paused, state: downloadState });
+  }
+
+  // POST /api/resume-download — continue from the bytes already on disk
+  if (req.url === "/api/resume-download" && req.method === "POST") {
+    const resumed = resumeModelDownload();
+    return json(res, resumed ? 200 : 409, { ok: resumed, resumed, state: downloadState });
   }
 
   // POST /api/cancel-download

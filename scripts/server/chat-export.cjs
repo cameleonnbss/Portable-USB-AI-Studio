@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const { writeFileAtomic } = require("./atomic-store.cjs");
 const { messageText } = require("./conversation-search.cjs");
+const { conversationStats } = require("./conversation-stats.cjs");
 
 const ROLE_LABELS = { system: "System", user: "User", assistant: "Assistant" };
 
@@ -45,6 +46,7 @@ function buildConversationJson(conversation = {}, { exportedAt = new Date() } = 
     format: "uncensored-ai-studio.chat",
     version: 2,
     exportedAt: exportTimestamp(exportedAt),
+    stats: conversationStats(conversation),
     conversation,
   }, null, 2)}\n`;
 }

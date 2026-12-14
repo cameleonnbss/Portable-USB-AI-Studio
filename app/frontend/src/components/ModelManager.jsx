@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
-import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, FlaskConical } from "lucide-react";
+import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, Pause, FlaskConical } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
 import { 
   listLocalModels, 
@@ -17,6 +17,8 @@ import {
   downloadModel, 
   downloadOpenVinoModel, 
   cancelModelDownload, 
+  pauseModelDownload,
+  resumeModelDownload,
   getDownloadProgress, 
   getBackendStatus, 
   pingServer, 
@@ -765,6 +767,7 @@ function ModelManager({
   };
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadSpeed, setDownloadSpeed] = useState("");
+  const [downloadPaused, setDownloadPaused] = useState(false);
   const [failedDownload, setFailedDownload] = useState(null);
   const failedDownloadRef = React.useRef(null);
   const [lastVerifiedDownload, setLastVerifiedDownload] = useState(null);
@@ -1186,15 +1189,44 @@ function ModelManager({
     }
   };
 
+  const handlePauseDownload = async () => {
+    const result = await pauseModelDownload();
+    if (result.ok) setDownloadPaused(true);
+  };
+
+  const handleResumeDownload = async () => {
+    const result = await resumeModelDownload();
+    if (result.ok) setDownloadPaused(false);
+  };
+
+  const renderDownloadControls = () => (
+    <div className="download-controls">
+      {downloadPaused ? (
+        <button type="button" onClick={handleResumeDownload}>
+          <Play size={12} /> {tr("Resume")}
+        </button>
+      ) : (
+        <button type="button" onClick={handlePauseDownload}>
+          <Pause size={12} /> {tr("Pause")}
+        </button>
+      )}
+      <button type="button" className="danger" onClick={handleCancelDownload}>
+        <X size={12} /> {tr("Cancel")}
+      </button>
+    </div>
+  );
+
   const startProgressPolling = (modelId) => {
     setDownloadingModelId(modelId);
+    setDownloadPaused(false);
     
     const interval = setInterval(async () => {
       try {
         const status = await getDownloadProgress();
-        if (status.active) {
+        if (status.active || status.paused) {
+          setDownloadPaused(Boolean(status.paused));
           setDownloadProgress(status.progress === -1 ? 0 : status.progress);
-          setDownloadSpeed(describeDownload(status));
+          setDownloadSpeed(status.paused ? tr("Paused — the partial file is kept") : describeDownload(status));
         } else {
           clearInterval(interval);
           setDownloadingModelId(null);
@@ -1474,6 +1506,7 @@ function ModelManager({
   const handleCancelDownload = async () => {
     try {
       await cancelModelDownload();
+      setDownloadPaused(false);
       setDownloadingModelId(null);
       setDownloadProgress(0);
       setDownloadSpeed("");
@@ -2349,7 +2382,7 @@ function ModelManager({
   const isUrlDownloading = Boolean(downloadingModelId);
 
   return (
-    <div className="workspace-area">
+    <div className="workspace-area model-manager-workspace">
       <div className="workspace-title-section">
         <h2 className="workspace-title">{tr("Model Manager")}</h2>
         <p className="workspace-subtitle">
@@ -2358,7 +2391,7 @@ function ModelManager({
       </div>
 
       {/* Tab Selector for Image vs Text */}
-      <div style={{ display: "flex", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px", marginBottom: "20px" }}>
+      <div className="model-type-tabs" style={{ display: "flex", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px", marginBottom: "20px" }}>
         <button
           className={`m3-btn ${activeModelType === "image" ? "m3-btn-filled" : "m3-btn-outlined"}`}
           onClick={() => setActiveModelType("image")}
@@ -2519,12 +2552,13 @@ function ModelManager({
                   {downloading && (
                     <div className="model-progress-section" style={{ marginTop: 2 }}>
                       <div className="model-progress-label">
-                        <span>{downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
+                        <span>{downloadPaused ? tr("Paused") : downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
                         <span>{downloadSpeed || "Starting…"}</span>
                       </div>
                       <div className="model-progress-bar">
                         <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, downloadProgress))}%`, transition: "width 0.2s ease" }}></div>
                       </div>
+                      {renderDownloadControls()}
                     </div>
                   )}
                   <button
@@ -3080,7 +3114,7 @@ function ModelManager({
                             <div className="model-progress-label">
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                                 <span className="loading-dot"></span>
-                                Downloading
+                                {downloadPaused ? tr("Paused") : tr("Downloading")}
                               </span>
                               <span>{downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
                             </div>
@@ -3090,6 +3124,7 @@ function ModelManager({
                             {downloadSpeed && (
                               <div style={{ fontSize: "0.7rem", color: "var(--md-sys-color-outline)", marginTop: 4 }}>{downloadSpeed}</div>
                             )}
+                            {renderDownloadControls()}
                           </div>
                         )}
 
@@ -3208,6 +3243,7 @@ function ModelManager({
                             {downloadSpeed}
                           </div>
                         )}
+                        {renderDownloadControls()}
                       </div>
                     )}
                     <button

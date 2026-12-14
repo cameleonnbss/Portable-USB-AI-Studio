@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -31,6 +31,7 @@ import GuidedModels from "./GuidedModels";
 import { buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
+import { conversationStats } from "../utils/conversationStats.mjs";
 import { isProfileSwitchPending } from "../utils/profileStorage.mjs";
 import {
   ATTACHMENT_LIMITS,
@@ -273,6 +274,8 @@ function TextChat({
   onClearConversations,
   setIsLlmLoaded,
   onNavigate,
+  searchSignal = 0,
+  newChatSignal = 0,
   plugins = null
 }) {
   // Subscribes to the interface language, so these labels switch instantly.
@@ -308,6 +311,15 @@ function TextChat({
   const [guidedOpen, setGuidedOpen] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef(null);
+  const [showStats, setShowStats] = useState(false);
+  const statsRef = useRef(null);
+  useEffect(() => {
+    const onPointerDown = (event) => {
+      if (statsRef.current && !statsRef.current.contains(event.target)) setShowStats(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, []);
   const [jumpTarget, setJumpTarget] = useState(null);
   const messageRefs = useRef([]);
   const [useWebSearch, setUseWebSearch] = useState(false);
@@ -1025,6 +1037,27 @@ function TextChat({
     }
   };
 
+  // The permanent engine chip can stop a generation from any tab.
+  useEffect(() => {
+    const onStop = () => handleStopGeneration();
+    window.addEventListener("studio:stop-generation", onStop);
+    return () => window.removeEventListener("studio:stop-generation", onStop);
+  }, []);
+
+  // Ctrl/Cmd+K (App sends a signal) and Ctrl/Cmd+N.
+  useEffect(() => {
+    if (!searchSignal) return undefined;
+    setShowConversationPanel(true);
+    const timer = setTimeout(() => document.querySelector(".chat-conversations-search input")?.focus(), 40);
+    return () => clearTimeout(timer);
+  }, [searchSignal]);
+
+  useEffect(() => {
+    if (!newChatSignal) return undefined;
+    handleNewChat();
+    return undefined;
+  }, [newChatSignal]);
+
   useEffect(() => {
     // Ctrl/Cmd+K belongs to conversation search while Text Chat is visible.
     // App's global command-palette handler makes the same visibility check.
@@ -1052,12 +1085,13 @@ function TextChat({
       else if (showChatSettings) { setShowChatSettings(false); closed = true; }
       else if (showExportMenu) { setShowExportMenu(false); closed = true; }
       else if (showModelMenu) { setShowModelMenu(false); closed = true; }
+      else if (showStats) { setShowStats(false); closed = true; }
       else if (editingIndex !== null) { cancelEditMessage(); closed = true; }
       if (closed) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [guidedOpen, showChatSettings, showExportMenu, showModelMenu, editingIndex]);
+  }, [guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex]);
 
   useEffect(() => {
     if (!isBusy) return undefined;
@@ -2213,6 +2247,38 @@ function TextChat({
                     <span style={{ fontSize: "0.6rem", color: "var(--md-sys-color-outline)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Context</span>
                     <span style={{ fontSize: "0.76rem", fontWeight: "600", color: "var(--md-sys-color-on-surface)" }}>{used} / {maxTokens}</span>
                   </div>
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const stats = conversationStats({ messages, model: conversationModel });
+              const duration = stats.durationSeconds >= 60
+                ? `${Math.floor(stats.durationSeconds / 60)} min ${Math.round(stats.durationSeconds % 60)} s`
+                : `${stats.durationSeconds.toFixed(1)} s`;
+              return (
+                <div className="chat-stats-wrap" ref={statsRef}>
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-outlined chat-stats-btn"
+                    onClick={() => setShowStats((value) => !value)}
+                    disabled={messages.length === 0}
+                    aria-haspopup="dialog"
+                    aria-expanded={showStats}
+                    title={tr("Conversation statistics")}
+                  >
+                    <BarChart3 size={14} />
+                    <span>{tr("Stats")}</span>
+                  </button>
+                  {showStats && (
+                    <div className="chat-stats-popover" role="dialog" aria-label={tr("Conversation statistics")}>
+                      <div className="chat-stats-title">{tr("This conversation")}</div>
+                      <div className="chat-stats-row"><span>{tr("Messages")}</span><b>{stats.messages}</b></div>
+                      <div className="chat-stats-row"><span>{tr("Approximate tokens")}</span><b>≈ {stats.tokens.toLocaleString()}</b></div>
+                      <div className="chat-stats-row"><span>{tr("Total generation time")}</span><b><Clock size={11} /> {duration}</b></div>
+                      <div className="chat-stats-row chat-stats-model"><span>{tr("Model used")}</span><b title={stats.model || undefined}>{stats.model || tr("No model")}</b></div>
+                    </div>
+                  )}
                 </div>
               );
             })()}
