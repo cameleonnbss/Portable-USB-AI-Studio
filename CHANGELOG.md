@@ -4,6 +4,40 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.78.0] — 2026-12-14
+
+### Import, compare, choose a look and clean the history
+
+- **A GGUF already on the disk can join the library.** Paste its full path;
+  the studio checks that it exists, is readable, ends in `.gguf` and starts with
+  the real `GGUF` header, then shows its size, the free space and the room a
+  copy needs. **Copy** keeps an independent file; **Link** makes a hard link on
+  the same disk, so the bytes are stored once. Duplicate names and a copy with
+  too little free space are refused before writing. A real 2 MB import through
+  the API copied the file, wrote its SHA-256 and reclaimed the exact size when
+  deleted. Unit tests cover a real copy, a real hard link and a renamed file
+  with no GGUF header.
+- **The same prompt tests every text model.** The new bench in the Model
+  Manager loads the models one after another and shows a table sorted by
+  measured tokens/s, with the backend and the first-token delay. Failed models
+  stay at the bottom with their error, and the model loaded before the run is
+  restored at the end. Real test on the two installed Qwen2.5 0.5B models:
+  q2_k **108.49 tokens/s**, first token **112 ms**; q4_k_m **89.94 tokens/s**,
+  first token **123 ms**; whole run **2 seconds**.
+- **Two polished light themes.** **Liquid Glass Light** now has a daylight
+  gradient, translucent cards with a real blur and a bright glass edge.
+  **Material Expressive** adds warm paper, violet, coral, larger rounded shapes
+  and a gradient primary button. Both appear in the theme selector, and the
+  chosen theme is kept in local storage and in the central settings file. The
+  contrast test covers both and every pair reaches at least 4.5:1.
+- **The history cleanup uses a chosen age.** Empty conversations and
+  conversations older than **N days** are listed before deletion, with the
+  total, the number of empty chats and the number of old chats in the
+  confirmation. The age is remembered in the browser, and the deletion still
+  has an undo.
+- **680 tests pass**, with 10 new tests for cleanup counts, theme entries,
+  import checks, copy/link and the batch bench.
+
 ## [1.77.0] — 2026-12-14
 
 ### A safer first start and clearer measurements
