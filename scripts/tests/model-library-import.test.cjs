@@ -125,7 +125,8 @@ test("a 2 MB import keeps every byte, stores its SHA-256, and the same bytes are
 });
 
 test("an upload larger than the free space is refused with both sizes and no partial file", { timeout: 20000 }, async () => {
-  const neededBytes = 50 * 1024 * 1024 * 1024;
+  // Larger than any CI runner disk, so the preflight always refuses it.
+  const neededBytes = 10 * 1024 * 1024 * 1024 * 1024;
   const result = await new Promise((resolve, reject) => {
     const req = http.request({
       hostname: "127.0.0.1",

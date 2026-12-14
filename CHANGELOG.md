@@ -15,7 +15,7 @@ the project uses [Semantic Versioning](https://semver.org/).
   new name: refused as a duplicate, with the existing name. Test: a real 2 MB
   upload, byte-for-byte compare, stored sidecar hash, then a second upload under
   another name answered 409 `DUPLICATE_MODEL` with no `.part` left. A declared
-  50 GB upload is refused 507 with the needed and free sizes, and no file is created.
+  10 TB upload is refused 507 with the needed and free sizes, and no file is created.
 - **The list proves what is on the key.** Each owned model shows its name, size,
   SHA-256, date added, and the conversations that use it. Delete asks for
   confirmation; a model used by a conversation gets a second, explicit warning.
