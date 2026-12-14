@@ -310,6 +310,20 @@ export async function saveUiSettings(settings) {
   return data.settings || {};
 }
 
+export async function getStudioFolders() {
+  const res = await fetch("/api/settings/folders");
+  return await readJsonResponse(res, "The local server returned invalid folder settings.");
+}
+
+export async function saveStudioFolders(folders) {
+  const res = await fetch("/api/settings/folders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(folders),
+  });
+  return await readJsonResponse(res, "The local server could not use these folders.");
+}
+
 // ── Chat jobs that survive a closed tab ──────────────────────────────────────
 
 export async function startChatJob(payload) {

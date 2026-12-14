@@ -50,6 +50,25 @@ test("settings are written to app/config and read back with the same values", ()
   }
 });
 
+test("the two data folders are saved in the same config file", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-ui-"));
+  try {
+    ui.writeUiSettings(root, {
+      language: "fr",
+      modelsFolder: " data/models ",
+      exportFolder: "/mnt/usb/exports",
+    });
+    const file = path.join(root, "app", "config", "ui-settings.json");
+    const onDisk = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(onDisk.modelsFolder, "data/models");
+    assert.equal(onDisk.exportFolder, "/mnt/usb/exports");
+    assert.equal(onDisk.language, "fr");
+    assert.equal(ui.readUiSettings(root).modelsFolder, "data/models");
+  } finally {
+    cleanup(root);
+  }
+});
+
 test("the first steps choice survives a new module instance", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-ui-"));
   try {

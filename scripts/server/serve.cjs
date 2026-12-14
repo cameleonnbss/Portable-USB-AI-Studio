@@ -24,6 +24,7 @@ const { comprehensiveWebSearch } = require("../search/core");
 const backupLib = require("./backup.cjs");
 const { createBackup, restoreBackup, getBackupOverview } = backupLib;
 const uiSettingsStore = require("./ui-settings.cjs");
+const studioFolders = require("./studio-folders.cjs");
 const profiles = require("./profiles.cjs");
 const autoBackup = require("./auto-backup.cjs");
 const { createChatJobManager } = require("./chat-jobs.cjs");
@@ -271,8 +272,9 @@ function llmSpawnPath(absPath, dir = LLM_MODELS) {
 
 let CHAT_HISTORY = activeProfile.chatHistory;
 // Every export also lands next to the chats, so the stick keeps a copy.
+let EXPORT_DIR = path.join(path.dirname(CHAT_HISTORY), "exports");
 function getExportsDir() {
-  return path.join(path.dirname(CHAT_HISTORY), "exports");
+  return EXPORT_DIR;
 }
 // What the last scan of the conversation folder found. Settings shows it.
 let chatHealth = { ok: true, checked: 0, healthy: 0, repaired: [], broken: [], message: "", checkedAt: "" };
@@ -317,6 +319,28 @@ let LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json
 let LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
 if (!fs.existsSync(LLM_CONFIG_DIR)) {
   fs.mkdirSync(LLM_CONFIG_DIR, { recursive: true });
+}
+// The two data folders are portable settings: a relative path follows the
+// studio folder, an absolute path can point to another disk. A blank value
+// keeps the default. They are read before any model or export is touched.
+const bootFolderSettings = uiSettingsStore.readUiSettingsAt(LLM_CONFIG_DIR);
+const bootFolders = studioFolders.folderSettings({
+  root: ROOT,
+  modelsFolder: bootFolderSettings.modelsFolder,
+  exportFolder: bootFolderSettings.exportFolder,
+  defaults: {
+    modelsFolder: activeProfile.llmModels,
+    exportFolder: path.join(path.dirname(CHAT_HISTORY), "exports"),
+  },
+});
+if (bootFolders.customModels) {
+  LLM_MODELS = bootFolders.modelsFolderResolved;
+  LLM_MODELS_DISPLAY = bootFolders.modelsFolder;
+  if (!fs.existsSync(LLM_MODELS)) fs.mkdirSync(LLM_MODELS, { recursive: true });
+}
+if (bootFolders.customExports) {
+  EXPORT_DIR = bootFolders.exportFolderResolved;
+  if (!fs.existsSync(EXPORT_DIR)) fs.mkdirSync(EXPORT_DIR, { recursive: true });
 }
 const SPEECH_MODELS = path.join(ROOT, "app", "speech-models");
 if (!fs.existsSync(SPEECH_MODELS)) {
@@ -13511,6 +13535,81 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/setup/status — component install status
   if (req.url === "/api/setup/status" && req.method === "GET") {
     return json(res, 200, getSetupStatus());
+  }
+
+  // ── Central settings: the two data folders ──────────────────────────────
+  // GET /api/settings/folders — effective paths and their portable defaults.
+  if (req.url === "/api/settings/folders" && req.method === "GET") {
+    const settings = uiSettingsStore.readUiSettingsAt(LLM_CONFIG_DIR);
+    return json(res, 200, {
+      ok: true,
+      settings: {
+        language: settings.language || "fr",
+        theme: settings.theme || "dark",
+      },
+      folders: studioFolders.folderSettings({
+        root: ROOT,
+        modelsFolder: settings.modelsFolder,
+        exportFolder: settings.exportFolder,
+        defaults: {
+          modelsFolder: activeProfile.llmModels,
+          exportFolder: path.join(path.dirname(CHAT_HISTORY), "exports"),
+        },
+      }),
+    });
+  }
+
+  // POST /api/settings/folders — validate, create and use both folders now.
+  if (req.url === "/api/settings/folders" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const nextFolders = studioFolders.folderSettings({
+        root: ROOT,
+        modelsFolder: body.modelsFolder,
+        exportFolder: body.exportFolder,
+        defaults: {
+          modelsFolder: activeProfile.llmModels,
+          exportFolder: path.join(path.dirname(CHAT_HISTORY), "exports"),
+        },
+      });
+      for (const [label, folder] of [["models", nextFolders.modelsFolderResolved], ["exports", nextFolders.exportFolderResolved]]) {
+        if (fs.existsSync(folder) && !fs.statSync(folder).isDirectory()) {
+          return json(res, 400, { ok: false, error: `The ${label} path points to a file, not a folder: ${folder}` });
+        }
+        fs.mkdirSync(folder, { recursive: true });
+      }
+
+      const modelsChanged = path.resolve(LLM_MODELS) !== path.resolve(nextFolders.modelsFolderResolved);
+      const hadModel = llmReady;
+      if (modelsChanged && (llmProc || llmReady)) await killLlm();
+      if (modelsChanged) {
+        LLM_MODELS = nextFolders.modelsFolderResolved;
+        LLM_MODELS_DISPLAY = nextFolders.modelsFolder;
+      }
+      EXPORT_DIR = nextFolders.exportFolderResolved;
+      const settings = uiSettingsStore.writeUiSettingsAt(LLM_CONFIG_DIR, {
+        modelsFolder: studioFolders.cleanFolder(body.modelsFolder),
+        exportFolder: studioFolders.cleanFolder(body.exportFolder),
+      });
+      return json(res, 200, {
+        ok: true,
+        modelsChanged,
+        modelsUnloaded: Boolean(modelsChanged && hadModel),
+        folders: studioFolders.folderSettings({
+          root: ROOT,
+          modelsFolder: settings.modelsFolder,
+          exportFolder: settings.exportFolder,
+          defaults: {
+            modelsFolder: activeProfile.llmModels,
+            exportFolder: path.join(path.dirname(CHAT_HISTORY), "exports"),
+          },
+        }),
+      });
+    } catch (err) {
+      console.error("  [api] Failed to save data folders:", err);
+      return json(res, 400, { ok: false, error: `Could not use these folders. ${err.message || err}` });
+    }
   }
 
   // ── Backup & Restore ─────────────────────────────────────────────────────

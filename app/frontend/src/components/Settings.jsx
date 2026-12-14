@@ -44,6 +44,9 @@ import {
   setNetworkAccess,
   rotateNetworkCode,
   forgetNetworkDevices,
+  getStudioFolders,
+  saveStudioFolders,
+  saveUiSettings,
 } from "../services/api";
 import { THEMES } from "../themes";
 import { applyUiSettings, collectUiSettings } from "../utils/uiSettings.mjs";
@@ -279,6 +282,48 @@ function Settings({
   const [llmBackends, setLlmBackends] = useState({ available: [], candidates: [] });
   const [llmStats, setLlmStats] = useState({ benchmarks: [] });
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
+  const [centralFolders, setCentralFolders] = useState(null);
+  const [centralDraft, setCentralDraft] = useState({ modelsFolder: "", exportFolder: "" });
+  const [centralBusy, setCentralBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getStudioFolders()
+      .then((payload) => {
+        if (cancelled || !payload?.folders) return;
+        setCentralFolders(payload.folders);
+        setCentralDraft({
+          modelsFolder: payload.folders.modelsFolder,
+          exportFolder: payload.folders.exportFolder,
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSaveCentralSettings = async () => {
+    if (centralBusy) return;
+    setCentralBusy(true);
+    try {
+      const result = await saveStudioFolders(centralDraft);
+      await saveUiSettings({ ...collectUiSettings(), language, theme });
+      setCentralFolders(result.folders);
+      setCentralDraft({
+        modelsFolder: result.folders.modelsFolder,
+        exportFolder: result.folders.exportFolder,
+      });
+      showAlert({
+        title: tr("Settings saved"),
+        message: result.modelsUnloaded
+          ? tr("The new folders are active. The text model was unloaded because its folder changed.")
+          : tr("The folders, language and theme are saved in app/config/ui-settings.json."),
+      });
+    } catch (err) {
+      showAlert({ title: tr("Settings not saved"), message: err.message || String(err), danger: true });
+    } finally {
+      setCentralBusy(false);
+    }
+  };
   const [backendDownload, setBackendDownload] = useState({
     active: false,
     backendId: "",
@@ -2915,6 +2960,86 @@ function Settings({
         </div>
       </div>
 
+
+      {/* Central settings: the same four choices in one place, saved in one file. */}
+      <CollapsibleCard
+        id="central-settings"
+        icon={HardDrive}
+        title={tr("Central settings")}
+        subtitle={tr("Models folder, export folder, language and theme — saved in app/config/ui-settings.json")}
+        defaultExpanded
+      >
+        <div className="settings-subsection" style={{ display: "grid", gap: "18px" }}>
+          <div>
+            <label className="settings-subsection-title" htmlFor="central-models-folder" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <HardDrive size={16} /> {tr("Models folder")}
+            </label>
+            <input
+              id="central-models-folder"
+              className="chat-settings-input"
+              style={{ width: "100%", marginTop: "8px", boxSizing: "border-box" }}
+              value={centralDraft.modelsFolder}
+              onChange={(event) => setCentralDraft((previous) => ({ ...previous, modelsFolder: event.target.value }))}
+              placeholder={centralFolders?.defaults?.modelsFolder || "app/llm-models"}
+              spellCheck={false}
+            />
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere" }}>
+              {centralFolders?.modelsFolderResolved || tr("A relative path follows the studio folder; an absolute path can use another disk.")}
+            </span>
+          </div>
+
+          <div>
+            <label className="settings-subsection-title" htmlFor="central-exports-folder" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <Archive size={16} /> {tr("Export folder")}
+            </label>
+            <input
+              id="central-exports-folder"
+              className="chat-settings-input"
+              style={{ width: "100%", marginTop: "8px", boxSizing: "border-box" }}
+              value={centralDraft.exportFolder}
+              onChange={(event) => setCentralDraft((previous) => ({ ...previous, exportFolder: event.target.value }))}
+              placeholder={centralFolders?.defaults?.exportFolder || "app/exports"}
+              spellCheck={false}
+            />
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere" }}>
+              {centralFolders?.exportFolderResolved || tr("Every Markdown, JSON and ZIP export is written here.")}
+            </span>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "14px" }}>
+            <label style={{ display: "grid", gap: "6px", minWidth: "180px" }}>
+              <span className="settings-option-label"><Globe size={14} /> {translate("settings.language")}</span>
+              <select className="chat-settings-select" value={language} onChange={(event) => applyLanguage(event.target.value)}>
+                {LANGUAGES.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: "6px", minWidth: "180px" }}>
+              <span className="settings-option-label"><Palette size={14} /> {translate("settings.colorThemes")}</span>
+              <select className="chat-settings-select" value={theme} onChange={(event) => setTheme(event.target.value)}>
+                {THEMES.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+            <button type="button" className="m3-btn m3-btn-filled" onClick={handleSaveCentralSettings} disabled={centralBusy}>
+              {centralBusy ? <RefreshCw size={14} className="progress-spinner" /> : <Check size={14} />} {tr("Save settings")}
+            </button>
+            <button
+              type="button"
+              className="m3-btn m3-btn-outlined"
+              onClick={() => setCentralDraft({
+                modelsFolder: centralFolders?.defaults?.modelsFolder || "app/llm-models",
+                exportFolder: centralFolders?.defaults?.exportFolder || "app/exports",
+              })}
+              disabled={centralBusy}
+            >
+              <RotateCcw size={14} /> {tr("Use defaults")}
+            </button>
+            <span className="settings-option-desc">{tr("A relative path moves with the USB folder.")}</span>
+          </div>
+        </div>
+      </CollapsibleCard>
 
       {/* Profiles & Users Section */}
       {renderProfilesSettings()}
