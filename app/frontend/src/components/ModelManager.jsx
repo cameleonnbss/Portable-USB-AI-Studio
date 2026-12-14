@@ -788,7 +788,7 @@ function ModelManager({
   const [unloadProgress, setUnloadProgress] = useState({ progress: 0, phase: "" });
   const [pendingLoadModel, setPendingLoadModel] = useState(null);
   const [vramWarning, setVramWarning] = useState(null);
-  const [backendInfo, setBackendInfo] = useState({ backendMode: "", backendBinary: "", backendDevice: "" });
+  const [backendInfo, setBackendInfo] = useState({ backendMode: "", backendBinary: "", backendDevice: "", llmHardware: null });
   const [activeLlmModel, setActiveLlmModel] = useState(null);
   const [llmRunning, setLlmRunning] = useState(false);
   const [activeSpeechModel, setActiveSpeechModel] = useState(null);
@@ -1083,6 +1083,7 @@ function ModelManager({
           backendBinary: sdStatus.settings?.backendBinary || sdStatus.loading?.backendBinary || "",
           backendDevice: sdStatus.settings?.backendDevice || sdStatus.loading?.device || "",
           llmBackendMode: llmStatus.settings?.backendMode || llmStatus.settings?.backendBinary || "",
+          llmHardware: llmStatus.hardware || null,
           speechBackendMode: speechStatus.settings?.backendMode || speechStatus.backendMode || "",
           ttsBackendMode: ttsStatus.settings?.backendMode || ttsStatus.backendMode || "",
         });
@@ -1180,13 +1181,13 @@ function ModelManager({
         startProgressPolling(expectedFilename);
       } else {
         pendingCompanionDownloadRef.current = null;
-        setFailedDownload({ filename: expectedFilename, error: res.error || "Unknown error" });
-        showAlert({ title: "Download Failed", message: res.error || "Unknown error", danger: true });
+        setFailedDownload({ filename: expectedFilename, code: res.code || "", error: res.error || "Unknown error" });
+        showAlert({ title: tr("Download failed"), message: downloadFailureText(res), danger: true });
       }
     } catch (err) {
       pendingCompanionDownloadRef.current = null;
-      setFailedDownload({ filename: expectedFilename, error: err.message || String(err) });
-      showAlert({ title: "Download Error", message: err.message, danger: true });
+      setFailedDownload({ filename: expectedFilename, code: err.code || "", error: err.message || String(err) });
+      showAlert({ title: tr("Download failed"), message: downloadFailureText(err), danger: true });
     }
   };
 
@@ -1233,8 +1234,9 @@ function ModelManager({
           setDownloadingModelId(null);
           if (status.error) {
             if (!String(status.error).toLowerCase().includes("cancelled")) {
-              setFailedDownload({ filename: status.filename || modelId, error: status.error });
-              showAlert({ title: "Download Failed", message: status.error, danger: true });
+              const failure = { filename: status.filename || modelId, code: status.code || "", error: status.error };
+              setFailedDownload(failure);
+              showAlert({ title: tr("Download failed"), message: downloadFailureText(failure), danger: true });
             }
           } else {
             setFailedDownload(null);
@@ -1265,6 +1267,16 @@ function ModelManager({
         console.error("Polling error:", e);
       }
     }, 1000);
+  };
+
+  const downloadFailureText = (failure) => {
+    if (!failure) return "";
+    const code = String(failure.code || "");
+    if (code === "SHA256_MISMATCH") return tr("The downloaded file is corrupt (SHA-256 mismatch) and was removed. Try again.");
+    if (code === "SIZE_MISMATCH") return tr("The downloaded file is truncated: its size does not match the expected size. It was removed.");
+    if (code === "DISK_FULL" || code === "ENOSPC") return tr("Not enough free disk space for this download. Free some space, then try again.");
+    if (code === "MODEL_CORRUPTED") return tr("The model file is damaged and must be downloaded again.");
+    return failure.error || tr("Unknown error");
   };
 
   const handleRetryDownload = () => {
@@ -2406,7 +2418,7 @@ function ModelManager({
       <div className="workspace-title-section">
         <h2 className="workspace-title">{tr("Model Manager")}</h2>
         <p className="workspace-subtitle">
-          Manage local files and download recommended weights directly to your local models folder.
+          {tr("Manage local files and download recommended weights directly to your local models folder.")}
         </p>
       </div>
 
@@ -2442,32 +2454,53 @@ function ModelManager({
           onClick={() => setActiveModelType("image")}
           style={{ height: "40px", padding: "0 20px" }}
         >
-          Image Models (SD)
+          {tr("Image Models (SD)")}
         </button>
         <button
           className={`m3-btn ${activeModelType === "text" ? "m3-btn-filled" : "m3-btn-outlined"}`}
           onClick={() => setActiveModelType("text")}
           style={{ height: "40px", padding: "0 20px" }}
         >
-          Text Models (GGUF)
+          {tr("Text Models (GGUF)")}
         </button>
         <button
           className={`m3-btn ${activeModelType === "speech" ? "m3-btn-filled" : "m3-btn-outlined"}`}
           onClick={() => setActiveModelType("speech")}
           style={{ height: "40px", padding: "0 20px" }}
         >
-          Speech Models (Whisper)
+          {tr("Speech Models (Whisper)")}
         </button>
         <button
           className={`m3-btn ${activeModelType === "tts" ? "m3-btn-filled" : "m3-btn-outlined"}`}
           onClick={() => setActiveModelType("tts")}
           style={{ height: "40px", padding: "0 20px" }}
         >
-          TTS Models (Kokoro)
+          {tr("TTS Models (Kokoro)")}
         </button>
       </div>
 
 
+
+      {activeModelType === "text" && !activeLlmModel && backendInfo.llmHardware && (
+        <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-secondary)", display: "flex", gap: "12px", alignItems: "flex-start", flexWrap: "wrap" }}>
+          <HardDrive size={19} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+            <strong>{tr("Hardware acceleration")}: {backendInfo.llmHardware.mode}</strong>
+            <div style={{ fontSize: "0.8rem", marginTop: 3 }}>
+              {backendInfo.llmHardware.gpuLayers === -1
+                ? tr("All layers")
+                : `${backendInfo.llmHardware.gpuLayers} ${backendInfo.llmHardware.gpuLayers === 1 ? tr("layer offloaded") : tr("layers offloaded")}`}
+            </div>
+            <div style={{ fontSize: "0.74rem", opacity: 0.8, marginTop: 3 }}>
+              {backendInfo.llmHardware.mode === "CPU"
+                ? backendInfo.llmHardware.gpuDetected
+                  ? `${backendInfo.llmHardware.gpuName}: ${tr("GPU present, but no usable llama.cpp GPU backend is installed. CPU is used.")}`
+                  : tr("No usable GPU was detected. CPU is used with 0 layers.")
+                : `${backendInfo.llmHardware.gpuName || "GPU"} · ${backendInfo.llmHardware.backendLabel}`}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Active Model Status Tonal Box */}
       {activeModelType === "image" && activeModel && (
@@ -2507,12 +2540,12 @@ function ModelManager({
         <div className="m3-card" role="alert" style={{ borderLeft: "4px solid var(--md-sys-color-error)", background: "var(--md-sys-color-error-container)", color: "var(--md-sys-color-on-error-container)", display: "flex", gap: "12px", alignItems: "flex-start", flexWrap: "wrap" }}>
           <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ flex: 1, minWidth: 220 }}>
-            <strong>Download failed: {failedDownload.filename}</strong>
-            <p style={{ fontSize: "0.82rem", margin: "4px 0 2px", lineHeight: 1.4 }}>{failedDownload.error}</p>
-            <span style={{ fontSize: "0.72rem", opacity: 0.85 }}>Retry starts a new attempt. A transfer cut by the network resumes from the byte it reached.</span>
+            <strong>{tr("Download failed")}: {failedDownload.filename}</strong>
+            <p style={{ fontSize: "0.82rem", margin: "4px 0 2px", lineHeight: 1.4 }}>{downloadFailureText(failedDownload)}</p>
+            <span style={{ fontSize: "0.72rem", opacity: 0.85 }}>{tr("Retry starts a new attempt. A transfer cut by the network resumes from the byte it reached.")}</span>
           </div>
           <button className="m3-btn m3-btn-filled" style={{ height: 34, display: "flex", gap: 6, alignItems: "center" }} onClick={handleRetryDownload} disabled={Boolean(downloadingModelId)}>
-            <RefreshCw size={14} className={downloadingModelId ? "progress-spinner" : ""} /> Retry
+            <RefreshCw size={14} className={downloadingModelId ? "progress-spinner" : ""} /> {tr("Retry")}
           </button>
         </div>
       )}
@@ -2521,7 +2554,7 @@ function ModelManager({
         <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-success)", display: "flex", gap: "10px", alignItems: "center" }}>
           <CheckCircle2 size={19} style={{ color: "var(--md-sys-color-success)", flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <strong style={{ fontSize: "0.86rem" }}>Download verified: {lastVerifiedDownload.filename}</strong>
+            <strong style={{ fontSize: "0.86rem" }}>{tr("Download verified")}: {lastVerifiedDownload.filename}</strong>
             <div style={{ fontSize: "0.72rem", color: "var(--md-sys-color-outline)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {formatBytes(lastVerifiedDownload.bytes)} • SHA-256 {lastVerifiedDownload.sha256.slice(0, 16)}…
             </div>
@@ -2533,24 +2566,44 @@ function ModelManager({
         <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)", background: "var(--md-sys-color-primary-container)", color: "var(--md-sys-color-on-primary-container)" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <div>
-              <h4 style={{ fontWeight: 700 }}>Active Text Model: {activeLlmModel}</h4>
+              <h4 style={{ fontWeight: 700 }}>{tr("Active Text Model")}: {activeLlmModel}</h4>
               <p style={{ fontSize: "0.85rem", marginTop: "2px", opacity: 0.9 }}>
-                The local C++ llama.cpp server is running. Chat requests can be sent via the Text Chat interface.
+                {tr("The local C++ llama.cpp server is running. Chat requests can be sent via the Text Chat interface.")}
               </p>
-              {backendInfo.llmBackendMode && (
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                {backendInfo.llmHardware && (
+                  <span className="status-chip" style={{ cursor: "default", background: "rgba(255,255,255,0.15)", color: "inherit", border: "1px solid rgba(255,255,255,0.2)" }}>
+                    <strong>{backendInfo.llmHardware.mode}</strong>
+                    <span>·</span>
+                    <span>
+                      {backendInfo.llmHardware.gpuLayers === -1
+                        ? tr("All layers")
+                        : `${backendInfo.llmHardware.gpuLayers} ${backendInfo.llmHardware.gpuLayers === 1 ? tr("layer offloaded") : tr("layers offloaded")}`}
+                    </span>
+                  </span>
+                )}
+                {backendInfo.llmBackendMode && (
                   <span className="status-chip" style={{ cursor: "default", background: "rgba(255,255,255,0.15)", color: "inherit", border: "1px solid rgba(255,255,255,0.2)" }}>
                     <span>{backendInfo.llmBackendMode}</span>
                   </span>
-                </div>
+                )}
+              </div>
+              {backendInfo.llmHardware && (
+                <p style={{ fontSize: "0.74rem", marginTop: "6px", opacity: 0.82 }}>
+                  {backendInfo.llmHardware.mode === "CPU"
+                    ? backendInfo.llmHardware.gpuDetected
+                      ? `${backendInfo.llmHardware.gpuName}: ${tr("GPU present, but no usable llama.cpp GPU backend is installed. CPU is used.")}`
+                      : tr("No usable GPU was detected. CPU is used with 0 layers.")
+                    : `${backendInfo.llmHardware.gpuName || "GPU"} · ${backendInfo.llmHardware.backendLabel}`}
+                </p>
               )}
             </div>
             <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
               <button className="m3-btn m3-btn-filled" style={{ height: 36, display: "flex", gap: 6, alignItems: "center" }} onClick={handleTestLocalModel} disabled={isTestingLocal}>
-                <FlaskConical size={15} /> {isTestingLocal ? "Running a real local generation…" : "Test local model"}
+                <FlaskConical size={15} /> {isTestingLocal ? tr("Running a real local generation…") : tr("Test local model")}
               </button>
               {!localTestResult && !isTestingLocal && (
-                <span style={{ fontSize: "0.74rem", opacity: 0.8 }}>One short answer from the loaded model, timed on this machine.</span>
+                <span style={{ fontSize: "0.74rem", opacity: 0.8 }}>{tr("One short answer from the loaded model, timed on this machine.")}</span>
               )}
             </div>
             {localTestResult && (
@@ -2575,10 +2628,10 @@ function ModelManager({
         <div className="m3-card" style={{ borderLeft: "4px solid var(--md-sys-color-primary)" }}>
           <h3 className="m3-card-title">
             <DownloadCloud size={18} style={{ color: "var(--md-sys-color-primary)" }} />
-            Start here — 3 small local models
+            {tr("Start here — 3 small local models")}
           </h3>
           <p style={{ fontSize: "0.82rem", color: "var(--md-sys-color-outline)", margin: "0 0 14px", lineHeight: 1.45 }}>
-            One click. The file is saved to <b>app/llm-models</b> on this USB key, never to the browser. The exact size and SHA-256 are checked when it finishes.
+            {tr("One click. The file is saved to")} <b>app/llm-models</b> {tr("on this USB key, never to the browser. The exact size and SHA-256 are checked when it finishes.")}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
             {TEXT_MODEL_LIBRARY[0].items.map((model) => {
@@ -2593,12 +2646,12 @@ function ModelManager({
                   <span title={model.sha256} style={{ fontSize: "0.65rem", fontFamily: "monospace", color: "var(--md-sys-color-outline)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     SHA-256 {model.sha256.slice(0, 16)}…
                   </span>
-                  <p style={{ fontSize: "0.76rem", lineHeight: 1.35, margin: 0, flex: 1 }}>{model.notes}</p>
+                  <p style={{ fontSize: "0.76rem", lineHeight: 1.35, margin: 0, flex: 1 }}>{tr(model.notes)}</p>
                   {downloading && (
                     <div className="model-progress-section" style={{ marginTop: 2 }}>
                       <div className="model-progress-label">
-                        <span>{downloadPaused ? tr("Paused") : downloadProgress > 0 ? `${downloadProgress}%` : "Preparing"}</span>
-                        <span>{downloadSpeed || "Starting…"}</span>
+                        <span>{downloadPaused ? tr("Paused") : downloadProgress > 0 ? `${downloadProgress}%` : tr("Preparing")}</span>
+                        <span>{downloadSpeed || tr("Starting…")}</span>
                       </div>
                       <div className="model-progress-bar">
                         <div className="model-progress-fill" style={{ width: `${Math.min(100, Math.max(0, downloadProgress))}%`, transition: "width 0.2s ease" }}></div>
@@ -2613,7 +2666,7 @@ function ModelManager({
                     disabled={installed || Boolean(downloadingModelId)}
                   >
                     {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
-                    <span>{installed ? "Downloaded" : downloading ? "Downloading" : "Download"}</span>
+                    <span>{installed ? tr("Downloaded") : downloading ? tr("Downloading") : tr("Download")}</span>
                   </button>
                 </div>
               );
@@ -2752,31 +2805,31 @@ function ModelManager({
       <div className="m3-card" style={{ marginTop: "24px" }}>
         <h3 className="m3-card-title">
           <Database size={18} style={{ color: "var(--md-sys-color-primary)" }} />
-          Local {activeModelType === "image" ? "Image" : activeModelType === "text" ? "Text" : activeModelType === "speech" ? "Speech" : "TTS"} Models ({displayedLocalModels.length})
+          {tr("Local")} {activeModelType === "image" ? tr("Image") : activeModelType === "text" ? tr("Text") : activeModelType === "speech" ? tr("Speech") : tr("TTS")} {tr("Models")} ({displayedLocalModels.length})
         </h3>
         
         {modelsFolderError ? (
           <div className="chat-models-folder-banner" role="alert" style={{ margin: "8px 0 0" }}>
             <AlertTriangle size={17} />
             <div>
-              <strong>Models folder unavailable</strong>
+              <strong>{tr("Models folder unavailable")}</strong>
               <span>{modelsFolderError}</span>
             </div>
           </div>
         ) : isLoadingModels ? (
           <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", padding: "24px 0", color: "var(--md-sys-color-outline)" }}>
             <RefreshCw className="progress-spinner" size={16} />
-            <span style={{ fontSize: "0.9rem" }}>Scanning models folder...</span>
+            <span style={{ fontSize: "0.9rem" }}>{tr("Scanning models folder...")}</span>
           </div>
         ) : displayedLocalModels.length === 0 ? (
           <p style={{ fontSize: "0.9rem", color: "var(--md-sys-color-outline)", textAlign: "center", padding: "16px 0" }}>
             {activeModelType === "image"
-              ? "No image models detected in app/models/. Download from the library below or import a file."
+              ? tr("No image models detected in app/models/. Download from the library below or import a file.")
               : activeModelType === "text"
-              ? "No text models detected in app/llm-models/. Download from the library below or import a file."
+              ? tr("No text models detected in app/llm-models/. Download from the library below or import a file.")
               : activeModelType === "speech"
-              ? "No speech models detected in app/speech-models/. Download from the library below or import a .bin file."
-              : "No TTS models detected in app/tts-models/. Install Kokoro from the library below or import a .json manifest."}
+              ? tr("No speech models detected in app/speech-models/. Download from the library below or import a .bin file.")
+              : tr("No TTS models detected in app/tts-models/. Install Kokoro from the library below or import a .json manifest.")}
           </p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -2802,12 +2855,12 @@ function ModelManager({
                       <span style={{ fontWeight: 600, fontSize: "0.95rem", overflowWrap: "anywhere" }}>{filename}</span>
                       <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>
                         {activeModelType === "image"
-                          ? (model.backendType === "openvino-npu" ? "OpenVINO NPU Model" : model.format || "Local Weights File")
+                          ? (model.backendType === "openvino-npu" ? tr("OpenVINO NPU Model") : model.format || tr("Local Weights File"))
                           : activeModelType === "text"
-                          ? "llama.cpp GGUF Model"
+                          ? tr("llama.cpp GGUF Model")
                           : activeModelType === "speech"
-                          ? `${model.language || "Whisper"} Model`
-                          : "Kokoro ONNX Model"
+                          ? `${model.language || "Whisper"} ${tr("Model")}`
+                          : tr("Kokoro ONNX Model")
                         } • {model.size || formatBytes(model.sizeBytes)}
                       </span>
                     </div>
@@ -2816,7 +2869,7 @@ function ModelManager({
                       {isActive ? (
                         <button className="m3-btn m3-btn-error" style={{ height: "36px", padding: "0 16px" }} onClick={() => handleUnloadModel()} disabled={isUnloading}>
                           {isUnloading ? <RefreshCw className="progress-spinner" size={14} /> : <Trash2 size={14} />}
-                          <span>{isUnloading ? "Unloading" : "Unload"}</span>
+                          <span>{isUnloading ? tr("Unloading") : tr("Unload")}</span>
                         </button>
                       ) : (
                         <>
@@ -2831,14 +2884,14 @@ function ModelManager({
                             ) : (
                               <Database size={14} />
                             )}
-                            <span>{loadingModelId === filename ? "Loading" : "Load"}</span>
+                            <span>{loadingModelId === filename ? tr("Loading") : tr("Load")}</span>
                           </button>
                           <button
                             className="m3-btn m3-btn-error"
                             style={{ height: "36px", width: "36px", padding: 0, minWidth: "36px" }}
                             onClick={() => deleteModelWithWarning(filename)}
                             disabled={isBusy}
-                            title="Delete from models folder"
+                            title={tr("Delete from models folder")}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -2848,38 +2901,38 @@ function ModelManager({
                   </div>
                   {activeModelType === "text" && (
                     <div className="local-model-facts">
-                      <span><b>Size</b> {formatBytes(model.sizeBytes)}</span>
-                      <span title={model.sha256 || "No SHA-256 record yet"}>
+                      <span><b>{tr("Size")}</b> {formatBytes(model.sizeBytes)}</span>
+                      <span title={model.sha256 || tr("No SHA-256 record yet")}>
                         <b>SHA-256</b>{" "}
-                        <code className="model-hash">{model.sha256 ? `${model.sha256.slice(0, 12)}…${model.sha256.slice(-8)}` : "Not recorded"}</code>
+                        <code className="model-hash">{model.sha256 ? `${model.sha256.slice(0, 12)}…${model.sha256.slice(-8)}` : tr("Not recorded")}</code>
                       </span>
-                      <span title={model.addedAt ? new Date(model.addedAt).toLocaleString() : "Date unknown"}>
-                        <b>Added</b> {model.addedAt ? new Date(model.addedAt).toLocaleDateString() : "Unknown"}
+                      <span title={model.addedAt ? new Date(model.addedAt).toLocaleString() : tr("Date unknown")}>
+                        <b>{tr("Added")}</b> {model.addedAt ? new Date(model.addedAt).toLocaleDateString() : tr("Unknown")}
                       </span>
                       {model.usedBy?.length > 0 && (
                         <span className="model-fact-used" title={model.usedBy.map((item) => item.title).join("\n")}>
-                          <b>Used by</b> {model.usedBy.length} conversation{model.usedBy.length === 1 ? "" : "s"}
+                          <b>{tr("Used by")}</b> {model.usedBy.length} {model.usedBy.length === 1 ? tr("conversation") : tr("conversations")}
                         </span>
                       )}
-                      <span title="Measured RAM of the llama.cpp process on this computer at 2K context.">
-                        <b>RAM measured</b> {model.measured?.memoryBytes ? formatBytes(model.measured.memoryBytes) : "Not measured"}
+                      <span title={tr("Measured RAM of the llama.cpp process on this computer at 2K context.")}>
+                        <b>{tr("RAM measured")}</b> {model.measured?.memoryBytes ? formatBytes(model.measured.memoryBytes) : tr("Not measured")}
                       </span>
-                      <span title="Average of completed local generations on this computer. Not an estimate.">
-                        <b>Speed</b>{" "}
+                      <span title={tr("Average of completed local generations on this computer. Not an estimate.")}>
+                        <b>{tr("Speed")}</b>{" "}
                         {model.measured?.tokensPerSecond
-                          ? `${model.measured.tokensPerSecond.toFixed(2)} tokens/s average (${model.measured.samples || 1} run${model.measured.samples === 1 ? "" : "s"})`
-                          : "Not measured"}
+                          ? `${model.measured.tokensPerSecond.toFixed(2)} tokens/s ${tr("average")} (${model.measured.samples || 1} ${model.measured.samples === 1 ? tr("run") : tr("runs")})`
+                          : tr("Not measured")}
                         {model.measured?.backendMode ? ` · ${model.measured.backendMode}` : ""}
                       </span>
-                      <span title="Time from the request to the first visible token, averaged over the runs that measured it.">
-                        <b>First token</b>{" "}
+                      <span title={tr("Time from the request to the first visible token, averaged over the runs that measured it.")}>
+                        <b>{tr("First token")}</b>{" "}
                         {model.measured?.firstTokenMs > 0
-                          ? `${model.measured.firstTokenMs} ms average`
-                          : "Not measured yet"}
+                          ? `${model.measured.firstTokenMs} ms ${tr("average")}`
+                          : tr("Not measured yet")}
                       </span>
                       {Array.isArray(model.measured?.history) && model.measured.history.length > 0 && (
-                        <span className="model-metric-history" title="Newest first. Kept per model on this computer.">
-                          <b>History</b>{" "}
+                        <span className="model-metric-history" title={tr("Newest first. Kept per model on this computer.")}>
+                          <b>{tr("History")}</b>{" "}
                           {model.measured.history.slice(0, 5).map((item) => (
                             `${item.tokensPerSecond.toFixed(1)} tok/s`
                           )).join(" · ")}
@@ -2890,11 +2943,11 @@ function ModelManager({
                         className="m3-btn m3-btn-outlined"
                         onClick={() => handleMeasureModel(filename)}
                         disabled={benchmarkModelId !== null || isBusy}
-                        title="Load this model, run a real 64-token reply, then restore the model that was loaded."
+                        title={tr("Load this model, run a real 64-token reply, then restore the model that was loaded.")}
                       >
                         {benchmarkModelId === filename
-                          ? <><RefreshCw className="progress-spinner" size={13} /> Measuring…</>
-                          : <><FlaskConical size={13} /> Measure on this PC</>}
+                          ? <><RefreshCw className="progress-spinner" size={13} /> {tr("Measuring…")}</>
+                          : <><FlaskConical size={13} /> {tr("Measure on this PC")}</>}
                       </button>
                     </div>
                   )}

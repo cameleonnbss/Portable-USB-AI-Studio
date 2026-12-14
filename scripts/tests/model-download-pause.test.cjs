@@ -193,6 +193,22 @@ test("pause resumes at the same byte, verification passes, and cancel removes th
     await waitFor(async () => !(await request("GET", "/api/download-progress")).data.active);
     assert.equal(fs.existsSync(cancelFinal), false);
     assert.equal(fs.existsSync(cancelPart), false);
+
+    // The disk preflight refuses a file larger than the free space before the
+    // server opens a connection or creates a .part file.
+    const hugeName = "too-big.gguf";
+    const hugeFinal = path.join(root, "app", "llm-models", hugeName);
+    const hugePart = `${hugeFinal}.part`;
+    const huge = await request("POST", "/api/llm/download-model", {
+      url: `http://127.0.0.1:${FILE_PORT}/${hugeName}`,
+      filename: hugeName,
+      sizeBytes: 10 * 1024 ** 4,
+    });
+    assert.equal(huge.status, 507, huge.raw);
+    assert.equal(huge.data.code, "INSUFFICIENT_DISK_SPACE");
+    assert.match(huge.data.error, /Not enough disk space/);
+    assert.equal(fs.existsSync(hugeFinal), false);
+    assert.equal(fs.existsSync(hugePart), false);
   } finally {
     child.kill("SIGTERM");
     await new Promise((resolve) => child.on("exit", resolve));

@@ -57,6 +57,9 @@ const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
 const modelMetrics = require("./model-metrics.cjs");
+const contextWindow = require("./context-window.cjs");
+const hardwareAcceleration = require("./hardware-acceleration.cjs");
+const huggingfaceMetadata = require("./huggingface-metadata.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum, readExpectedChecksum, sha256File } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
@@ -3890,6 +3893,29 @@ function getLlmBackendCandidates() {
   return probe.available;
 }
 
+// One label for the Model Manager and the startup log. It is a description,
+// not a load request: a missing GPU backend always ends as CPU with 0 layers.
+function getLlmHardwareProfile(probe = null) {
+  const backendProbe = probe || getLlmBackendProbe();
+  let gpu = null;
+  try { gpu = getGpuInfo() || null; } catch (_) { gpu = null; }
+  return hardwareAcceleration.describeAcceleration({
+    availableBackends: backendProbe.available || [],
+    selectedBackend: backendProbe.selected || null,
+    gpu,
+    requestedGpuLayers: llmSettings.gpuLayers,
+  });
+}
+
+function contextGuardError(estimatedTokens, contextSize) {
+  return {
+    ok: false,
+    code: "CONTEXT_OVERFLOW",
+    error: `This request needs about ${Math.round(estimatedTokens)} tokens, but the loaded model accepts ${Math.round(contextSize)}. Summarize older messages in Chat before sending.`,
+    details: { estimatedTokens: Math.round(estimatedTokens), contextSize: Math.round(contextSize) },
+  };
+}
+
 function modelHardwareHash() {
   const cpus = os.cpus();
   let gpu = {};
@@ -5468,7 +5494,10 @@ function requestJson(url, payload = null, timeoutMs = 120000) {
         try {
           const jsonBody = JSON.parse(body || "{}");
           if (res.statusCode < 200 || res.statusCode >= 300 || jsonBody.ok === false) {
-            reject(new Error(jsonBody.error || `HTTP ${res.statusCode}`));
+            const message = typeof jsonBody.error === "string"
+              ? jsonBody.error
+              : jsonBody.error?.message || `HTTP ${res.statusCode}`;
+            reject(Object.assign(new Error(message), { statusCode: res.statusCode, details: jsonBody }));
             return;
           }
           resolve(jsonBody);
@@ -7346,6 +7375,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     downloadState.progress = 100;
     downloadState.downloadedBytes = bytes;
     downloadState.error = null;
+    downloadState.code = null;
     downloadState.speed = "Complete";
     downloadState.finishedAt = new Date().toISOString();
     activeDownload = null;
@@ -7374,6 +7404,7 @@ function startModelDownload(url, overrideFilename = null, targetDir = MODELS, ki
     }
     downloadState.active = false;
     downloadState.paused = false;
+    downloadState.code = cancelled ? "DOWNLOAD_CANCELLED" : (err?.code || (isDiskFullError(err) ? "DISK_FULL" : "DOWNLOAD_FAILED"));
     downloadState.error = cancelled
       ? "Download cancelled"
       : isDiskFullError(err)
@@ -11340,6 +11371,7 @@ async function handleRequest(req, res) {
       backendPath: backend?.path || "",
       selectedBackend: probe.selected,
       availableBackends: probe.available,
+      hardware: getLlmHardwareProfile(probe),
     });
   }
 
@@ -11349,7 +11381,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.url === "/api/llm/stats" && req.method === "GET") {
-    return json(res, 200, getLlmRuntimeStats());
+    return json(res, 200, { ...getLlmRuntimeStats(), hardware: getLlmHardwareProfile() });
   }
 
   if (req.url === "/api/llm/model-settings" && req.method === "GET") {
@@ -11895,6 +11927,11 @@ async function doLlmChat(req, res, body, retryCount = 0) {
   try {
     const isStream = body.stream === true;
     const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+    const contextSize = contextWindow.normalizeContextSize(llmSettings.contextSize);
+    const estimatedPrompt = contextWindow.estimateConversationTokens({ messages: rawMessages });
+    if (estimatedPrompt > contextSize - 96) {
+      return json(res, 413, contextGuardError(estimatedPrompt, contextSize));
+    }
     const webAugmentation = await augmentMessagesWithWebSearch(rawMessages, body);
     const requestData = JSON.stringify({
       model: llmSettings.model || "local-model",
@@ -12244,6 +12281,78 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return;
   }
 
+  // POST /api/llm/summarize-context — summarize the old part with the loaded
+  // local model and return a visible summary plus the newest messages.
+  if (req.url === "/api/llm/summarize-context" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    if (!llmReady) return json(res, 409, { ok: false, code: "MODEL_NOT_READY", error: "Load a text model before summarizing the conversation." });
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const systemPrompt = String(body.systemPrompt || "");
+    const contextSize = contextWindow.normalizeContextSize(body.contextSize || llmSettings.contextSize);
+    if (messages.length < 2) return json(res, 400, { ok: false, code: "NOTHING_TO_SUMMARIZE", error: "There are no older messages to summarize yet." });
+    if (messages.length > 400) return json(res, 413, { ok: false, code: "CONTEXT_OVERFLOW", error: "Too many messages to summarize at once." });
+    const plan = contextWindow.buildContextPlan({ messages, systemPrompt, contextSize, threshold: 0.5, reserve: 192 });
+    if (!plan.needsSummary || plan.oldCount === 0) {
+      return json(res, 400, { ok: false, code: "NOTHING_TO_SUMMARIZE", error: "The conversation is still small enough to keep whole." });
+    }
+    try {
+      const summarySystem = "You compress earlier conversation for a local assistant. Keep facts, decisions, constraints, names, numbers, open tasks and useful code. Do not invent. Write in the language of the conversation.";
+      // The summary request itself must fit the loaded context. A long history
+      // is read in pieces; a rolling summary carries the earlier pieces.
+      const chunkBudget = Math.max(96, contextSize - plan.summaryMaxTokens * 2 - 160);
+      const chunks = contextWindow.splitMessagesForSummary(plan.oldMessages, chunkBudget);
+      if (chunks.length === 0) throw new Error("There is no text to summarize. The conversation was not changed.");
+      let summary = "";
+      for (let index = 0; index < chunks.length; index += 1) {
+        const transcript = contextWindow.summaryPrompt(chunks[index]);
+        const userContent = summary
+          ? `Summary of the even earlier messages:\n${summary}\n\nNew messages to add to the summary:\n${transcript}`
+          : transcript;
+        const promptTokens = contextWindow.estimateTextTokens(summarySystem) + contextWindow.estimateTextTokens(userContent);
+        const maxTokens = Math.max(32, Math.min(plan.summaryMaxTokens, contextSize - promptTokens - 64));
+        const completion = await requestJson(`http://127.0.0.1:${PORT_LLM}/v1/chat/completions`, {
+          model: llmSettings.model || "local-model",
+          messages: [
+            { role: "system", content: summarySystem },
+            { role: "user", content: userContent },
+          ],
+          temperature: 0.2,
+          max_tokens: maxTokens,
+          stream: false,
+        }, 180000);
+        summary = String(completion?.choices?.[0]?.message?.content || "").trim();
+        if (!summary) throw new Error("The model returned an empty summary. The conversation was not changed.");
+        if (chunks.length > 1) console.log(`  [context] Summary part ${index + 1}/${chunks.length} done.`);
+      }
+      if (!summary) throw new Error("The model returned an empty summary. The conversation was not changed.");
+      const applied = contextWindow.applyContextSummary({ summary, recentMessages: plan.recentMessages, oldCount: plan.oldCount });
+      const estimatedAfter = contextWindow.estimateConversationTokens({ messages: applied.messages, systemPrompt });
+      if (estimatedAfter > contextSize) {
+        return json(res, 422, {
+          ok: false,
+          code: "SUMMARY_STILL_TOO_LARGE",
+          error: `The summary is still too large for this model (${Math.round(estimatedAfter)} / ${contextSize} tokens). The conversation was not changed.`,
+          details: { estimatedTokens: Math.round(estimatedAfter), contextSize },
+        });
+      }
+      return json(res, 200, {
+        ok: true,
+        summary,
+        messages: applied.messages,
+        notice: applied.notice,
+        summarizedCount: plan.oldCount,
+        recentCount: plan.recentCount,
+        estimatedBefore: plan.estimatedTokens,
+        estimatedAfter: Math.round(estimatedAfter),
+        contextSize,
+      });
+    } catch (err) {
+      console.error("  [api] Context summary failed:", err.message || err);
+      return json(res, 500, { ok: false, code: "SUMMARY_FAILED", error: err.message || "The conversation could not be summarized." });
+    }
+  }
+
   // POST /api/chat/jobs — start an answer that survives a closed tab.
   if (req.url === "/api/chat/jobs" && req.method === "POST") {
     const body = await readJsonBody(req, res);
@@ -12251,6 +12360,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
     const messages = Array.isArray(body.messages) ? body.messages : [];
     if (messages.length === 0) return json(res, 400, { ok: false, error: "A chat message is required." });
+    const jobContextSize = contextWindow.normalizeContextSize(llmSettings.contextSize);
+    const jobEstimated = contextWindow.estimateConversationTokens({ messages });
+    if (jobEstimated > jobContextSize - 96) {
+      return json(res, 413, contextGuardError(jobEstimated, jobContextSize));
+    }
     const conversation = body.conversation && typeof body.conversation === "object" ? body.conversation : {};
     const conversationId = String(body.conversationId || conversation.id || "");
     if (!conversationId) return json(res, 400, { ok: false, error: "A conversation id is required." });
@@ -12770,19 +12884,28 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       const projector = body.projectorUrl && body.projectorFilename
         ? { url: String(body.projectorUrl), filename: path.basename(String(body.projectorFilename)) }
         : await resolveHuggingFaceProjector(directUrl, filename);
-      const sha256 = String(body.sha256 || "").trim().toLowerCase();
+      let sha256 = String(body.sha256 || "").trim().toLowerCase();
       if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) {
         return json(res, 400, { ok: false, error: "sha256 must be a 64-character hexadecimal SHA-256 value." });
       }
-      const sizeBytes = Number(body.sizeBytes) || 0;
+      let sizeBytes = Number(body.sizeBytes) || 0;
       if (sizeBytes < 0) {
         return json(res, 400, { ok: false, error: "sizeBytes must be a positive byte count." });
+      }
+      // Hugging Face gives the LFS SHA-256 and size in HEAD headers. Use them
+      // when the caller did not send a checksum, before a single byte is written.
+      if (huggingfaceMetadata.isHuggingFaceUrl(directUrl) && (!sha256 || sizeBytes <= 0)) {
+        const known = await huggingfaceMetadata.resolveHuggingFaceMetadata(directUrl);
+        if (!sha256 && known.sha256) sha256 = known.sha256;
+        if (sizeBytes <= 0 && known.sizeBytes > 0) sizeBytes = known.sizeBytes;
       }
       startModelDownload(directUrl, filename, LLM_MODELS, "text", { sha256, sizeBytes });
       return json(res, 200, {
         ok: true,
         message: "Text model download started",
         filename,
+        sha256Known: Boolean(sha256),
+        expectedBytes: sizeBytes,
         projectorUrl: projector?.url || "",
         projectorFilename: projector?.filename || "",
       });
@@ -15132,6 +15255,12 @@ serverHost = process.env.STUDIO_HOST || (startupNetwork.enabled ? "0.0.0.0" : "1
 server.listen(PORT_FRONTEND, serverHost, () => {
   console.log(`  [startup] HTTP ready in ${Date.now() - BOOT_STARTED_AT} ms.`);
   if (activeProfile.isolated) console.log(`  [profile] ${activeProfile.id} — conversations, settings and models stay in ${activeProfile.root}`);
+  try {
+    const hardware = getLlmHardwareProfile();
+    console.log(`  [hardware] ${hardware.mode} — ${hardware.reason}`);
+  } catch (err) {
+    console.log(`  [hardware] CPU — detection unavailable: ${err.message || err}`);
+  }
   logListening();
 
   // One small backup per day, three kept. A failure never blocks the studio.

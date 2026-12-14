@@ -116,6 +116,34 @@ test("English mode never returns a French catalog phrase", async () => {
   assert.deepEqual(leaked, []);
 });
 
+test("French is the default and a saved choice still wins", async () => {
+  const { DEFAULT_LANGUAGE, resolveLanguage, phraseFor } = await catalog();
+  assert.equal(DEFAULT_LANGUAGE, "fr");
+  assert.equal(resolveLanguage(undefined), "fr");
+  assert.equal(resolveLanguage(""), "fr");
+  assert.equal(resolveLanguage("xx"), "fr");
+  assert.equal(resolveLanguage("en"), "en");
+  assert.equal(resolveLanguage("fr"), "fr");
+  assert.equal(phraseFor("fr", "Context nearly full"), "Le contexte est presque plein");
+  assert.equal(phraseFor("en", "Context nearly full"), "Context nearly full");
+});
+
+test("the Model Manager and context controls switch labels and errors between French and English", async () => {
+  const { phraseFor } = await catalog();
+  const pairs = [
+    ["Hardware acceleration", "Accélération matérielle"],
+    ["No usable GPU was detected. CPU is used with 0 layers.", "Aucun GPU utilisable détecté. Le CPU est utilisé avec 0 couche."],
+    ["Summarize old messages", "Résumer les anciens messages"],
+    ["The downloaded file is corrupt (SHA-256 mismatch) and was removed. Try again.", "Le fichier téléchargé est corrompu (SHA-256 différent) et a été supprimé. Réessayez."],
+    ["The downloaded file is truncated: its size does not match the expected size. It was removed.", "Le fichier téléchargé est tronqué : sa taille ne correspond pas à la taille attendue. Il a été supprimé."],
+  ];
+  for (const [english, french] of pairs) {
+    assert.equal(phraseFor("en", english), english);
+    assert.equal(phraseFor("fr", english), french);
+    assert.notEqual(phraseFor("fr", english), english);
+  }
+});
+
 test("the primary screens have French entries for their visible actions", async () => {
   const { PHRASES, phraseFor } = await catalog();
   const required = [

@@ -24,6 +24,7 @@ import {
   downloadLlmModel,
   getGenerationMemoryCheck,
   exportLlmConversation,
+  summarizeLlmContext,
 } from "../services/api";
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
@@ -347,6 +348,9 @@ function TextChat({
     completion_tokens: 0,
     total_tokens: 0
   });
+  const [summarizingContext, setSummarizingContext] = useState(false);
+  const [contextNotice, setContextNotice] = useState("");
+  const [contextSummaryBaseline, setContextSummaryBaseline] = useState(null);
 
   useEffect(() => {
     if (setIsLlmLoaded) {
@@ -456,8 +460,37 @@ function TextChat({
   );
   const modelContextLimit = Number(status.settings?.contextSize || textSettings?.contextSize || 4096);
   const draftOverContext = draftTotalTokens > modelContextLimit;
+  const contextNearlyFull = draftTotalTokens >= modelContextLimit * 0.8;
+  const justSummarized = Boolean(messages[0]?.summary) && !input.trim() && attachments.length === 0;
   const conversationModel = resolveChatModel({ chatSettings, status, selectedModel, cloudActive, cloud });
   const currentPresetId = activePresetId(chatSettings);
+
+  const handleSummarizeContext = async () => {
+    if (summarizingContext || isBusy || !activeConversationId || !status.ready) return;
+    setSummarizingContext(true);
+    setContextNotice("");
+    try {
+      const result = await summarizeLlmContext({
+        messages,
+        systemPrompt: resolveSystemPrompt(chatSettings, textSettings?.systemPrompt),
+        contextSize: modelContextLimit,
+      });
+      if (!result.ok) {
+        showAlert({ title: tr("Summary failed"), message: result.error || tr("The conversation was not changed."), danger: true });
+        return;
+      }
+      setMessages(result.messages);
+      saveChatState(activeConversationId, result.messages, conversationModel);
+      setVisibleStart(0);
+      setTokenUsage({ prompt_tokens: result.estimatedAfter || 0, completion_tokens: 0, total_tokens: result.estimatedAfter || 0 });
+      setContextSummaryBaseline({ id: activeConversationId, tokens: Number(result.estimatedAfter) || 0 });
+      setContextNotice(`${result.summarizedCount} ${result.summarizedCount === 1 ? tr("older message summarized") : tr("older messages summarized")}. ${tr("The summary stays in this conversation.")}`);
+    } catch (err) {
+      showAlert({ title: tr("Summary failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setSummarizingContext(false);
+    }
+  };
 
   useEffect(() => {
     chatSettingsRef.current = chatSettings;
@@ -2457,7 +2490,7 @@ function TextChat({
               disabled={messages.length === 0}
             >
               <Trash2 size={14} />
-              <span>Clear</span>
+              <span>{tr("Clear")}</span>
             </button>
           </div>
         </div>
@@ -2484,9 +2517,9 @@ function TextChat({
             title="System instructions, temperature, reply length and local model for this conversation"
           >
             <SlidersHorizontal size={14} />
-            <span>Instructions &amp; settings</span>
+            <span>{tr("Instructions & settings")}</span>
             {chatSettings.systemPrompt.trim() && (
-              <span className="chat-settings-badge">Instruction active</span>
+                                    <span className="chat-settings-badge">{tr("Instruction active")}</span>
             )}
             <span className="chat-settings-summary">
               temp {chatSettings.temperature.toFixed(1)} · top_p {chatSettings.topP.toFixed(2)} · {chatSettings.maxTokens.toLocaleString()} tokens
@@ -2758,7 +2791,7 @@ function TextChat({
                     <Bot size={30} />
                   </div>
                   <h3>{tr("Local AI Chat")}</h3>
-                  <p>Your private, offline AI assistant. Choose a GGUF model above and start a conversation — everything stays on your machine.</p>
+                  <p>{tr("Your private, offline AI assistant. Choose a GGUF model above and start a conversation — everything stays on your machine.")}</p>
                   {status.ready && (
                     <div className="chat-suggestions">
                       {[
@@ -2822,8 +2855,14 @@ function TextChat({
                     {/* Bubble + stats */}
                     <div className="chat-bubble-wrap">
                       <span className="chat-sender-label">
-                        {message.role === "user" ? "You" : (message.generationStats?.cloud || cloudActive) ? "Cloud AI" : "Local AI"}
+                        {message.summary ? tr("Context summary") : message.role === "user" ? "You" : (message.generationStats?.cloud || cloudActive) ? "Cloud AI" : "Local AI"}
                       </span>
+                      {message.summary && (
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "6px", fontSize: "0.74rem", fontWeight: 700, color: "var(--md-sys-color-primary)" }}>
+                          <BookOpen size={13} />
+                          <span>{message.summarizedCount || 0} {message.summarizedCount === 1 ? tr("older message summarized") : tr("older messages summarized")}</span>
+                        </div>
+                      )}
                       {message.role === "user" && <AttachmentBadges attachments={message.attachments} />}
                       {message.role === "assistant" && displayReasoning && deepThinkEnabled && (
                         <ThinkingBlock
@@ -2939,7 +2978,7 @@ function TextChat({
                               <span>Edit</span>
                             </button>
                           )}
-                          {message.role === "assistant" && !isBusy && regenerationPlan(messages, index) && (
+                          {message.role === "assistant" && !message.summary && !isBusy && regenerationPlan(messages, index) && (
                             <button
                               type="button"
                               className="chat-copy-btn"
@@ -3072,6 +3111,50 @@ function TextChat({
             </div>
           )}
 
+          {status.ready && !cloudActive && contextNearlyFull && messages.length > 1 && !justSummarized && activeConversationId && !(
+            contextSummaryBaseline?.id === activeConversationId
+            && draftTotalTokens <= contextSummaryBaseline.tokens + 64
+          ) && (
+            <div role="status" style={{
+              display: "flex", alignItems: "flex-start", gap: "10px", marginBottom: "8px", flexWrap: "wrap",
+              padding: "9px 11px", borderRadius: "9px", fontSize: "0.78rem", lineHeight: 1.4,
+              background: "var(--md-sys-color-secondary-container)", color: "var(--md-sys-color-on-secondary-container)",
+            }}>
+              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+                <strong>{tr("Context nearly full")}</strong>
+                <div>
+                  {draftTotalTokens.toLocaleString()} / {modelContextLimit.toLocaleString()} tokens.{" "}
+                  {tr("The oldest messages can be summarized into one visible summary. Recent messages stay.")}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="m3-btn m3-btn-filled"
+                onClick={handleSummarizeContext}
+                disabled={summarizingContext || isBusy}
+                style={{ height: 32, display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}
+              >
+                {summarizingContext ? <LoaderCircle size={14} className="progress-spinner" /> : <BookOpen size={14} />}
+                {summarizingContext ? tr("Summarizing…") : tr("Summarize old messages")}
+              </button>
+            </div>
+          )}
+
+          {contextNotice && (
+            <div role="status" style={{
+              display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px",
+              padding: "7px 10px", borderRadius: "8px", fontSize: "0.76rem",
+              background: "var(--md-sys-color-success-container, var(--md-sys-color-surface-variant))",
+              color: "var(--md-sys-color-on-surface)",
+            }}>
+              <Check size={14} />
+              <span style={{ flex: 1 }}>{contextNotice}</span>
+              <button type="button" onClick={() => setContextNotice("")} aria-label={tr("Dismiss")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", display: "flex" }}>
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
           {draftOverContext && (
             <div role="alert" style={{
               display: "flex", alignItems: "flex-start", gap: "8px", marginBottom: "8px",
@@ -3080,7 +3163,7 @@ function TextChat({
             }}>
               <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
               <span>
-                This message needs about <b>{draftTotalTokens.toLocaleString()} tokens</b>, but the loaded model accepts <b>{modelContextLimit.toLocaleString()}</b>. Remove a file or shorten the text before sending.
+                {tr("This message needs about")} <b>{draftTotalTokens.toLocaleString()} tokens</b>, {tr("but the loaded model accepts")} <b>{modelContextLimit.toLocaleString()}</b>. {tr("Remove a file or shorten the text before sending.")}
               </span>
             </div>
           )}
@@ -3100,7 +3183,7 @@ function TextChat({
                     handleSend();
                   }
                 }}
-                placeholder={editingIndex !== null ? "Edit your message, then press Enter..." : cloudActive ? "Message the API model... (Shift+Enter for new line)" : status.ready ? "Message your local model... (Shift+Enter for new line)" : "Type your first message - the studio will help you choose a model..."}
+                placeholder={editingIndex !== null ? tr("Edit your message, then press Enter...") : cloudActive ? tr("Message the API model... (Shift+Enter for new line)") : status.ready ? tr("Message your local model... (Shift+Enter for new line)") : tr("Type your first message - the studio will help you choose a model...")}
                 disabled={isBusy}
                 rows={1}
               />
@@ -3224,10 +3307,10 @@ function TextChat({
             <span>Enter sends · Shift+Enter new line · Ctrl+K search · Esc stops · Files: max {ATTACHMENT_LIMITS.maxFiles} · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} each · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total</span>
             {status.ready && (
               <span
-                style={{ fontWeight: 700, color: draftOverContext ? "var(--md-sys-color-error)" : "var(--md-sys-color-outline)" }}
-                title="Estimated from the draft, the files, the system prompt and the conversation. About 4 characters per token."
+                style={{ fontWeight: 700, color: draftOverContext ? "var(--md-sys-color-error)" : contextNearlyFull ? "#b26a00" : "var(--md-sys-color-outline)" }}
+                title={tr("Estimated from the draft, the files, the system prompt and the conversation. About 4 characters per token.")}
               >
-                ≈ {draftMessageTokens.toLocaleString()} msg · {draftTotalTokens.toLocaleString()} / {modelContextLimit.toLocaleString()} ctx tokens
+                {draftTotalTokens.toLocaleString()} / {modelContextLimit.toLocaleString()} tokens
               </span>
             )}
           </div>

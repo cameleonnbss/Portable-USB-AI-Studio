@@ -7,25 +7,26 @@
 
 import { useEffect, useState } from "react";
 import {
+  DEFAULT_LANGUAGE,
   DICT,
   LANGUAGES,
   hasLanguage,
   languageIds,
   phraseFor,
+  resolveLanguage,
   translateFor,
 } from "./catalog.mjs";
 
-export { LANGUAGES, hasLanguage, languageIds };
+export { DEFAULT_LANGUAGE, LANGUAGES, hasLanguage, languageIds };
 
 const listeners = new Set();
 
+/** French on a fresh install. Only an explicit saved choice changes it. */
 export function currentLanguage() {
   try {
-    const saved = localStorage.getItem("ui_language");
-    if (saved && DICT[saved]) return saved;
-  } catch (err) { /* private mode: fall through to the browser language */ }
-  const browser = String((typeof navigator !== "undefined" && navigator.language) || "en").slice(0, 2).toLowerCase();
-  return DICT[browser] ? browser : "en";
+    return resolveLanguage(localStorage.getItem("ui_language"));
+  } catch (err) { /* private mode: use the default */ }
+  return DEFAULT_LANGUAGE;
 }
 
 export function setLanguage(id) {

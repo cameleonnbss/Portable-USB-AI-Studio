@@ -62,6 +62,20 @@ test("the first steps choice survives a new module instance", () => {
   }
 });
 
+test("the language choice survives a real module restart", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-ui-"));
+  try {
+    ui.writeUiSettings(root, { language: "en" });
+    delete require.cache[require.resolve("../server/ui-settings.cjs")];
+    const restarted = require("../server/ui-settings.cjs");
+    assert.equal(restarted.readUiSettings(root).language, "en");
+    restarted.writeUiSettings(root, { language: "fr" });
+    assert.equal(restarted.readUiSettings(root).language, "fr");
+  } finally {
+    cleanup(root);
+  }
+});
+
 test("unknown keys are dropped and out-of-range values are clamped", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-ui-"));
   try {

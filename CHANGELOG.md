@@ -4,6 +4,51 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.74.0] — 2026-12-14
+
+### A full context is explained, not silently cut
+
+- **The token meter now compares the real conversation with the loaded window.**
+  The composer shows `3 730 / 2 048 tokens`, built from the system prompt, the
+  history, the attachment text and the draft. From 80 % it shows a visible
+  warning and a **Summarize old messages** button; a message already too large
+  keeps its red warning. The server also refuses a prompt over the window with
+  HTTP 413 and the exact counts, so llama.cpp can no longer truncate a prompt
+  in silence. Tests: a simulated 40-message conversation beyond the limit
+  selects old messages, keeps the recent ones and returns a visible notice.
+- **The summary is kept and the recent messages stay.** The loaded local model
+  reads the old part in chunks that fit its own window, carries a rolling
+  summary, and the interface stores one labelled **Context summary** message
+  with the number of messages it replaced. A real test on this CPU with 20
+  messages at a 2 048-token window summarized **15 messages**, kept **5 recent
+  messages**, reduced the estimate from **3 730 to 1 727 tokens**, and the
+  summary survived in `app/chat-history`. A 5 000-token job was refused before
+  generation with code `CONTEXT_OVERFLOW`.
+- **Hardware is chosen once at startup and shown.** The server probes the
+  installed llama.cpp backends and the GPU, logs `[hardware] CPU — …` on this
+  machine, and exposes `hardware` in `/api/llm/status` and `/api/llm/stats`.
+  The Model Manager shows **CPU/GPU**, offloaded layers and the reason. No
+  usable GPU backend is installed here, so the real path is **CPU with 0
+  layers**, reported without error. A real 0.5B Q4 generation measured
+  **63.73 tokens/s** (9 tokens in 379 ms, 33 prompt tokens). GPU throughput
+  could not be measured because only the CPU llama.cpp backend is installed.
+- **Known SHA-256 values come from Hugging Face before the first byte.** The
+  server reads `x-linked-etag` and `x-linked-size` on the `/resolve/` redirect;
+  it deliberately ignores the CDN `etag`, which is not the LFS SHA-256. The
+  three recommended files were checked against Hugging Face and their known
+  hashes confirmed. A corrupt or truncated file is deleted after verification,
+  and the disk preflight returns HTTP 507 before creating a `.part` file.
+  Tests: healthy accepted, truncated refused by size, wrong SHA refused, and a
+  10 TB request blocked before download.
+- **French is the default, and the choice is remembered.** A fresh install
+  starts in French; an explicit choice is stored in the browser and in
+  `app/config/ui-settings.json`. The new context controls, hardware labels,
+  download statuses and SHA/size/disk errors use the same `tr()` catalog. Tests
+  switch labels and errors between French and English and read the language
+  back after a module restart.
+- **634 tests pass**, including 19 new tests for the context window, hardware
+  fallback, Hugging Face headers, download safety and language persistence.
+
 ## [1.73.0] — 2026-12-14
 
 ### Measured speed, a 3B model, and no lost words after a crash

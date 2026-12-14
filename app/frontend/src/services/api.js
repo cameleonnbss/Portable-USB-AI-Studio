@@ -623,6 +623,23 @@ export async function getLlmStats() {
   return await readJsonResponse(res, "The local server returned invalid text runtime stats.");
 }
 
+/** Ask the loaded local model to turn the old part of a conversation into one
+ * visible summary. The server returns the summary and the recent messages. */
+export async function summarizeLlmContext({ messages, systemPrompt = "", contextSize = 0 }) {
+  try {
+    const res = await fetch("/api/llm/summarize-context", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, systemPrompt, contextSize }),
+    });
+    const data = await readJsonResponse(res, "The local server returned an invalid context summary.");
+    if (!res.ok) throw Object.assign(new Error(data.error || "The conversation could not be summarized."), data);
+    return data;
+  } catch (err) {
+    return { ok: false, error: err.message || String(err), code: err.code || "SUMMARY_FAILED", details: err.details || null };
+  }
+}
+
 export async function benchmarkLlm(model, options = {}) {
   const res = await fetch("/api/llm/benchmark", {
     method: "POST",
