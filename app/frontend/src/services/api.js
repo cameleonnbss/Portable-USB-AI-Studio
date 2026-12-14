@@ -65,6 +65,9 @@ export function normalizeModel(model) {
     backendType: model?.backendType || "",
     resolution: model?.resolution || "",
     isProjector: Boolean(model?.isProjector),
+    sha256: String(model?.sha256 || ""),
+    addedAt: model?.addedAt || null,
+    usedBy: Array.isArray(model?.usedBy) ? model.usedBy : [],
     measured: model?.measured && typeof model.measured === "object"
       ? {
         tokensPerSecond: Number(model.measured.tokensPerSecond) || 0,
@@ -1279,13 +1282,20 @@ export async function importLlmModel(file, onProgress, signal) {
   return await uploadModelFileToEndpoint(file, "/api/llm/import-model", onProgress, signal);
 }
 
-export async function deleteLlmModel(filename) {
+export async function deleteLlmModel(filename, force = false) {
   const res = await fetch("/api/llm/delete-model", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ filename }),
+    body: JSON.stringify({ filename, force: force === true }),
   });
-  return await readJsonResponse(res, "The local server returned an invalid text model delete response.");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || "Could not delete the text model.");
+    err.code = data.code || "DELETE_FAILED";
+    err.usedBy = Array.isArray(data.usedBy) ? data.usedBy : [];
+    throw err;
+  }
+  return data;
 }
 
 export async function getSpeechStatus() {

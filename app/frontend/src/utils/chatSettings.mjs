@@ -65,6 +65,12 @@ export function isDefaultChatSettings(value) {
     && settings.model === "";
 }
 
+/** The model an answer must name: cloud model, conversation choice, loaded model. */
+export function resolveChatModel({ chatSettings, status, selectedModel, cloudActive, cloud } = {}) {
+  if (cloudActive) return `cloud:${cloud?.model || ""}`;
+  return chatSettings?.model || status?.settings?.model || selectedModel || "";
+}
+
 /** The instruction actually sent: conversation prompt, then global, then default. */
 export function resolveSystemPrompt(chatSettings, globalPrompt = "", fallback = "You are a helpful local AI assistant.") {
   const own = String(chatSettings?.systemPrompt ?? "").trim();

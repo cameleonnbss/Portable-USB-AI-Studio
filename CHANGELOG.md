@@ -4,6 +4,39 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.70.0] — 2026-12-14
+
+### Own your model library, from the browser
+
+- **Import a `.gguf` from the browser.** *Import a file* writes the model into
+  `models/` (the same `app/llm-models/` folder the studio loads from) and hashes
+  it with SHA-256 while it copies. Too large for the key: the message names the
+  needed size and the free size, and no partial file stays. Same bytes under a
+  new name: refused as a duplicate, with the existing name. Test: a real 2 MB
+  upload, byte-for-byte compare, stored sidecar hash, then a second upload under
+  another name answered 409 `DUPLICATE_MODEL` with no `.part` left. A declared
+  50 GB upload is refused 507 with the needed and free sizes, and no file is created.
+- **The list proves what is on the key.** Each owned model shows its name, size,
+  SHA-256, date added, and the conversations that use it. Delete asks for
+  confirmation; a model used by a conversation gets a second, explicit warning.
+  The server also refuses it with 409 `MODEL_IN_USE` unless the request forces
+  it. Test: a saved conversation blocks the delete, force deletes the file and
+  its sidecar, and the fresh disk reading shows the bytes freed.
+- **Switch models from the chat header.** The picker unloads the current model,
+  loads the chosen one, and shows *Loading…* then *Ready*. The choice is saved in
+  the conversation, so its next answer names the new model; its temperature and
+  top P stay as they were. Test: two fake models, switch from A to B, and the
+  next answer snapshot carries B.
+- **Three generation presets.** *Creative* (1.15 / 0.98), *Balanced* (0.70 /
+  0.95) and *Precise* (0.25 / 0.50) each show their values before the click and
+  set temperature and top P together. A manual slider change clears the active
+  mark. Test: apply each preset, check both values and the mark, then move one
+  slider and check that no preset is active.
+- **Model Manager, glass pass.** A library header shows the number of models,
+  their total size and how many have a SHA-256 record; model cards and the import
+  drop zone get the translucent, teal-lit surface. Screenshots before and after
+  are in `shots/`.
+
 ## [1.69.0] — 2026-12-14
 
 ### Take the answer back, and keep working when the server stops

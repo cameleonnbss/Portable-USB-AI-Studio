@@ -58,10 +58,10 @@ function windowsDiskSpace(target) {
 }
 
 /** Free and total bytes, or null when the platform cannot answer. */
-function systemDiskSpace(target) {
+function systemDiskSpace(target, { fresh = false } = {}) {
   const key = String(target || ".");
   const cached = spaceCache.get(key);
-  if (cached && Date.now() - cached.at < SPACE_CACHE_MS) return cached.value;
+  if (!fresh && cached && Date.now() - cached.at < SPACE_CACHE_MS) return cached.value;
   let value = null;
   try {
     if (typeof fs.statfsSync === "function") {

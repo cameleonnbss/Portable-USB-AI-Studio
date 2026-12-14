@@ -43,7 +43,7 @@ const videoCatalog = require("./video-catalog.cjs");
 const videoRender = require("./video-render.cjs");
 const motionRender = require("./motion-render.cjs");
 const { downloadWithResume, fileSize } = require("./resumable-download.cjs");
-const { planDownloadSpace, diskSpaceError, buildStorageReport, formatDiskBytes: formatDiskSpaceBytes } = require("./disk-space.cjs");
+const { planDownloadSpace, diskSpaceError, buildStorageReport, systemDiskSpace, formatDiskBytes: formatDiskSpaceBytes } = require("./disk-space.cjs");
 const atomicStore = require("./atomic-store.cjs");
 const conversationSearch = require("./conversation-search.cjs");
 const chatExport = require("./chat-export.cjs");
@@ -56,7 +56,7 @@ const guidedModelsLib = require("./guided-models.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
-const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum } = require("./model-verify.cjs");
+const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum, readExpectedChecksum, sha256File } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
 const networkSecurity = require("./network-security.cjs");
@@ -3892,9 +3892,49 @@ function readProcessRssBytes(pid) {
   }
 }
 
+function freshDiskFor(target) {
+  const space = systemDiskSpace(target, { fresh: true });
+  if (!space) return diskSpaceFor(target);
+  return {
+    freeBytes: Math.max(0, space.free),
+    totalBytes: Math.max(0, space.total),
+    usedBytes: Math.max(0, space.total - space.free),
+  };
+}
+
+// Which saved conversation uses which model. One scan serves the whole list.
+function buildModelUsageIndex() {
+  const index = new Map();
+  let conversations = [];
+  try { conversations = listChatConversations(); } catch (_) { conversations = []; }
+  for (const conversation of conversations) {
+    const names = new Set();
+    if (conversation.model) names.add(String(conversation.model));
+    if (conversation.chatSettings?.model) names.add(String(conversation.chatSettings.model));
+    for (const message of Array.isArray(conversation.messages) ? conversation.messages : []) {
+      if (message?.model) names.add(String(message.model));
+    }
+    for (const filename of names) {
+      if (!index.has(filename)) index.set(filename, []);
+      index.get(filename).push({
+        id: conversation.id,
+        title: conversation.title || "Untitled conversation",
+        lastUsedAt: Number(conversation.timestamp) || null,
+      });
+    }
+  }
+  for (const list of index.values()) list.sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+  return index;
+}
+
+function modelUsageFor(filename) {
+  return buildModelUsageIndex().get(String(filename || "")) || [];
+}
+
 function getLlmModels() {
   try {
     const hardwareHash = modelHardwareHash();
+    const usage = buildModelUsageIndex();
     const latestMeasured = new Map();
     const benchmarks = getPersistedLlmBenchmarks();
     for (const item of Array.isArray(benchmarks.results) ? benchmarks.results : []) {
@@ -3905,14 +3945,21 @@ function getLlmModels() {
     return fs.readdirSync(LLM_MODELS)
       .filter((filename) => filename.toLowerCase().endsWith(".gguf"))
       .map((filename) => {
-        const stats = fs.statSync(path.join(LLM_MODELS, filename));
+        const fullPath = path.join(LLM_MODELS, filename);
+        const stats = fs.statSync(fullPath);
         const lower = filename.toLowerCase();
         const measured = latestMeasured.get(filename);
+        const checksum = readExpectedChecksum(fullPath);
         return {
           filename,
           name: filename,
           sizeBytes: stats.size,
           size: formatBytes(stats.size),
+          sha256: checksum?.sha256 || "",
+          addedAt: checksum?.verifiedAt || (stats.birthtime && stats.birthtime.getTime() > 0
+            ? stats.birthtime.toISOString()
+            : stats.mtime.toISOString()),
+          usedBy: usage.get(filename) || [],
           format: "GGUF",
           isProjector: lower.includes("mmproj"),
           measured: measured ? {
@@ -8149,7 +8196,127 @@ function deleteGeneratedOutputs(outputs = []) {
   return deleted;
 }
 
+// A file from the user's computer is written once, hashed while it arrives,
+// checked against the free space and against the other files, then renamed.
+async function importTextModelUpload(req, filename, targetDir) {
+  const safeFilename = path.basename(String(filename || ""));
+  if (!safeFilename || !safeFilename.toLowerCase().endsWith(".gguf")) {
+    const err = new Error("The file must end with .gguf");
+    err.statusCode = 400;
+    throw err;
+  }
+  const expectedBytes = Number(req.headers["content-length"]);
+  if (!Number.isFinite(expectedBytes) || expectedBytes <= 0) {
+    const err = new Error("The browser did not send the file size. Try the import again.");
+    err.statusCode = 411;
+    throw err;
+  }
+  const destPath = path.join(targetDir, safeFilename);
+  const freeBytes = systemDiskSpace(targetDir, { fresh: true })?.free;
+  const plan = planDownloadSpace({ fileBytes: expectedBytes, freeBytes, headroomBytes: 0 });
+  if (!plan.enough) {
+    req.resume();
+    const err = new Error(
+      `Not enough space for ${safeFilename}: ${formatBytes(expectedBytes)} needed, but only ` +
+      `${formatBytes(plan.freeBytes)} is free. Delete an unused model in Model Manager or free space ` +
+      `on the USB key, then try again. No file was kept.`
+    );
+    err.code = "INSUFFICIENT_DISK_SPACE";
+    err.statusCode = 507;
+    err.details = { filename: safeFilename, neededBytes: expectedBytes, freeBytes: plan.freeBytes };
+    throw err;
+  }
+
+  return await new Promise((resolve, reject) => {
+    const tempPath = `${destPath}.part-${process.pid}-${Date.now()}`;
+    const out = fs.createWriteStream(tempPath, { flags: "wx" });
+    const hash = crypto.createHash("sha256");
+    let receivedBytes = 0;
+    let finished = false;
+
+    const cleanup = () => {
+      if (finished) return;
+      finished = true;
+      out.destroy();
+      try { fs.unlinkSync(tempPath); } catch (_) {}
+    };
+    const fail = (err) => {
+      cleanup();
+      reject(err);
+    };
+
+    req.on("data", (chunk) => {
+      receivedBytes += chunk.length;
+      hash.update(chunk);
+    });
+    req.on("error", fail);
+    req.on("aborted", () => fail(Object.assign(new Error("Import cancelled by user"), { code: "IMPORT_ABORTED" })));
+    req.pipe(out);
+    out.on("error", fail);
+    out.on("finish", async () => {
+      if (finished) return;
+      if (receivedBytes !== expectedBytes) {
+        fail(Object.assign(new Error(
+          `The upload stopped at ${formatBytes(receivedBytes)} of ${formatBytes(expectedBytes)}. No file was kept.`
+        ), { statusCode: 400, code: "INCOMPLETE_UPLOAD" }));
+        return;
+      }
+      try {
+        const sha256 = hash.digest("hex");
+
+        // Same bytes under another name: do not keep a second copy.
+        let duplicate = "";
+        for (const name of fs.readdirSync(targetDir)) {
+          if (!name.toLowerCase().endsWith(".gguf") || path.join(targetDir, name) === tempPath) continue;
+          const otherPath = path.join(targetDir, name);
+          let stat;
+          try { stat = fs.statSync(otherPath); } catch (_) { continue; }
+          if (!stat.isFile() || stat.size !== receivedBytes) continue;
+          const known = readExpectedChecksum(otherPath)?.sha256;
+          const otherHash = known || await sha256File(otherPath);
+          if (otherHash === sha256) { duplicate = name; break; }
+        }
+        if (duplicate) {
+          fs.unlinkSync(tempPath);
+          finished = true;
+          const err = new Error(`This file is already in your library as "${duplicate}". Nothing was copied.`);
+          err.code = "DUPLICATE_MODEL";
+          err.statusCode = 409;
+          err.details = { filename: duplicate, sha256, sizeBytes: receivedBytes };
+          reject(err);
+          return;
+        }
+        if (fs.existsSync(destPath)) {
+          fs.unlinkSync(tempPath);
+          finished = true;
+          const err = new Error(`A different model named "${safeFilename}" already exists. Delete it first, or rename the new file.`);
+          err.statusCode = 409;
+          reject(err);
+          return;
+        }
+        finished = true;
+        fs.renameSync(tempPath, destPath);
+        writeExpectedChecksum(destPath, { sha256, sizeBytes: receivedBytes, source: "import" });
+        console.log(`  [api] Imported model file: ${safeFilename} (SHA-256 ${sha256.slice(0, 12)}…)`);
+        resolve({
+          filename: safeFilename,
+          name: safeFilename,
+          sizeBytes: receivedBytes,
+          size: formatBytes(receivedBytes),
+          sha256,
+          addedAt: new Date().toISOString(),
+          format: "GGUF",
+        });
+      } catch (err) {
+        try { fs.unlinkSync(tempPath); } catch (_) {}
+        reject(err);
+      }
+    });
+  });
+}
+
 function streamModelUpload(req, filename, targetDir = MODELS, mode = "image") {
+  if (mode === "text") return importTextModelUpload(req, filename, targetDir);
   return new Promise((resolve, reject) => {
     const safeFilename = path.basename(filename || "");
     const lowerName = safeFilename.toLowerCase();
@@ -12870,7 +13037,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 200, { ok: true, message: `Imported ${result.filename}`, model: result });
     } catch (err) {
       console.error("  [api] Failed to import text model:", err);
-      return json(res, 500, { ok: false, error: err.message });
+      return json(res, err.statusCode || 500, { ok: false, error: err.message, code: err.code || "IMPORT_FAILED", ...(err.details || {}) });
     }
   }
 
@@ -12882,13 +13049,23 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (!filename || !pathInside(modelPath, LLM_MODELS)) {
       return json(res, 400, { ok: false, error: "Invalid filename" });
     }
+    const usedBy = modelUsageFor(filename);
+    if (usedBy.length > 0 && body.force !== true) {
+      return json(res, 409, {
+        ok: false,
+        code: "MODEL_IN_USE",
+        error: `"${filename}" is used by ${usedBy.length} conversation${usedBy.length === 1 ? "" : "s"}: ${usedBy.slice(0, 3).map((item) => item.title).join(", ")}${usedBy.length > 3 ? "…" : ""}. Delete it anyway? Those conversations will keep their text but cannot use this model again.`,
+        usedBy,
+      });
+    }
     if (llmSettings.model === filename && llmProc) await killLlm();
     try {
       const sizeBytes = fs.statSync(modelPath).size;
-      const diskBefore = diskSpaceFor(LLM_MODELS);
+      const diskBefore = freshDiskFor(LLM_MODELS);
       fs.unlinkSync(modelPath);
-      const diskAfter = diskSpaceFor(LLM_MODELS);
-      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter });
+      try { fs.unlinkSync(`${modelPath}.sha256.json`); } catch (_) {}
+      const diskAfter = freshDiskFor(LLM_MODELS);
+      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter, usedBy });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, {
         ok: false,

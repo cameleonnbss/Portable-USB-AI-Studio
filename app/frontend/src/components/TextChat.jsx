@@ -51,6 +51,7 @@ import {
   isDefaultChatSettings,
   resolveSystemPrompt,
   sanitizeChatSettings,
+  resolveChatModel,
 } from "../utils/chatSettings.mjs";
 import {
   addPrompt,
@@ -64,6 +65,7 @@ import {
 } from "../utils/promptLibrary.mjs";
 
 import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail } from "../utils/chatActions.mjs";
+import { GENERATION_PRESETS, activePresetId, applyGenerationPreset, presetPreview } from "../utils/generationPresets.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -443,9 +445,8 @@ function TextChat({
   );
   const modelContextLimit = Number(status.settings?.contextSize || textSettings?.contextSize || 4096);
   const draftOverContext = draftTotalTokens > modelContextLimit;
-  const conversationModel = cloudActive
-    ? `cloud:${cloud.model || ""}`
-    : (chatSettings.model || status.settings?.model || selectedModel || "");
+  const conversationModel = resolveChatModel({ chatSettings, status, selectedModel, cloudActive, cloud });
+  const currentPresetId = activePresetId(chatSettings);
 
   useEffect(() => {
     chatSettingsRef.current = chatSettings;
@@ -1277,6 +1278,7 @@ function TextChat({
           await stopLlm();
           setStatus((prev) => ({ ...prev, ready: false, running: false }));
           setSelectedModel("");
+          applyChatSettings({ model: "" }, { persist: Boolean(activeConversationId) });
           setMessages([]);
           setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
         } catch (err) {
@@ -1290,6 +1292,8 @@ function TextChat({
 
     setSelectedModel(filename);
     localStorage.setItem("selectedLlmModel", filename);
+    // The model belongs to this conversation now, so the next answer names it.
+    applyChatSettings({ model: filename }, { persist: Boolean(activeConversationId) });
     setIsBusy(true);
     setLoadingModel(filename);
     try {
@@ -2204,7 +2208,13 @@ function TextChat({
                 title="Select GGUF Model"
               >
                 <span className="chat-model-select-label">
-                  {cloudActive ? `Cloud · ${cloud.model || "API"}` : selectedModel ? selectedModel : "No model loaded (Select GGUF)"}
+                  {cloudActive
+                    ? `Cloud · ${cloud.model || "API"}`
+                    : loadingModel
+                      ? `Loading ${loadingModel}…`
+                      : selectedModel
+                        ? selectedModel
+                        : "No model loaded (Select GGUF)"}
                 </span>
                 <ChevronDown size={14} className={`chat-model-select-arrow ${showModelMenu ? "open" : ""}`} />
               </button>
@@ -2241,6 +2251,17 @@ function TextChat({
                 </div>
               )}
             </div>
+            {!cloudActive && (
+              <span
+                className={`chat-model-state ${loadingModel ? "loading" : status.ready ? "ready" : "offline"}`}
+                role="status"
+                aria-live="polite"
+                title={loadingModel ? "The model is loading" : status.ready ? "The model is ready" : "No text model is loaded"}
+              >
+                <span className="chat-model-state-dot" />
+                {loadingModel ? tr("Loading…") : status.ready ? tr("Ready") : tr("Not loaded")}
+              </span>
+            )}
             {cloudActive && (
               <button
                 className="m3-btn m3-btn-outlined"
@@ -2503,6 +2524,27 @@ function TextChat({
 
                 <div>
                   <div className="chat-settings-label">Reply behaviour</div>
+                  <div className="chat-preset-row" role="group" aria-label={tr("Generation presets")}>
+                    {GENERATION_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`chat-preset ${currentPresetId === preset.id ? "active" : ""}`}
+                        aria-pressed={currentPresetId === preset.id}
+                        title={`${tr(preset.description)} ${presetPreview(preset)}`}
+                        onClick={() => {
+                          const next = applyGenerationPreset(chatSettingsRef.current, preset.id);
+                          if (next) applyChatSettings({ temperature: next.temperature, topP: next.topP });
+                        }}
+                      >
+                        <b>{tr(preset.label)}</b>
+                        <span>{presetPreview(preset)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="chat-settings-help">
+                    {tr("Press one preset to set temperature and top P together. The values above are the preview; changing a slider removes the active mark.")}
+                  </div>
                   <div className="chat-settings-field">
                     <div className="chat-settings-field-head">
                       <label htmlFor="chat-temperature">Temperature</label>

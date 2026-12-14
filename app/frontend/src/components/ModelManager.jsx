@@ -783,6 +783,7 @@ function ModelManager({
   const [hfImportTasks, setHfImportTasks] = useState([]);
   const hfImportActiveRef = React.useRef(false);
   const [importAbortController, setImportAbortController] = useState(null);
+  const [importReport, setImportReport] = useState(null);
   const [isUnloading, setIsUnloading] = useState(false);
   const [unloadProgress, setUnloadProgress] = useState({ progress: 0, phase: "" });
   const [pendingLoadModel, setPendingLoadModel] = useState(null);
@@ -2250,28 +2251,28 @@ function ModelManager({
     }
   };
 
-  const handleDeleteModel = async (filename) => {
+  const deleteModelWithWarning = async (filename) => {
     const target = displayedLocalModels.find((model) => model.filename === filename);
     const sizeBytes = Number(target?.sizeBytes) || 0;
-    if (await showConfirm({
-      title: "Delete Model?",
-      message: `Delete "${filename}" (${formatBytes(sizeBytes)}) from your drive? This frees that real size on disk.`,
-      confirmLabel: "Delete",
+    const usedBy = Array.isArray(target?.usedBy) ? target.usedBy : [];
+    const warning = usedBy.length > 0
+      ? `\n\nWarning: ${usedBy.length} conversation${usedBy.length === 1 ? "" : "s"} used this model: ${usedBy.slice(0, 3).map((item) => item.title).join(", ")}${usedBy.length > 3 ? "…" : ""}. Their text stays, but they cannot use this model again.`
+      : "";
+    if (!(await showConfirm({
+      title: usedBy.length > 0 ? "Delete a model in use?" : "Delete Model?",
+      message: `Delete "${filename}" (${formatBytes(sizeBytes)}) from your drive? This frees that real size on disk.${warning}`,
+      confirmLabel: usedBy.length > 0 ? "Delete anyway" : "Delete",
       danger: true,
-    })) {
-      try {
-        let result = null;
-        if (activeModelType === "image") {
-          result = await deleteModel(filename);
-          if (activeModel === filename) {
-            await handleUnloadModel();
-          }
-        } else if (activeModelType === "text") {
-          result = await deleteLlmModel(filename);
-          if (activeLlmModel === filename) {
-            await handleUnloadModel();
-          }
-        } else if (activeModelType === "speech") {
+    }))) return;
+    try {
+      let result = null;
+      if (activeModelType === "image") {
+        result = await deleteModel(filename);
+        if (activeModel === filename) await handleUnloadModel();
+      } else if (activeModelType === "text") {
+        result = await deleteLlmModel(filename, usedBy.length > 0);
+        if (activeLlmModel === filename) await handleUnloadModel();
+      } else if (activeModelType === "speech") {
           result = await deleteSpeechModel(filename);
           if (activeSpeechModel === filename) {
             await handleUnloadModel();
@@ -2292,14 +2293,32 @@ function ModelManager({
           } catch (_) {}
         }
         setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, before, after });
-      } catch (err) {
-        console.error("Failed to delete model:", err);
-        showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+    } catch (err) {
+      if (err.code === "MODEL_IN_USE") {
+        const forced = await showConfirm({
+          title: "Model in use",
+          message: err.message,
+          confirmLabel: "Delete anyway",
+          danger: true,
+        });
+        if (forced) {
+          try {
+            const result = await deleteLlmModel(filename, true);
+            await fetchModels();
+            setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, before: result?.diskBefore || null, after: result?.diskAfter || null });
+          } catch (forceErr) {
+            showAlert({ title: "Delete Failed", message: forceErr.message || String(forceErr), danger: true });
+          }
+        }
+        return;
       }
+      console.error("Failed to delete model:", err);
+      showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
     }
   };
 
   const executeImport = async (sourcePath, displayName) => {
+    setImportReport(null);
     const controller = new AbortController();
     setImportAbortController(controller);
     setImportProgress(0);
@@ -2322,7 +2341,7 @@ function ModelManager({
           });
         }, controller.signal);
       } else if (activeModelType === "text") {
-        await importLlmModel(sourcePath, (progressData) => {
+        const result = await importLlmModel(sourcePath, (progressData) => {
           setImportProgress(Math.round(progressData.progress));
           setImportInfo({
             filename: progressData.filename,
@@ -2331,6 +2350,7 @@ function ModelManager({
             status: progressData.status
           });
         }, controller.signal);
+        if (result?.model) setImportReport(result.model);
       } else if (activeModelType === "speech") {
         await importSpeechModel(sourcePath, (progressData) => {
           setImportProgress(Math.round(progressData.progress));
@@ -2389,6 +2409,31 @@ function ModelManager({
           Manage local files and download recommended weights directly to your local models folder.
         </p>
       </div>
+
+      {activeModelType === "text" && (
+        <div className="model-library-hero">
+          <div className="model-library-glow" aria-hidden="true" />
+          <div className="model-library-hero-copy">
+            <span className="model-library-eyebrow">{tr("ON THIS KEY")}</span>
+            <h3>
+              {displayedLocalModels.length === 0
+                ? tr("Your library is empty")
+                : `${displayedLocalModels.length} ${displayedLocalModels.length === 1 ? tr("model") : tr("models")} ${tr("ready to load")}`}
+            </h3>
+            <p>{tr("Files you import are hashed while they copy, so the list can prove what is on the key.")}</p>
+          </div>
+          <div className="model-library-hero-stats">
+            <div>
+              <strong>{formatBytes(displayedLocalModels.reduce((sum, model) => sum + (Number(model.sizeBytes) || 0), 0))}</strong>
+              <span>{tr("Library size")}</span>
+            </div>
+            <div>
+              <strong>{displayedLocalModels.filter((model) => model.sha256).length}</strong>
+              <span>{tr("SHA-256 recorded")}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tab Selector for Image vs Text */}
       <div className="model-type-tabs" style={{ display: "flex", gap: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "16px", marginBottom: "20px" }}>
@@ -2742,15 +2787,13 @@ function ModelManager({
               return (
                 <div 
                   key={filename} 
+                  className={`local-model-card ${isActive ? "is-active" : ""}`}
                   style={{ 
                     display: "flex", 
                     flexDirection: "column",
                     gap: "10px",
-                    padding: "12px 16px", 
-                    background: isActive ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-surface-variant)",
-                    color: isActive ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface-variant)",
-                    borderRadius: "var(--md-shape-corner-medium)",
-                    border: "1px solid var(--md-sys-color-outline-variant)"
+                    padding: "14px 16px",
+                    color: isActive ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface-variant)"
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
@@ -2793,7 +2836,7 @@ function ModelManager({
                           <button
                             className="m3-btn m3-btn-error"
                             style={{ height: "36px", width: "36px", padding: 0, minWidth: "36px" }}
-                            onClick={() => handleDeleteModel(filename)}
+                            onClick={() => deleteModelWithWarning(filename)}
                             disabled={isBusy}
                             title="Delete from models folder"
                           >
@@ -2806,6 +2849,18 @@ function ModelManager({
                   {activeModelType === "text" && (
                     <div className="local-model-facts">
                       <span><b>Size</b> {formatBytes(model.sizeBytes)}</span>
+                      <span title={model.sha256 || "No SHA-256 record yet"}>
+                        <b>SHA-256</b>{" "}
+                        <code className="model-hash">{model.sha256 ? `${model.sha256.slice(0, 12)}…${model.sha256.slice(-8)}` : "Not recorded"}</code>
+                      </span>
+                      <span title={model.addedAt ? new Date(model.addedAt).toLocaleString() : "Date unknown"}>
+                        <b>Added</b> {model.addedAt ? new Date(model.addedAt).toLocaleDateString() : "Unknown"}
+                      </span>
+                      {model.usedBy?.length > 0 && (
+                        <span className="model-fact-used" title={model.usedBy.map((item) => item.title).join("\n")}>
+                          <b>Used by</b> {model.usedBy.length} conversation{model.usedBy.length === 1 ? "" : "s"}
+                        </span>
+                      )}
                       <span title="Measured RAM of the llama.cpp process on this computer at 2K context.">
                         <b>RAM measured</b> {model.measured?.memoryBytes ? formatBytes(model.measured.memoryBytes) : "Not measured"}
                       </span>
@@ -3318,6 +3373,24 @@ function ModelManager({
         </div>
       )}
 
+      {importReport && activeModelType === "text" && (
+        <div className="import-report-card" role="status">
+          <div className="import-report-head">
+            <CheckCircle2 size={20} />
+            <div>
+              <strong>{tr("Import complete")}</strong>
+              <span>{tr("The file is intact and now part of your library.")}</span>
+            </div>
+          </div>
+          <dl className="import-report-grid">
+            <div><dt>{tr("File")}</dt><dd>{importReport.filename}</dd></div>
+            <div><dt>{tr("Size")}</dt><dd>{formatBytes(importReport.sizeBytes)}</dd></div>
+            <div><dt>{tr("Added")}</dt><dd>{new Date(importReport.addedAt || Date.now()).toLocaleString()}</dd></div>
+            <div className="import-report-hash"><dt>SHA-256</dt><dd><code>{importReport.sha256 || "—"}</code></dd></div>
+          </dl>
+        </div>
+      )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "16px", marginTop: "16px" }}>
         <label className="import-box" style={{ margin: 0, height: "100%", justifyContent: "center" }}>
           <input
@@ -3328,7 +3401,7 @@ function ModelManager({
             disabled={importProgress !== null}
           />
           <FolderOpen className="import-icon" />
-          <span style={{ fontWeight: 600 }}>Choose weights file</span>
+          <span style={{ fontWeight: 600 }}>Import a file</span>
           <span style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", textAlign: "center" }}>
             Select {activeModelType === "image" ? "`.safetensors` or `.ckpt` weights." : activeModelType === "text" ? "`.gguf` weights." : activeModelType === "speech" ? "`whisper.cpp .bin` weights." : "`Kokoro .json` manifest."}
           </span>
