@@ -61,6 +61,7 @@ const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
 const modelMetrics = require("./model-metrics.cjs");
 const measurementHistory = require("./measurement-history.cjs");
+const modelInventory = require("./model-inventory.cjs");
 const contextWindow = require("./context-window.cjs");
 const hardwareAcceleration = require("./hardware-acceleration.cjs");
 const huggingfaceMetadata = require("./huggingface-metadata.cjs");
@@ -4029,9 +4030,7 @@ function getLlmModels() {
           sizeBytes: stats.size,
           size: formatBytes(stats.size),
           sha256: checksum?.sha256 || "",
-          addedAt: checksum?.verifiedAt || (stats.birthtime && stats.birthtime.getTime() > 0
-            ? stats.birthtime.toISOString()
-            : stats.mtime.toISOString()),
+          addedAt: modelInventory.addedAtFromStats(stats, checksum?.verifiedAt),
           usedBy: usage.get(filename) || [],
           format: "GGUF",
           isProjector: lower.includes("mmproj"),
@@ -4149,6 +4148,7 @@ function getSpeechModels() {
       ...model,
       installed,
       sizeBytes: installed ? getPathSize(modelPath) : 0,
+      addedAt: installed ? modelInventory.addedAtFromStats(fs.statSync(modelPath)) : "",
       localSize: installed ? formatBytes(getPathSize(modelPath)) : "",
       url: `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${model.filename}`,
     };
@@ -4168,6 +4168,7 @@ function getSpeechModels() {
           size: formatBytes(sizeBytes),
           localSize: formatBytes(sizeBytes),
           sizeBytes,
+          addedAt: modelInventory.addedAtFromStats(fs.statSync(path.join(SPEECH_MODELS, filename))),
           language: "Custom",
           installed: true,
           recommended: false,
@@ -8027,6 +8028,7 @@ function getModelInfo(filename) {
     filename: safeFilename,
     sizeBytes: stats.size,
     size: formatBytes(stats.size),
+    addedAt: modelInventory.addedAtFromStats(stats),
   };
 }
 
@@ -11928,7 +11930,7 @@ async function handleRequest(req, res) {
       const diskBefore = diskSpaceFor(SPEECH_MODELS);
       fs.unlinkSync(modelPath);
       const diskAfter = diskSpaceFor(SPEECH_MODELS);
-      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter });
+      return json(res, 200, { ok: true, sizeBytes, reclaimedBytes: modelInventory.deletionRecovery({ sizeBytes }, sizeBytes), diskBefore, diskAfter });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, { ok: false, error: err.code === "ENOENT" ? "Speech model not found" : err.message });
     }
@@ -12066,7 +12068,7 @@ async function handleRequest(req, res) {
       const diskBefore = diskSpaceFor(TTS_MODELS);
       fs.unlinkSync(modelPath);
       const diskAfter = diskSpaceFor(TTS_MODELS);
-      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter });
+      return json(res, 200, { ok: true, sizeBytes, reclaimedBytes: modelInventory.deletionRecovery({ sizeBytes }, sizeBytes), diskBefore, diskAfter });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, { ok: false, error: err.code === "ENOENT" ? "TTS model not found" : err.message });
     }
@@ -13500,7 +13502,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       fs.unlinkSync(modelPath);
       try { fs.unlinkSync(`${modelPath}.sha256.json`); } catch (_) {}
       const diskAfter = freshDiskFor(LLM_MODELS);
-      return json(res, 200, { ok: true, sizeBytes, diskBefore, diskAfter, usedBy });
+      return json(res, 200, { ok: true, sizeBytes, reclaimedBytes: modelInventory.deletionRecovery({ sizeBytes }, sizeBytes), diskBefore, diskAfter, usedBy });
     } catch (err) {
       return json(res, err.code === "ENOENT" ? 404 : 500, {
         ok: false,
@@ -13531,7 +13533,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         const sizeBytes = fs.statSync(modelPath).size;
         fs.unlinkSync(modelPath);
         console.log(`  [api] Deleted model file: ${safeFilename}`);
-        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}`, sizeBytes, diskBefore, diskAfter: diskSpaceFor(MODELS) });
+        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}`, sizeBytes, reclaimedBytes: modelInventory.deletionRecovery({ sizeBytes }, sizeBytes), diskBefore, diskAfter: diskSpaceFor(MODELS) });
       } else {
         return json(res, 404, { error: "Model file not found" });
       }

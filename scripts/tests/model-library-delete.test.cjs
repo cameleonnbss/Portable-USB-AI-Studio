@@ -134,6 +134,7 @@ test("a model used by a conversation is refused, then force delete frees its byt
   const forced = await request("POST", "/api/llm/delete-model", { filename: "delete-me.gguf", force: true });
   assert.equal(forced.status, 200, forced.raw);
   assert.equal(forced.data.sizeBytes, BODY.length);
+  assert.equal(forced.data.reclaimedBytes, BODY.length, "the reported recovery is the real deleted file size");
   assert.equal(fs.existsSync(path.join(models, "delete-me.gguf")), false);
   assert.equal(fs.existsSync(path.join(models, "delete-me.gguf.sha256.json")), false);
   const freed = forced.data.diskAfter.freeBytes - forced.data.diskBefore.freeBytes;

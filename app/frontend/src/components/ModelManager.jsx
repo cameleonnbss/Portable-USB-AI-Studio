@@ -2304,7 +2304,7 @@ function ModelManager({
             before = before || after;
           } catch (_) {}
         }
-        setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, before, after });
+        setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, reclaimedBytes: Number(result?.reclaimedBytes) || Number(result?.sizeBytes) || sizeBytes, before, after });
     } catch (err) {
       if (err.code === "MODEL_IN_USE") {
         const forced = await showConfirm({
@@ -2317,7 +2317,7 @@ function ModelManager({
           try {
             const result = await deleteLlmModel(filename, true);
             await fetchModels();
-            setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, before: result?.diskBefore || null, after: result?.diskAfter || null });
+            setSpaceReport({ filename, sizeBytes: Number(result?.sizeBytes) || sizeBytes, reclaimedBytes: Number(result?.reclaimedBytes) || Number(result?.sizeBytes) || sizeBytes, before: result?.diskBefore || null, after: result?.diskAfter || null });
           } catch (forceErr) {
             showAlert({ title: "Delete Failed", message: forceErr.message || String(forceErr), danger: true });
           }
@@ -2795,7 +2795,10 @@ function ModelManager({
             );
           })}
           <div className="model-space-delta">
-            {tr("Space freed:")} <b>{formatBytes(Math.max(0, Number(spaceReport.after.freeBytes) - Number(spaceReport.before.freeBytes)))}</b>
+            {tr("Space reclaimed:")} <b>{formatBytes(Number(spaceReport.reclaimedBytes) || Number(spaceReport.sizeBytes) || 0)}</b>
+            <span className="settings-option-desc" style={{ marginLeft: "8px" }}>
+              {tr("(the size of the deleted file)")}
+            </span>
           </div>
           <button type="button" className="model-space-close" onClick={() => setSpaceReport(null)} aria-label={tr("Close")}><X size={13} /></button>
         </div>
@@ -2862,6 +2865,7 @@ function ModelManager({
                           ? `${model.language || "Whisper"} ${tr("Model")}`
                           : tr("Kokoro ONNX Model")
                         } • {model.size || formatBytes(model.sizeBytes)}
+                        {model.addedAt ? ` • ${tr("Added")} ${new Date(model.addedAt).toLocaleDateString()}` : ""}
                       </span>
                     </div>
 

@@ -1440,6 +1440,8 @@ const PHRASES = {
     "The folders, language and theme are saved in app/config/ui-settings.json.": "Les dossiers, la langue et le thème sont enregistrés dans app/config/ui-settings.json.",
     "Settings not saved": "Réglages non enregistrés",
     "Measurement history": "Historique des mesures",
+    "Space reclaimed:": "Place récupérée :",
+    "(the size of the deleted file)": "(la taille du fichier supprimé)",
     "Refresh": "Actualiser",
     "The last real text-speed tests: model, backend and measured tokens per second. No estimate.": "Les derniers essais réels de vitesse du texte : modèle, backend et tokens par seconde mesurés. Aucune estimation.",
     "No measurement yet. Send a message or run a backend test.": "Aucune mesure pour le moment. Envoyez un message ou lancez un test de backend.",
