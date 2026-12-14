@@ -43,6 +43,7 @@ import {
   getNetworkAccess,
   setNetworkAccess,
   rotateNetworkCode,
+  forgetNetworkDevices,
 } from "../services/api";
 import { THEMES } from "../themes";
 import { applyUiSettings, collectUiSettings } from "../utils/uiSettings.mjs";
@@ -447,6 +448,26 @@ function Settings({
       setNetworkInfo(await rotateNetworkCode());
     } catch (err) {
       setNetworkError(err.message || tr("Could not create a new code."));
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
+
+  const handleForgetNetworkDevices = async () => {
+    if (networkBusy) return;
+    const ok = await showConfirm({
+      title: tr("Forget all devices?"),
+      message: tr("Every phone or tablet signed in will need the current access code again. The code itself does not change."),
+      confirmLabel: tr("Forget all devices"),
+      danger: true,
+    });
+    if (!ok) return;
+    setNetworkBusy(true);
+    setNetworkError("");
+    try {
+      setNetworkInfo(await forgetNetworkDevices());
+    } catch (err) {
+      setNetworkError(err.message || tr("Could not forget the devices."));
     } finally {
       setNetworkBusy(false);
     }
@@ -2143,16 +2164,28 @@ function Settings({
                     <p className="settings-option-desc" style={{ marginTop: "10px" }}>
                       {tr("On your phone, open")} <code>{networkInfo.url || networkInfo.localUrl}</code>{tr(", then enter this code. A session lasts 30 days.")}
                     </p>
-                    <button
-                      type="button"
-                      className="m3-btn m3-btn-outlined"
-                      disabled={networkBusy}
-                      onClick={handleRotateNetworkCode}
-                      style={{ marginTop: "4px", display: "inline-flex", alignItems: "center", gap: "6px" }}
-                    >
-                      <RefreshCw size={14} />
-                      {tr("New code")}
-                    </button>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-outlined"
+                        disabled={networkBusy}
+                        onClick={handleRotateNetworkCode}
+                        style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                      >
+                        <RefreshCw size={14} />
+                        {tr("New code")}
+                      </button>
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-outlined"
+                        disabled={networkBusy}
+                        onClick={handleForgetNetworkDevices}
+                        style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                      >
+                        <Users size={14} />
+                        {tr("Forget all devices")}
+                      </button>
+                    </div>
                   </>
                 )}
               </div>

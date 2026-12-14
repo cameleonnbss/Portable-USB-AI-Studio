@@ -5015,6 +5015,13 @@ html[data-theme="light-liquid-glass"] {
   line-height: 1.35;
 }
 
+.model-metric-history {
+  grid-column: 1 / -1;
+  padding-top: 2px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
 .local-model-facts b {
   display: block;
   color: var(--md-sys-color-outline);

@@ -71,6 +71,11 @@ export function normalizeModel(model) {
     measured: model?.measured && typeof model.measured === "object"
       ? {
         tokensPerSecond: Number(model.measured.tokensPerSecond) || 0,
+        latestTokensPerSecond: Number(model.measured.latestTokensPerSecond) || 0,
+        firstTokenMs: model.measured.firstTokenMs !== null && model.measured.firstTokenMs !== undefined && Number(model.measured.firstTokenMs) > 0 ? Number(model.measured.firstTokenMs) : null,
+        latestFirstTokenMs: model.measured.latestFirstTokenMs !== null && model.measured.latestFirstTokenMs !== undefined && Number(model.measured.latestFirstTokenMs) > 0 ? Number(model.measured.latestFirstTokenMs) : null,
+        samples: Number(model.measured.samples) || 0,
+        history: Array.isArray(model.measured.history) ? model.measured.history : [],
         memoryBytes: Number(model.measured.memoryBytes) || null,
         backendMode: model.measured.backendMode || "",
         createdAt: model.measured.createdAt || null,
@@ -2375,6 +2380,10 @@ export async function setNetworkAccess(enabled) {
 
 export async function rotateNetworkCode() {
   return studioJson("/api/network/code", { method: "POST" });
+}
+
+export async function forgetNetworkDevices() {
+  return studioJson("/api/network/forget-devices", { method: "POST" });
 }
 
 export async function completeSetupWizard(step = "done") {

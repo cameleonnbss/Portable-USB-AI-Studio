@@ -158,7 +158,7 @@ test("LAN access is code-protected and host-only actions stay local", { timeout:
     body: `code=${status.code}`,
   });
   assert.equal(login.status, 303);
-  const cookie = String(login.headers["set-cookie"] || "").split(";")[0];
+  let cookie = String(login.headers["set-cookie"] || "").split(";")[0];
   assert.match(cookie, /^studio_lan_session=\d+\.[a-f0-9]{64}$/);
 
   const health = await request({ host: ip, port, pathname: "/api/health", headers: { Cookie: cookie } });
@@ -167,6 +167,27 @@ test("LAN access is code-protected and host-only actions stay local", { timeout:
   const remoteStatus = await request({ host: ip, port, pathname: "/api/network", headers: { Cookie: cookie } });
   assert.equal(remoteStatus.status, 200);
   assert.equal(JSON.parse(remoteStatus.body).code, undefined, "the code must never leave the host");
+
+  // A remembered device is not asked again: the same cookie still works.
+  const remembered = await request({ host: ip, port, pathname: "/api/health", headers: { Cookie: cookie } });
+  assert.equal(remembered.status, 200);
+
+  // Forget all devices: the old cookie stops working, the code does not change.
+  const forget = await request({ port, method: "POST", pathname: "/api/network/forget-devices" });
+  assert.equal(forget.status, 200);
+  const forgotten = await request({ host: ip, port, pathname: "/api/health", headers: { Cookie: cookie } });
+  assert.equal(forgotten.status, 401, "a forgotten device must ask for the code again");
+  const relogin = await request({
+    host: ip,
+    port,
+    method: "POST",
+    pathname: "/api/network/login",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `code=${status.code}`,
+  });
+  assert.equal(relogin.status, 303);
+  cookie = String(relogin.headers["set-cookie"] || "").split(";")[0];
+  assert.equal((await request({ host: ip, port, pathname: "/api/health", headers: { Cookie: cookie } })).status, 200);
 
   const remoteToggle = await request({
     host: ip,

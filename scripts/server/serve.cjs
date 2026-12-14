@@ -56,6 +56,7 @@ const guidedModelsLib = require("./guided-models.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
+const modelMetrics = require("./model-metrics.cjs");
 const { verifyModelFile, verifyModelAtLoad, writeExpectedChecksum, readExpectedChecksum, sha256File } = require("./model-verify.cjs");
 const { applySafeKvCache } = require("./llm-safety.cjs");
 const { extractPdfText } = require("./pdf-text.cjs");
@@ -3286,6 +3287,32 @@ function recordLlmBenchmark(result) {
   return benchmarks.results[0];
 }
 
+// A completed local answer is a real measurement too. The small history kept
+// for each model makes the displayed speed an average, not one lucky run.
+function recordChatModelMeasurement(summary) {
+  const model = String(summary?.model || "");
+  if (!model || /^cloud:/i.test(model)) return;
+  const stats = summary.generationStats || {};
+  const tokens = Number(stats.tokens) || 0;
+  const seconds = Number(stats.seconds) || 0;
+  const tokensPerSecond = Number(stats.tokensPerSecond)
+    || (tokens > 0 && seconds > 0 ? tokens / seconds : 0);
+  if (!(tokensPerSecond > 0) || tokens <= 0) return;
+  recordLlmBenchmark({
+    model,
+    ok: true,
+    source: "chat",
+    backendMode: llmSettings.backendMode || "",
+    predicted_per_second: Math.round(tokensPerSecond * 100) / 100,
+    predicted_n: tokens,
+    predicted_ms: Math.round(seconds * 1000),
+    firstTokenMs: Number.isFinite(Number(stats.firstTokenMs)) ? Number(stats.firstTokenMs) : null,
+    memoryBytes: readProcessRssBytes(llmProc?.pid),
+    hardwareHash: modelHardwareHash(),
+    hardware: studioHardware(),
+  });
+}
+
 function parseLlamaDeviceList(output) {
   const devices = [];
   const devicePattern = /(CUDA|Vulkan|SYCL|HIP|ROCm)\d*\s*:\s*(.+?)\s+\(([\d.]+)\s+MiB(?:,\s*([\d.]+)\s+MiB free)?\)/gi;
@@ -3935,20 +3962,17 @@ function getLlmModels() {
   try {
     const hardwareHash = modelHardwareHash();
     const usage = buildModelUsageIndex();
-    const latestMeasured = new Map();
     const benchmarks = getPersistedLlmBenchmarks();
-    for (const item of Array.isArray(benchmarks.results) ? benchmarks.results : []) {
-      if (!item?.ok || item.hardwareHash !== hardwareHash) continue;
-      if (!(Number(item.predicted_per_second) > 0) || !item.model) continue;
-      if (!latestMeasured.has(item.model)) latestMeasured.set(item.model, item);
-    }
     return fs.readdirSync(LLM_MODELS)
       .filter((filename) => filename.toLowerCase().endsWith(".gguf"))
       .map((filename) => {
         const fullPath = path.join(LLM_MODELS, filename);
         const stats = fs.statSync(fullPath);
         const lower = filename.toLowerCase();
-        const measured = latestMeasured.get(filename);
+        const metrics = modelMetrics.summarizeModelMeasurements(benchmarks.results, {
+          model: filename,
+          hardwareHash,
+        });
         const checksum = readExpectedChecksum(fullPath);
         return {
           filename,
@@ -3962,11 +3986,16 @@ function getLlmModels() {
           usedBy: usage.get(filename) || [],
           format: "GGUF",
           isProjector: lower.includes("mmproj"),
-          measured: measured ? {
-            tokensPerSecond: Number(measured.predicted_per_second),
-            memoryBytes: Number(measured.memoryBytes) || null,
-            backendMode: measured.backendMode || "",
-            createdAt: measured.createdAt || null,
+          measured: metrics ? {
+            tokensPerSecond: metrics.tokensPerSecond,
+            latestTokensPerSecond: metrics.latestTokensPerSecond,
+            firstTokenMs: metrics.firstTokenMs,
+            latestFirstTokenMs: metrics.latestFirstTokenMs,
+            samples: metrics.samples,
+            history: metrics.history,
+            memoryBytes: metrics.latest.memoryBytes,
+            backendMode: metrics.latest.backendMode || "",
+            createdAt: metrics.latest.createdAt || null,
           } : null,
         };
       });
@@ -10804,6 +10833,7 @@ const chatJobs = createChatJobManager({
   saveConversation: (conversation) => saveChatConversation(conversation),
   // A crash must leave the text written so far on disk, not only in memory.
   savePartial: (conversation) => saveChatConversation(conversation),
+  onComplete: (summary) => recordChatModelMeasurement(summary),
   partialIntervalMs: 400,
 });
 
@@ -10939,6 +10969,21 @@ async function handleRequest(req, res) {
       createdAt: Date.now(),
     });
     console.log("  [api] LAN access code rotated; all remote sessions were signed out.");
+    return json(res, 200, getNetworkStatus(req));
+  }
+
+  // Forget every remembered device without changing the code. A new session
+  // secret invalidates every HttpOnly cookie at once.
+  if (requestPath === "/api/network/forget-devices" && req.method === "POST") {
+    if (!isLoopbackRequest(req)) {
+      return json(res, 403, { ok: false, error: "Network settings are available only on the host." });
+    }
+    const access = ensureNetworkAccess();
+    writeNetworkAccess({
+      ...access,
+      secret: crypto.randomBytes(32).toString("hex"),
+    });
+    console.log("  [api] All remote sessions forgotten; the access code is unchanged.");
     return json(res, 200, getNetworkStatus(req));
   }
 

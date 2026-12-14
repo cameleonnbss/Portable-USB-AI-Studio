@@ -30,6 +30,7 @@ function publicSnapshot(job) {
     error: job.error || "",
     finishReason: job.finishReason || null,
     generationStats: copyStats(job.generationStats),
+    firstTokenMs: job.firstTokenAt ? Math.max(0, job.firstTokenAt - job.startedAt) : null,
     webSources: Array.isArray(job.webSources) ? job.webSources : [],
     saved: Boolean(job.saved),
   };
@@ -60,7 +61,7 @@ function assistantMessage(job) {
  * @param {() => number} [options.now]
  * @param {() => string} [options.idFactory]
  */
-function createChatJobManager({ generate, saveConversation, savePartial, now = Date.now, idFactory, partialIntervalMs = 500 } = {}) {
+function createChatJobManager({ generate, saveConversation, savePartial, onComplete, now = Date.now, idFactory, partialIntervalMs = 500 } = {}) {
   if (typeof generate !== "function") throw new Error("A generate function is required.");
   if (typeof saveConversation !== "function") throw new Error("A saveConversation function is required.");
 
@@ -85,10 +86,18 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
     job.finishReason = snapshot.finishReason || null;
     job.webSources = Array.isArray(snapshot.webSources) ? snapshot.webSources : job.webSources;
     const timings = snapshot.timings || {};
+    const tokens = Number(timings.predicted_n) || job.tokens;
+    const seconds = Math.max(0.001, (now() - job.startedAt) / 1000);
+    const tokensPerSecond = Number(timings.predicted_per_second) > 0
+      ? Number(timings.predicted_per_second)
+      : tokens / seconds;
+    const firstTokenMs = job.firstTokenAt ? Math.max(0, job.firstTokenAt - job.startedAt) : null;
     job.generationStats = {
       status: "complete",
-      tokens: Number(timings.predicted_n) || job.tokens,
-      seconds: (now() - job.startedAt) / 1000,
+      tokens,
+      seconds,
+      tokensPerSecond: Math.round(tokensPerSecond * 100) / 100,
+      firstTokenMs,
       finishReason: job.finishReason,
       truncated: job.finishReason === "length",
     };
@@ -113,6 +122,19 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
     } catch (err) {
       job.saved = false;
       job.saveError = err.message || String(err);
+    }
+    if (typeof onComplete === "function") {
+      try {
+        onComplete({
+          id: job.id,
+          conversationId: job.conversationId,
+          model: String(job.conversation.model || job.conversation.chatSettings?.model || ""),
+          firstTokenMs,
+          generationStats: copyStats(job.generationStats),
+        });
+      } catch (_) {
+        // A metrics write must never turn a finished answer into a failure.
+      }
     }
   }
 
@@ -144,6 +166,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
       continuation: payload.continuation === true,
       partialSavedAt: 0,
       lastPartialAt: 0,
+      firstTokenAt: null,
       hasPartial: false,
       control: { cancelled: false, listeners: new Set() },
     };
@@ -157,7 +180,12 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
         content: job.content,
         ...(job.reasoning ? { reasoning: job.reasoning } : {}),
         ...(job.webSources.length ? { webSources: job.webSources } : {}),
-        generationStats: { status, tokens: job.tokens, seconds: (now() - job.startedAt) / 1000 },
+        generationStats: {
+          status,
+          tokens: job.tokens,
+          seconds: (now() - job.startedAt) / 1000,
+          firstTokenMs: job.firstTokenAt ? Math.max(0, job.firstTokenAt - job.startedAt) : null,
+        },
       };
       const messages = job.continuation
         ? mergeContinuation(baseMessages, baseMessages[baseMessages.length - 1]?.content || "", assistant)
@@ -202,6 +230,9 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
             },
             onDelta: (text, fullText) => {
               if (job.control.cancelled) return;
+              if (job.firstTokenAt === null && (String(text || "").length > 0 || String(fullText || "").length > 0)) {
+                job.firstTokenAt = now();
+              }
               if (typeof fullText === "string") job.content = fullText.slice(0, MAX_CONTENT_CHARS);
               else if (typeof text === "string") job.content = (job.content + text).slice(0, MAX_CONTENT_CHARS);
               job.tokens += 1;
@@ -210,6 +241,9 @@ function createChatJobManager({ generate, saveConversation, savePartial, now = D
             },
             onReasoning: (fullReasoning) => {
               if (job.control.cancelled) return;
+              if (job.firstTokenAt === null && String(fullReasoning || "").length > 0) {
+                job.firstTokenAt = now();
+              }
               job.reasoning = String(fullReasoning || "").slice(0, MAX_CONTENT_CHARS);
               job.updatedAt = now();
             },

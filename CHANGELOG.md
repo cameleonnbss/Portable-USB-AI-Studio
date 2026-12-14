@@ -4,6 +4,45 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.73.0] — 2026-12-14
+
+### Measured speed, a 3B model, and no lost words after a crash
+
+- **Each model shows an average, not one isolated run.** Every completed local
+  answer records tokens per second and time to the first token. The Model
+  Manager shows the average over the last 8 runs, the sample count, measured
+  RAM and a short history, newest first. Old benchmarks that never measured a
+  first token still count for speed but show *Not measured yet* instead of a
+  false zero. Tests: two known runs at 10 and 20 tokens/s with 500 and 300 ms
+  first-token times average to **15 tokens/s and 400 ms**; the history ignores
+  other models and other machines and stops at 8; a finished chat job reports
+  its first-token delay and speed once.
+- **A 3B model answered on this CPU-only 8 GB machine.**
+  `qwen2.5-3b-instruct-q4_k_m.gguf` (2,104,932,768 bytes, SHA-256
+  `626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d`)
+  loaded in **7.94 s**, used **3.3 GB** RSS, and two real answers averaged
+  **16.31 tokens/s** with a **731 ms** average first token. The long answer
+  reached 120 tokens in 8.12 s at 16.48 tokens/s; a 27-token answer reached
+  16.15 tokens/s with a 627 ms first token.
+- **A hard stop loses nothing that already arrived.** The server and its model
+  process were killed with `kill -9` during a real stream. The partial writer
+  had saved **205 characters**. After restart the log said *Marked 1 interrupted
+  conversation(s)*, the message kept the text and `interrupted` status, and the
+  phone UI showed **Interrupted here** with an enabled **Continue** button.
+  Continue started a real stream again at 17.1 tokens/s. Saved conversations,
+  tags, network access and the model cache were already written with a flush
+  and rename; this test now covers the in-flight answer too.
+- **Remembered devices can be forgotten without changing the code.** A
+  host-only `POST /api/network/forget-devices` rotates the session secret, so
+  every HttpOnly cookie stops working while the 6-digit code stays the same.
+  The LAN test refuses a wrong code (401), accepts the right code
+  (303 + cookie), accepts the same cookie without asking again, makes the old
+  cookie fail after *Forget all devices*, accepts a fresh login, and still
+  refuses remote host-only actions. The setting stays off by default and the
+  listening address is unchanged.
+- **615 tests pass**, including four new model-metric tests and the extended
+  real LAN session test.
+
 ## [1.72.0] — 2026-12-14
 
 ### A phone shell, installable, with a 1,000-message chat

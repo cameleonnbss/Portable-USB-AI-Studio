@@ -1929,7 +1929,7 @@ function ModelManager({
       const memory = result.winner.memoryBytes ? formatBytes(result.winner.memoryBytes) : "not reported";
       showAlert({
         title: "Speed measured",
-        message: `${modelId}\n${speed} tokens/s · RAM ${memory} · ${result.winner.backendMode || result.winner.backendKey}`,
+        message: `${modelId}\n${speed} tokens/s this run · RAM ${memory} · ${result.winner.backendMode || result.winner.backendKey}\nSaved to the model's history. The card shows the average.`,
       });
     } catch (err) {
       showAlert({ title: "Measurement Failed", message: err.message || String(err), danger: true });
@@ -2864,10 +2864,27 @@ function ModelManager({
                       <span title="Measured RAM of the llama.cpp process on this computer at 2K context.">
                         <b>RAM measured</b> {model.measured?.memoryBytes ? formatBytes(model.measured.memoryBytes) : "Not measured"}
                       </span>
-                      <span title="Real generation measured on this computer. Not an estimate.">
-                        <b>Speed</b> {model.measured?.tokensPerSecond ? `${model.measured.tokensPerSecond.toFixed(2)} tokens/s` : "Not measured"}
+                      <span title="Average of completed local generations on this computer. Not an estimate.">
+                        <b>Speed</b>{" "}
+                        {model.measured?.tokensPerSecond
+                          ? `${model.measured.tokensPerSecond.toFixed(2)} tokens/s average (${model.measured.samples || 1} run${model.measured.samples === 1 ? "" : "s"})`
+                          : "Not measured"}
                         {model.measured?.backendMode ? ` · ${model.measured.backendMode}` : ""}
                       </span>
+                      <span title="Time from the request to the first visible token, averaged over the runs that measured it.">
+                        <b>First token</b>{" "}
+                        {model.measured?.firstTokenMs > 0
+                          ? `${model.measured.firstTokenMs} ms average`
+                          : "Not measured yet"}
+                      </span>
+                      {Array.isArray(model.measured?.history) && model.measured.history.length > 0 && (
+                        <span className="model-metric-history" title="Newest first. Kept per model on this computer.">
+                          <b>History</b>{" "}
+                          {model.measured.history.slice(0, 5).map((item) => (
+                            `${item.tokensPerSecond.toFixed(1)} tok/s`
+                          )).join(" · ")}
+                        </span>
+                      )}
                       <button
                         type="button"
                         className="m3-btn m3-btn-outlined"
