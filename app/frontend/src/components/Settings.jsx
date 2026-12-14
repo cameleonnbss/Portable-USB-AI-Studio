@@ -46,6 +46,7 @@ import {
   forgetNetworkDevices,
   getStudioFolders,
   saveStudioFolders,
+  getMeasurementHistory,
   saveUiSettings,
 } from "../services/api";
 import { THEMES } from "../themes";
@@ -285,6 +286,8 @@ function Settings({
   const [centralFolders, setCentralFolders] = useState(null);
   const [centralDraft, setCentralDraft] = useState({ modelsFolder: "", exportFolder: "" });
   const [centralBusy, setCentralBusy] = useState(false);
+  const [measurements, setMeasurements] = useState([]);
+  const [measurementsError, setMeasurementsError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -300,6 +303,17 @@ function Settings({
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
+
+  const refreshMeasurements = useCallback(async () => {
+    try {
+      setMeasurements(await getMeasurementHistory());
+      setMeasurementsError("");
+    } catch (err) {
+      setMeasurementsError(err.message || String(err));
+    }
+  }, []);
+
+  useEffect(() => { refreshMeasurements(); }, [refreshMeasurements]);
 
   const handleSaveCentralSettings = async () => {
     if (centralBusy) return;
@@ -3038,6 +3052,45 @@ function Settings({
             </button>
             <span className="settings-option-desc">{tr("A relative path moves with the USB folder.")}</span>
           </div>
+        </div>
+
+        <div className="settings-subsection" style={{ marginTop: "24px", minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+            <div className="settings-subsection-title"><Gauge size={16} /> {tr("Measurement history")}</div>
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={refreshMeasurements}>
+              <RefreshCw size={14} /> {tr("Refresh")}
+            </button>
+          </div>
+          <p className="settings-option-desc" style={{ marginTop: "8px" }}>
+            {tr("The last real text-speed tests: model, backend and measured tokens per second. No estimate.")}
+          </p>
+          {measurementsError && <div className="network-error" role="alert">{measurementsError}</div>}
+          {measurements.length === 0 ? (
+            <p className="settings-option-desc" style={{ marginTop: "10px" }}>{tr("No measurement yet. Send a message or run a backend test.")}</p>
+          ) : (
+            <div style={{ overflowX: "auto", marginTop: "10px" }}>
+              <table className="measurement-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.78rem" }}>
+                <thead>
+                  <tr style={{ textAlign: "left", color: "var(--md-sys-color-outline)" }}>
+                    <th style={{ padding: "6px 8px" }}>{tr("Model")}</th>
+                    <th style={{ padding: "6px 8px" }}>{tr("Backend")}</th>
+                    <th style={{ padding: "6px 8px", textAlign: "right" }}>{tr("Tokens/s")}</th>
+                    <th style={{ padding: "6px 8px" }}>{tr("Date")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {measurements.map((row, index) => (
+                    <tr key={`${row.model}-${row.createdAt}-${index}`} style={{ borderTop: "1px solid var(--md-sys-color-outline-variant)" }}>
+                      <td style={{ padding: "6px 8px", overflowWrap: "anywhere" }}>{row.model}</td>
+                      <td style={{ padding: "6px 8px" }}>{row.backend}</td>
+                      <td style={{ padding: "6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{Number(row.tokensPerSecond).toFixed(2)}</td>
+                      <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>{row.createdAt ? new Date(row.createdAt).toLocaleString() : tr("Unknown")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </CollapsibleCard>
 

@@ -60,6 +60,7 @@ const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
 const modelMetrics = require("./model-metrics.cjs");
+const measurementHistory = require("./measurement-history.cjs");
 const contextWindow = require("./context-window.cjs");
 const hardwareAcceleration = require("./hardware-acceleration.cjs");
 const huggingfaceMetadata = require("./huggingface-metadata.cjs");
@@ -11500,6 +11501,14 @@ async function handleRequest(req, res) {
   }
   if (req.url === "/api/backends/install/cancel" && req.method === "POST") {
     return json(res, 200, { ok: true, install: backendInstaller.cancel() });
+  }
+
+  if (req.url === "/api/llm/measurements" && req.method === "GET") {
+    const benchmarks = getPersistedLlmBenchmarks();
+    return json(res, 200, {
+      ok: true,
+      measurements: measurementHistory.buildMeasurementHistory(benchmarks.results, { limit: 12 }),
+    });
   }
 
   if (req.url === "/api/llm/status" && req.method === "GET") {

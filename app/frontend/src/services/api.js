@@ -627,6 +627,12 @@ export async function getLlmStatus() {
   }
 }
 
+export async function getMeasurementHistory() {
+  const res = await fetch("/api/llm/measurements");
+  const data = await readJsonResponse(res, "The local server returned invalid measurement history.");
+  return Array.isArray(data.measurements) ? data.measurements : [];
+}
+
 export async function getLlmBackends(refresh = false) {
   const res = await fetch(`/api/llm/backends${refresh ? "?refresh=1" : ""}`);
   return await readJsonResponse(res, "The local server returned invalid text backend data.");
