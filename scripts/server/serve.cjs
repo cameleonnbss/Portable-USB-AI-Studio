@@ -11765,9 +11765,15 @@ async function handleRequest(req, res) {
     }
   }
 
-  if (req.url === "/api/chat/cleanup/candidates" && req.method === "GET") {
-    const candidates = conversationCleanup.findConversationCandidates(CHAT_HISTORY);
-    return json(res, 200, { ok: true, count: candidates.length, candidates });
+  if (req.url.startsWith("/api/chat/cleanup/candidates") && req.method === "GET") {
+    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const requested = Number(parsed.searchParams.get("days"));
+    const maxAgeDays = Number.isFinite(requested) && requested >= 1
+      ? Math.min(3650, Math.round(requested))
+      : conversationCleanup.MAX_AGE_DAYS;
+    const candidates = conversationCleanup.findConversationCandidates(CHAT_HISTORY, { maxAgeDays });
+    const summary = conversationCleanup.summarizeConversationCandidates(candidates, { maxAgeDays });
+    return json(res, 200, { ok: true, count: candidates.length, candidates, summary, maxAgeDays });
   }
 
   if (req.url === "/api/chat/cleanup/delete" && req.method === "POST") {

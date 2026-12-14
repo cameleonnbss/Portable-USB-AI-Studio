@@ -86,6 +86,9 @@ export default function ConversationPanel({
 }) {
   const [query, setQuery] = useState("");
   const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupDays, setCleanupDays] = useState(() => {
+    try { return Math.max(1, Math.min(3650, Number(localStorage.getItem("chat.cleanupDays")) || 90)); } catch (_) { return 90; }
+  });
   const [undoToken, setUndoToken] = useState("");
   const [lastDeleted, setLastDeleted] = useState(0);
   const [renamingId, setRenamingId] = useState(null);
@@ -267,20 +270,20 @@ export default function ConversationPanel({
     if (cleanupBusy) return;
     setCleanupBusy(true);
     try {
-      const payload = await getConversationCleanupCandidates();
+      const payload = await getConversationCleanupCandidates(cleanupDays);
       const count = Number(payload.count) || 0;
+      const summary = payload.summary || {};
       if (count === 0) {
         await showAlert({
           title: tr("Nothing to clean up"),
-          message: tr("No empty conversation and nothing older than 90 days."),
+          message: `${tr("No empty conversation and nothing older than")} ${payload.maxAgeDays || cleanupDays} ${tr("days.")}`,
         });
         return;
       }
+      const detail = `${summary.empty || 0} ${tr("empty")}, ${summary.old || 0} ${tr("older than")} ${payload.maxAgeDays || cleanupDays} ${tr("days")}. ${tr("You can undo right after.")}`;
       const ok = await showConfirm({
         title: tr("Clean up conversations"),
-        message: count === 1
-          ? `1 ${tr("conversation will be deleted: empty chats and chats older than 90 days. You can undo right after.")}`
-          : `${count} ${tr("conversations will be deleted: empty chats and chats older than 90 days. You can undo right after.")}`,
+        message: `${count} ${count === 1 ? tr("conversation will be deleted.") : tr("conversations will be deleted.")} ${detail}`,
         confirmLabel: `${tr("Delete")} ${count}`,
         cancelLabel: tr("Cancel"),
         danger: true,
@@ -544,12 +547,34 @@ export default function ConversationPanel({
           >
             <Trash2 size={14} /> {tr("Clear all")}
           </button>
+          <label
+            className="chat-cleanup-age"
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.74rem" }}
+            title={tr("Empty conversations and conversations older than this number of days are offered for cleanup.")}
+          >
+            {tr("Older than")}
+            <input
+              type="number"
+              min="1"
+              max="3650"
+              step="1"
+              value={cleanupDays}
+              onChange={(event) => {
+                const next = Math.max(1, Math.min(3650, Math.round(Number(event.target.value) || 90)));
+                setCleanupDays(next);
+                try { localStorage.setItem("chat.cleanupDays", String(next)); } catch (_) {}
+              }}
+              aria-label={tr("Cleanup age in days")}
+              style={{ width: "64px", padding: "6px 4px", textAlign: "center" }}
+            />
+            {tr("days")}
+          </label>
           <button
             type="button"
             className="m3-btn m3-btn-outlined"
             onClick={handleCleanup}
             disabled={cleanupBusy || busy || conversations.length === 0}
-            title={tr("Delete empty chats and chats older than 90 days, with undo")}
+            title={tr("Delete empty chats and chats older than the chosen number of days, with undo")}
           >
             {cleanupBusy ? <LoaderCircle size={14} className="progress-spinner" /> : <Trash2 size={14} />} {tr("Clean up")}
           </button>

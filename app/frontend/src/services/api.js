@@ -173,8 +173,9 @@ export async function cleanupCandidates(ids) {
   return await readJsonResponse(res, "The local server returned invalid cleanup data.");
 }
 
-export async function getConversationCleanupCandidates() {
-  const res = await fetch("/api/chat/cleanup/candidates");
+export async function getConversationCleanupCandidates(days = 90) {
+  const age = Math.min(3650, Math.max(1, Math.round(Number(days) || 90)));
+  const res = await fetch(`/api/chat/cleanup/candidates?days=${age}`);
   return await readJsonResponse(res, "The local server returned invalid conversation cleanup data.");
 }
 

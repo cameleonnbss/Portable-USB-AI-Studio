@@ -76,6 +76,21 @@ function findConversationCandidates(dir, { now = Date.now(), maxAgeDays = MAX_AG
   return candidates.sort((a, b) => Number(b.old) - Number(a.old));
 }
 
+function summarizeConversationCandidates(candidates, { maxAgeDays = MAX_AGE_DAYS } = {}) {
+  const rows = (Array.isArray(candidates) ? candidates : [])
+    .filter((item) => item && (item.empty === true || item.old === true));
+  const empty = rows.filter((item) => item.empty === true).length;
+  const old = rows.filter((item) => item.old === true).length;
+  const both = rows.filter((item) => item.empty === true && item.old === true).length;
+  return {
+    count: rows.length,
+    empty,
+    old,
+    both,
+    maxAgeDays: Math.max(1, Number(maxAgeDays) || MAX_AGE_DAYS),
+  };
+}
+
 function safeToken(token) {
   return /^[A-Za-z0-9_-]{8,80}$/.test(String(token || ""));
 }
@@ -153,6 +168,7 @@ module.exports = {
   MAX_AGE_DAYS,
   conversationIsEmpty,
   findConversationCandidates,
+  summarizeConversationCandidates,
   deleteConversationsWithUndo,
   undoConversationCleanup,
 };
