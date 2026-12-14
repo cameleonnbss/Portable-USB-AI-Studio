@@ -1762,7 +1762,7 @@ function TextChat({
     const hasAttachments = attachments.length > 0;
     if ((!text && !hasAttachments && !isContinuation) || isBusy || attachmentReading) return;
     if (cloudActive) return sendCloudMessage(text);
-    if (!status.ready) {
+    if (!status.ready && !status.canAutoReload) {
       // No model yet: show the three-model shelf instead of a dead send button.
       setGuidedOpen(true);
       return;
@@ -1977,6 +1977,9 @@ function TextChat({
         },
       });
       activeJobRef.current = job.id;
+      if (job.notice) {
+        showAlert({ title: tr("Local model reloaded"), message: tr(job.notice) });
+      }
 
       const response = await waitForChatJob(job.id, {
         signal: controller.signal,
@@ -2130,6 +2133,11 @@ function TextChat({
           : message);
         setMessages(interrupted);
         saveChatState(convId, interrupted, conversationModel);
+        showAlert({
+          title: tr("Local model stopped"),
+          message: tr("The model server stopped while it was answering. Your text is kept. Send the next message to try one automatic reload."),
+          danger: true,
+        });
       } else {
         const finalMessages = isContinuation
           ? [...baseMessages, { role: "assistant", content: `${continuationResume}\n\nError: ${err.message}`, error: true }]

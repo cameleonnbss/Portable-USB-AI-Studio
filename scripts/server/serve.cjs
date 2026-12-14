@@ -48,6 +48,7 @@ const atomicStore = require("./atomic-store.cjs");
 const conversationSearch = require("./conversation-search.cjs");
 const chatExport = require("./chat-export.cjs");
 const llmCompare = require("./llm-compare.cjs");
+const modelRecoveryLib = require("./model-recovery.cjs");
 const { buildEngineState } = require("./engine-state.cjs");
 const studioLock = require("./studio-lock.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
@@ -519,6 +520,7 @@ let openvinoHeight = null;
 let llmProc = null;
 let llmProcSeq = 0;
 let llmReady = false;
+let llmCrashed = false;
 
 // ---- Built-in coding agent -------------------------------------------------
 
@@ -4811,6 +4813,7 @@ function waitForChildExit(proc, timeoutMs) {
 
 async function killLlm() {
   llmReady = false;
+  llmCrashed = false;
   llmSettings.supportsVision = false;
   llmSettings.visionMode = "none";
   llmSettings.visionStatus = "Projector not loaded";
@@ -6233,6 +6236,32 @@ async function ensureGpuBackendForFirstUse() {
   return finished;
 }
 
+const textModelRecovery = modelRecoveryLib.createModelRecovery({
+  isReady: () => llmReady,
+  reload: async () => {
+    if (!llmSettings.model) throw new Error("No previous model is known.");
+    await startLlm({ ...llmSettings, model: llmSettings.model });
+  },
+});
+
+/** One automatic reload after llama.cpp stops. A manual stop is not a crash. */
+async function recoverTextModelAfterCrash() {
+  if (llmReady) return { ok: true, reloaded: false, alreadyReady: true, message: "" };
+  if (!llmCrashed || !llmSettings.model) {
+    return { ok: false, reloaded: false, message: llmError || "Load a text model before sending a message." };
+  }
+  console.log(`  [llm] Crash detected for ${llmSettings.model}; trying one automatic reload.`);
+  const result = await textModelRecovery.recover();
+  if (result.ok) {
+    llmCrashed = false;
+    llmError = null;
+    console.log(`  [llm] ${result.message}`);
+  } else {
+    console.warn(`  [llm] ${result.message}`);
+  }
+  return result;
+}
+
 async function startLlm(settings = {}) {
   assertModelsFolder(LLM_MODELS, LLM_MODELS_DISPLAY);
   await ensureGpuBackendForFirstUse();
@@ -6547,18 +6576,21 @@ async function startLlmWithBackend(settings = {}, backend) {
       llmError = output.trim().slice(-1200);
     }
   });
-  proc.on("exit", (code) => {
+  proc.on("exit", (code, signal) => {
     if (llmProc !== proc) {
       console.log("  [llm] stale process exited with code", code);
       return;
     }
     llmReady = false;
     llmProc = null;
+    llmCrashed = true;
     if (code !== 0 && code !== null && !llmError) llmError = `llama.cpp exited with code ${code}`;
-    console.log("  [llm] exited with code", code, `(process ${procSeq})`);
+    console.log("  [llm] exited with code", code, signal ? `(signal ${signal})` : `(process ${procSeq})`);
   });
 
   await waitForLlmReady(backend.key === "cpu" ? 720 : 360, proc, filename);
+  llmCrashed = false;
+  textModelRecovery.reset();
 }
 
 async function startBackend(settings = {}) {
@@ -11468,6 +11500,8 @@ async function handleRequest(req, res) {
       port: PORT_LLM,
       preferredPort: PREFERRED_LLM_PORT,
       error: llmError,
+      crashed: llmCrashed,
+      canAutoReload: Boolean(llmCrashed && llmSettings.model),
       settings: llmSettings,
       modelsAvailable: modelsFolder.available,
       modelsFolder: LLM_MODELS_DISPLAY,
@@ -12426,7 +12460,16 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/llm/chat" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
+    if (!llmReady) {
+      const recovery = await recoverTextModelAfterCrash();
+      if (!llmReady) {
+        return json(res, 409, {
+          ok: false,
+          code: llmCrashed ? "MODEL_CRASHED" : "MODEL_NOT_READY",
+          error: recovery.message || "Load a text model before sending a message.",
+        });
+      }
+    }
     await doLlmChat(req, res, body);
     return;
   }
@@ -12507,7 +12550,18 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url === "/api/chat/jobs" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    if (!llmReady) return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
+    let crashNotice = "";
+    if (!llmReady) {
+      const recovery = await recoverTextModelAfterCrash();
+      if (!llmReady) {
+        return json(res, 409, {
+          ok: false,
+          code: llmCrashed ? "MODEL_CRASHED" : "MODEL_NOT_READY",
+          error: recovery.message || "Load a text model before sending a message.",
+        });
+      }
+      crashNotice = recovery.message || "";
+    }
     const messages = Array.isArray(body.messages) ? body.messages : [];
     if (messages.length === 0) return json(res, 400, { ok: false, error: "A chat message is required." });
     const jobContextSize = contextWindow.normalizeContextSize(llmSettings.contextSize);
@@ -12527,7 +12581,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     });
     chatJobs.prune();
     console.log(`  [api] Chat job started: ${job.id} (${conversationId})`);
-    return json(res, 202, { ok: true, job });
+    return json(res, 202, { ok: true, job, notice: crashNotice });
   }
 
   // GET /api/chat/jobs?conversationId=… — the job to reattach to after a reload.

@@ -319,7 +319,7 @@ export async function startChatJob(payload) {
     body: JSON.stringify(payload),
   });
   const data = await readJsonResponse(res, "The local server did not start the answer.");
-  return data.job;
+  return { ...data.job, notice: data.notice || "" };
 }
 
 export async function getChatJob(id) {
