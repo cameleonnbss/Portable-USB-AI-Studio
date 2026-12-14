@@ -2969,39 +2969,39 @@ function Settings({
         subtitle={tr("Models folder, export folder, language and theme — saved in app/config/ui-settings.json")}
         defaultExpanded
       >
-        <div className="settings-subsection" style={{ display: "grid", gap: "18px" }}>
-          <div>
+        <div className="settings-subsection" style={{ display: "grid", gap: "18px", minWidth: 0 }}>
+          <div style={{ minWidth: 0 }}>
             <label className="settings-subsection-title" htmlFor="central-models-folder" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <HardDrive size={16} /> {tr("Models folder")}
             </label>
             <input
               id="central-models-folder"
               className="chat-settings-input"
-              style={{ width: "100%", marginTop: "8px", boxSizing: "border-box" }}
+              style={{ width: "100%", minWidth: 0, marginTop: "8px", boxSizing: "border-box" }}
               value={centralDraft.modelsFolder}
               onChange={(event) => setCentralDraft((previous) => ({ ...previous, modelsFolder: event.target.value }))}
               placeholder={centralFolders?.defaults?.modelsFolder || "app/llm-models"}
               spellCheck={false}
             />
-            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere" }}>
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere", wordBreak: "break-all" }}>
               {centralFolders?.modelsFolderResolved || tr("A relative path follows the studio folder; an absolute path can use another disk.")}
             </span>
           </div>
 
-          <div>
+          <div style={{ minWidth: 0 }}>
             <label className="settings-subsection-title" htmlFor="central-exports-folder" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <Archive size={16} /> {tr("Export folder")}
             </label>
             <input
               id="central-exports-folder"
               className="chat-settings-input"
-              style={{ width: "100%", marginTop: "8px", boxSizing: "border-box" }}
+              style={{ width: "100%", minWidth: 0, marginTop: "8px", boxSizing: "border-box" }}
               value={centralDraft.exportFolder}
               onChange={(event) => setCentralDraft((previous) => ({ ...previous, exportFolder: event.target.value }))}
               placeholder={centralFolders?.defaults?.exportFolder || "app/exports"}
               spellCheck={false}
             />
-            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere" }}>
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere", wordBreak: "break-all" }}>
               {centralFolders?.exportFolderResolved || tr("Every Markdown, JSON and ZIP export is written here.")}
             </span>
           </div>

@@ -4,6 +4,36 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.76.0] — 2026-12-14
+
+### Find, reuse and recover
+
+- **Search reaches every saved message.** The chat header now has a visible
+  search button in addition to Ctrl+K. The field searches all messages in the
+  profile, ignores case and accents, shows the words around each match, and
+  opens the conversation at that message. A real search for `hello` returned
+  six conversations; the first result opened on message 6, visible in the
+  window.
+- **The prompt library can rename an entry.** Choosing a saved instruction
+  fills its name, and **Rename** changes only the name and keeps its id and
+  text. Duplicate names and empty names are refused. Save, apply, delete and
+  JSON import/export still work.
+- **A crashed text model is reloaded once.** If llama.cpp stops unexpectedly,
+  the next chat request loads the last model again, retries exactly once, and
+  says how long the reload took. A failed or repeated reload gives a clear
+  message and keeps the partial answer. A manual unload is not treated as a
+  crash. Real test: `kill -9` on the llama.cpp process, then one chat request;
+  the notice said **reloaded automatically in 1 s**, and the answer finished
+  with 3 tokens in 207 ms.
+- **One central settings screen.** Models folder, export folder, language and
+  theme are read and written in `app/config/ui-settings.json`. Relative folders
+  follow the USB folder; absolute folders can use another disk. Changing the
+  models folder unloads the old model so the new folder is used on the next
+  load. A real save created `app/exports-test-176`, wrote it to the config file,
+  and the same API reverted it to `app/exports`.
+- **657 tests pass**, including 13 new tests for prompt renaming, search target
+  windows, one-shot recovery, folder resolution and config persistence.
+
 ## [1.75.0] — 2026-12-14
 
 ### The GPU path is installed, not only described
