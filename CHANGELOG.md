@@ -4,6 +4,17 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.78.1] — 2026-12-14
+
+### Every offered theme is kept
+
+- The central settings file accepted only six old theme names, so **Liquid
+  Glass Light** and **Material Expressive** stayed in the browser but were
+  dropped from `app/config/ui-settings.json`. The accepted list now matches all
+  eleven themes the selector offers, and the old names that no longer exist are gone.
+- A new test reads the theme ids from `themes.js` and checks that every one
+  passes the server sanitizer. **681 tests pass.**
+
 ## [1.78.0] — 2026-12-14
 
 ### Import, compare, choose a look and clean the history

@@ -50,6 +50,16 @@ test("settings are written to app/config and read back with the same values", ()
   }
 });
 
+test("every theme offered by the interface survives a save", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "themes.js"), "utf8");
+  const ids = [...source.matchAll(/id:\s*"([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(ids.length >= 11, `the interface offers ${ids.length} themes`);
+  for (const id of ids) {
+    assert.ok(ui.THEMES.includes(id), `the saved theme list accepts ${id}`);
+    assert.equal(ui.sanitizeUiSettings({ theme: id }).theme, id, `${id} survives sanitizing`);
+  }
+});
+
 test("the two data folders are saved in the same config file", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-ui-"));
   try {

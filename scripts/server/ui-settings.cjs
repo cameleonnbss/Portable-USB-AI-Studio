@@ -16,7 +16,11 @@ const { cleanFolder } = require("./studio-folders.cjs");
 const UI_SETTINGS_FILE = "ui-settings.json";
 const MAX_SETTINGS_BYTES = 512 * 1024;
 
-const THEMES = ["light", "dark", "midnight", "forest", "sunset", "ocean"];
+const THEMES = [
+  "light", "light-nord", "light-sakura",
+  "dark", "dark-dracula", "dark-cyberpunk", "dark-forest", "dark-oled",
+  "dark-liquid-glass", "light-liquid-glass", "material-expressive",
+];
 const LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "ar", "zh", "ja"];
 
 function settingsPath(projectRoot) {
