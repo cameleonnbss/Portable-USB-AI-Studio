@@ -9,11 +9,11 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, Cpu, FolderDown, HardDrive,
+  AlertTriangle, ArrowRight, CheckCircle2, Cpu, Download, FolderDown, HardDrive,
   LoaderCircle, RefreshCw, X,
 } from "lucide-react";
-import { getInstallCheck } from "../services/api";
-import { firstLaunchView } from "../utils/firstLaunch.mjs";
+import { downloadLlmModel, getDownloadProgress, getInstallCheck } from "../services/api";
+import { firstLaunchView, formatBytes } from "../utils/firstLaunch.mjs";
 import { firstLaunchLanguage } from "../utils/firstLaunchCopy.mjs";
 import "./FirstLaunchCheck.css";
 
@@ -33,6 +33,10 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadMessage, setDownloadMessage] = useState("");
+  const [downloadError, setDownloadError] = useState("");
   const lang = savedLanguage(language);
 
   const load = useCallback(async () => {
@@ -67,6 +71,38 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
+
+  const startDownload = async (model) => {
+    if (!model?.allowed || downloading) return;
+    setDownloading(true);
+    setDownloadProgress(0);
+    setDownloadError("");
+    setDownloadMessage("");
+    try {
+      await downloadLlmModel(model.downloadUrl, model.filename);
+      setDownloadMessage("started");
+    } catch (err) {
+      setDownloadError(err?.message || String(err));
+      setDownloading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open || !downloading) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const state = await getDownloadProgress();
+        if (state?.active) {
+          setDownloadProgress(Number(state.progress) || 0);
+          return;
+        }
+        setDownloading(false);
+        setDownloadMessage("done");
+        load();
+      } catch (_) {}
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [open, downloading, load]);
 
   if (!open) return null;
 
@@ -146,6 +182,28 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
                 );
               })}
             </div>
+
+            {view.modelDownload.reason !== "installed" && (
+              <div className="first-launch-download" role="group" aria-label={copy.downloadSmall}>
+                <p>
+                  {view.modelDownload.reason === "low-space"
+                    ? copy.notEnoughSpace(formatBytes(view.modelDownload.missingBytes))
+                    : copy.downloadSpace(formatBytes(view.modelDownload.neededBytes), formatBytes(report.freeBytes))}
+                </p>
+                <button
+                  type="button"
+                  className="m3-btn m3-btn-filled"
+                  disabled={!view.modelDownload.allowed || downloading}
+                  onClick={() => startDownload(view.modelDownload)}
+                >
+                  {downloading ? <LoaderCircle size={15} className="progress-spinner" /> : <Download size={15} />}
+                  {downloading ? `${copy.downloading} ${Math.round(downloadProgress)} %` : copy.downloadSmall}
+                </button>
+                {downloadMessage === "started" && <span className="first-launch-download-note">{copy.downloadStarted}</span>}
+                {downloadMessage === "done" && <span className="first-launch-download-note ok">{copy.downloadDone}</span>}
+                {downloadError && <span className="first-launch-download-note error" role="alert">{copy.downloadFailed}: {downloadError}</span>}
+              </div>
+            )}
 
             <footer className="first-launch-footer">
               <button type="button" className="m3-btn m3-btn-text" onClick={load} disabled={loading}>

@@ -6,6 +6,15 @@ import { firstLaunchCopy, firstLaunchLanguage } from "./firstLaunchCopy.mjs";
 
 export const FIRST_LAUNCH_MIN_FREE_BYTES = 512 * 1024 * 1024;
 
+// The smallest real chat model. The download needs the weights plus room for
+// the temporary file and the first answers.
+export const FIRST_MODEL = {
+  filename: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  bytes: 491400032,
+  downloadUrl: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+};
+export const FIRST_MODEL_HEADROOM_BYTES = 128 * 1024 * 1024;
+
 export function formatBytes(bytes) {
   const value = Number(bytes) || 0;
   if (value <= 0) return "0 B";
@@ -61,10 +70,21 @@ export function firstLaunchView(report, { language = "en", platform } = {}) {
     },
   ];
 
+  const downloadNeeded = FIRST_MODEL.bytes + FIRST_MODEL_HEADROOM_BYTES;
+  const downloadAllowed = !modelsOk && hasFree && free >= downloadNeeded;
+  const modelDownload = {
+    ...FIRST_MODEL,
+    neededBytes: downloadNeeded,
+    allowed: downloadAllowed,
+    reason: modelsOk ? "installed" : !hasFree ? "space-unknown" : downloadAllowed ? "ready" : "low-space",
+    missingBytes: downloadAllowed || !hasFree ? 0 : Math.max(0, downloadNeeded - free),
+  };
+
   const missing = rows.filter((row) => !row.ok);
   return {
     copy,
     rows,
+    modelDownload,
     ready: missing.length === 0,
     missingCount: missing.length,
     status: missing.length === 0 ? copy.ready : missing.length === 1 ? copy.missingOne : `${missing.length} ${copy.missingMany}`,

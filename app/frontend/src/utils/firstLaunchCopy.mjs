@@ -34,6 +34,13 @@ const EN = {
   actionModels: "Open Model Manager, choose Qwen2.5 0.5B (0.5 GB), press Download, wait for the end, then press Load.",
   actionSpace: "Free at least 512 MB on the USB drive, or copy the studio to a larger drive.",
   minimum: "At least 512 MB is needed.",
+  downloadSmall: "Download the small model",
+  downloading: "Downloading…",
+  downloadStarted: "Download started. It continues in the background.",
+  downloadDone: "The small model is on the stick. Open Model Manager and press Load.",
+  downloadFailed: "The download did not start",
+  notEnoughSpace: (needed) => `This download needs ${needed} more free space.`,
+  downloadSpace: (needed, free) => `Needs ${needed}; ${free} is free.`,
 };
 
 const FR = {
@@ -69,6 +76,13 @@ const FR = {
   actionModels: "Ouvrez le Gestionnaire de modèles, choisissez Qwen2.5 0.5B (0,5 GB), cliquez sur Télécharger, attendez la fin, puis cliquez sur Charger.",
   actionSpace: "Libérez au moins 512 MB sur la clé USB, ou copiez le studio sur un disque plus grand.",
   minimum: "Au moins 512 MB sont nécessaires.",
+  downloadSmall: "Télécharger le petit modèle",
+  downloading: "Téléchargement…",
+  downloadStarted: "Téléchargement lancé. Il continue en arrière-plan.",
+  downloadDone: "Le petit modèle est sur la clé. Ouvrez la Gestion des modèles et cliquez sur Charger.",
+  downloadFailed: "Le téléchargement n’a pas démarré",
+  notEnoughSpace: (needed) => `Il manque ${needed} d’espace libre pour ce téléchargement.`,
+  downloadSpace: (needed, free) => `Nécessite ${needed} ; ${free} libres.`,
 };
 
 export const FIRST_LAUNCH_LANGUAGES = ["en", "fr"];

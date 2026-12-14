@@ -64,6 +64,25 @@ test("no model and low space each carry their own action", async () => {
   assert.match(view.rows[2].action, /Qwen2\.5 0\.5B/);
 });
 
+test("the small model is offered only when no model exists and the free space covers it", async () => {
+  const { firstLaunchView, FIRST_MODEL, FIRST_MODEL_HEADROOM_BYTES } = await load();
+  const allowed = firstLaunchView(report({ models: { count: 0, names: [] }, freeBytes: 2 * 1024 ** 3 }));
+  assert.equal(allowed.modelDownload.reason, "ready");
+  assert.equal(allowed.modelDownload.allowed, true);
+  assert.equal(allowed.modelDownload.filename, FIRST_MODEL.filename);
+  assert.equal(allowed.modelDownload.neededBytes, FIRST_MODEL.bytes + FIRST_MODEL_HEADROOM_BYTES);
+  assert.match(allowed.modelDownload.downloadUrl, /huggingface\.co\/Qwen\/Qwen2\.5-0\.5B/);
+
+  const low = firstLaunchView(report({ models: { count: 0, names: [] }, freeBytes: 20 * 1024 ** 2 }));
+  assert.equal(low.modelDownload.reason, "low-space");
+  assert.equal(low.modelDownload.allowed, false);
+  assert.ok(low.modelDownload.missingBytes > 0);
+
+  const installed = firstLaunchView(report());
+  assert.equal(installed.modelDownload.reason, "installed");
+  assert.equal(installed.modelDownload.allowed, false, "never download a second model when one is present");
+});
+
 test("an unknown free-space figure is shown as unknown, never as zero", async () => {
   const { firstLaunchView } = await load();
   const view = firstLaunchView(report({ freeBytes: null, totalBytes: null }), { language: "en" });

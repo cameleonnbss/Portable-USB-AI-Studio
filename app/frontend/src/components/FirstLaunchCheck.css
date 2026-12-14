@@ -194,6 +194,41 @@
 
 .first-launch-action svg { flex: 0 0 auto; margin-top: 2px; color: var(--md-sys-color-primary, #5b5bd6); }
 
+.first-launch-download {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant, #d5d5df);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--md-sys-color-primary, #5b5bd6) 5%, transparent);
+}
+
+.first-launch-download p {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant, #555);
+}
+
+.first-launch-download .m3-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.first-launch-download-note {
+  flex: 1 1 100%;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant, #555);
+}
+
+.first-launch-download-note.ok { color: var(--md-sys-color-success, #15803d); }
+.first-launch-download-note.error { color: var(--md-sys-color-error, #b91c1c); }
+
 .first-launch-footer {
   display: flex;
   justify-content: flex-end;
