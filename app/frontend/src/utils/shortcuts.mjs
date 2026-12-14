@@ -3,25 +3,25 @@
  * Copyright (c) 2026 camzzz
  * Licensed under the MIT License — see the LICENSE file for details.
  *
- * One list for the keyboard, used by the handlers and by the Help page. The
- * same code returns an action name, so a test can press each combination and
- * see the right action without a browser.
+ * One list for the keyboard, used by the handlers and by the shortcut sheet.
+ * The same code returns an action name, so a test can press each combination
+ * and see the right action without a browser.
  */
 
 export const SHORTCUTS = [
   {
-    id: "search",
-    keys: "Ctrl+K",
-    macKeys: "⌘K",
-    label: "Search every message",
-    description: "Opens the conversations panel with the search field ready.",
+    id: "send",
+    keys: "Enter",
+    macKeys: "Return",
+    label: "Send the message",
+    description: "Sends the draft when the text box has focus.",
   },
   {
-    id: "send",
-    keys: "Ctrl+Enter",
-    macKeys: "⌘Enter",
-    label: "Send the message",
-    description: "Sends the draft from the text box.",
+    id: "newline",
+    keys: "Shift+Enter",
+    macKeys: "⇧Return",
+    label: "New line",
+    description: "Adds a line break without sending.",
   },
   {
     id: "stop",
@@ -31,32 +31,46 @@ export const SHORTCUTS = [
     description: "Stops the local model and keeps the text already written.",
   },
   {
+    id: "search",
+    keys: "Ctrl+K",
+    macKeys: "⌘K",
+    label: "Search every message",
+    description: "Opens the conversations panel with the search field ready.",
+  },
+  {
     id: "new",
     keys: "Ctrl+N",
     macKeys: "⌘N",
     label: "New conversation",
     description: "Starts a fresh conversation. Alt+N also works when the browser keeps Ctrl+N.",
   },
+  {
+    id: "export",
+    keys: "Ctrl+E",
+    macKeys: "⌘E",
+    label: "Export this conversation",
+    description: "Downloads the whole conversation as a Markdown file.",
+  },
 ];
 
-const MOD_KEYS = new Set(["k", "enter", "n"]);
-
-/** @returns {"search"|"send"|"stop"|"new"|null} */
+/** @returns {"search"|"send"|"stop"|"new"|"export"|"newline"|null} */
 export function shortcutFor(event) {
   if (!event) return null;
   const key = String(event.key || "").toLowerCase();
   const mod = Boolean(event.ctrlKey || event.metaKey);
   if (key === "escape") return "stop";
   if (!mod) {
-    // Browsers reserve Ctrl+N; Alt+N is the fallback offered in Help.
-    if (event.altKey && key === "n" && !event.shiftKey) return "new";
+    // A plain Enter sends. Shift+Enter must stay free so the browser adds a line.
+    if (key === "enter" && !event.shiftKey) return "send";
+    if (key === "n" && event.altKey && !event.shiftKey) return "new";
     return null;
   }
   if (event.altKey) return null;
   if (key === "k" && !event.shiftKey) return "search";
-  if (key === "enter" && !event.shiftKey) return "send";
   if (key === "n" && !event.shiftKey) return "new";
-  return MOD_KEYS.has(key) ? null : null;
+  if (key === "e" && !event.shiftKey) return "export";
+  if (key === "enter" && !event.shiftKey) return "send";
+  return null;
 }
 
 /**
