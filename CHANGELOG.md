@@ -4,6 +4,39 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.77.0] — 2026-12-14
+
+### A safer first start and clearer measurements
+
+- **The first-launch check can install the first model.** It still reads the
+  Node runtime, the free space and the text models already on the key. When no
+  model is present, it now offers Qwen2.5 0.5B in one click. It shows the size
+  needed and the free space, disables the button when 128 MB of headroom is
+  missing, never offers a second model, and checks the key again when the
+  transfer ends. Tested with unit cases for enough space, low space and an
+  existing model; the real 491 MB transfer was not run here.
+- **Local-only mode keeps the studio away from the network.** The listener is
+  forced to `127.0.0.1`, a random 32-character token is printed in the console
+  with its local link, and every request without that token gets a 401. The
+  first token link sets an HttpOnly cookie. Phone access is turned off and the
+  mode and token survive a restart. Real test: no-token page and API returned
+  401, the token link returned 303 with the cookie, the health check returned
+  200, another network interface refused the connection, and a restart printed
+  the same token. The token never appears in an API response.
+  Launch it from **Settings → Phone & Network Access**, or set
+  `STUDIO_LOCAL_ONLY=1` for one start.
+- **The model manager shows real dates and real recovered space.** Text, image
+  and speech cards now carry the file date. A confirmed delete reports the
+  deleted file size as the recovered space, next to the free-space before and
+  after. The delete test checks that this value equals the file size.
+- **The last measurements are visible.** **Settings → Central settings** now
+  has a small table of the last 12 real speed records: model, backend, tokens/s
+  and date. Chat answers and backend tests both feed it. Failed records and
+  records without a speed are left out; a missing backend says `unknown`.
+- **670 tests pass**, with 13 new tests for measurement history, first-launch
+  download rules, inventory dates, deletion recovery, token checks and the
+  local-only server.
+
 ## [1.76.0] — 2026-12-14
 
 ### Find, reuse and recover
