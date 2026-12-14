@@ -56,6 +56,7 @@ const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMes
 const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./model-storage.cjs");
 const { checkInstallation, diskSpaceFor, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
 const guidedModelsLib = require("./guided-models.cjs");
+const modelPathImport = require("./model-path-import.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
@@ -13564,6 +13565,56 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     } catch (err) {
       console.error("  [api] Failed to import text model:", err);
       return json(res, err.statusCode || 500, { ok: false, error: err.message, code: err.code || "IMPORT_FAILED", ...(err.details || {}) });
+    }
+  }
+
+  if (req.url === "/api/llm/import-path/inspect" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const info = modelPathImport.inspectGguf(body.path);
+      const freeBytes = freshDiskFor(LLM_MODELS).freeBytes;
+      const neededCopy = info.sizeBytes + modelPathImport.LINK_HEADROOM_BYTES;
+      const neededLink = modelPathImport.LINK_HEADROOM_BYTES;
+      return json(res, 200, {
+        ok: true,
+        file: {
+          ...info,
+          destination: path.join(LLM_MODELS, info.filename),
+          destinationExists: fs.existsSync(path.join(LLM_MODELS, info.filename)),
+          freeBytes,
+          free: modelPathImport.formatBytes(freeBytes),
+          neededCopy,
+          neededLink,
+          copyAllowed: freeBytes >= neededCopy,
+          linkAllowed: freeBytes >= neededLink,
+        },
+      });
+    } catch (err) {
+      return json(res, 400, { ok: false, code: err.code || "IMPORT_PATH_INVALID", error: err.message || String(err) });
+    }
+  }
+
+  if (req.url === "/api/llm/import-path" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const mode = body.mode === "link" ? "link" : "copy";
+    try {
+      const freeBytes = freshDiskFor(LLM_MODELS).freeBytes;
+      const model = await modelPathImport.importGgufFromPath({
+        sourcePath: body.path,
+        modelsFolder: LLM_MODELS,
+        mode,
+        freeBytes,
+      });
+      console.log(`  [api] Imported ${model.filename} from disk (${mode}).`);
+      return json(res, 200, { ok: true, model, message: `${model.filename} was ${mode === "link" ? "linked" : "copied"} into the models folder.` });
+    } catch (err) {
+      return json(res, err.code === "IMPORT_PATH_EXISTS" || err.code === "IMPORT_PATH_SPACE" ? 409 : 400, {
+        ok: false,
+        code: err.code || "IMPORT_PATH_FAILED",
+        error: err.message || String(err),
+      });
     }
   }
 

@@ -32,6 +32,8 @@ import {
   downloadLlmModel,
   deleteLlmModel,
   importLlmModel,
+  inspectLlmModelPath,
+  importLlmModelFromPath,
   getLlmStatus,
   getInstallCheck,
   searchHuggingFaceModels,
@@ -774,6 +776,7 @@ function ModelManager({
   const [localTestResult, setLocalTestResult] = useState(null);
   const [isTestingLocal, setIsTestingLocal] = useState(false);
   const [benchmarkModelId, setBenchmarkModelId] = useState(null);
+  const [pathImport, setPathImport] = useState({ path: "", mode: "copy", busy: "", file: null, error: "" });
   const [spaceReport, setSpaceReport] = useState(null);
   const [loadingModelId, setLoadingModelId] = useState(null);
   const [modelLoadProgress, setModelLoadProgress] = useState(null);
@@ -2403,6 +2406,39 @@ function ModelManager({
     }
   };
 
+  const inspectPathImport = async () => {
+    if (!pathImport.path.trim() || pathImport.busy) return;
+    setPathImport((previous) => ({ ...previous, busy: "inspect", file: null, error: "" }));
+    try {
+      const file = await inspectLlmModelPath(pathImport.path);
+      setPathImport((previous) => ({
+        ...previous,
+        busy: "",
+        file,
+        mode: file.copyAllowed ? previous.mode : "link",
+      }));
+    } catch (err) {
+      setPathImport((previous) => ({ ...previous, busy: "", file: null, error: err.message || String(err) }));
+    }
+  };
+
+  const runPathImport = async () => {
+    if (!pathImport.file || pathImport.busy) return;
+    const mode = pathImport.mode;
+    if (mode === "copy" && !pathImport.file.copyAllowed) return;
+    if (mode === "link" && !pathImport.file.linkAllowed) return;
+    setPathImport((previous) => ({ ...previous, busy: "import", error: "" }));
+    try {
+      const result = await importLlmModelFromPath(pathImport.file.sourcePath, mode);
+      setImportReport(result.model);
+      setPathImport({ path: "", mode: "copy", busy: "", file: null, error: "" });
+      await fetchModels();
+      showAlert({ title: tr("Model imported"), message: result.message });
+    } catch (err) {
+      setPathImport((previous) => ({ ...previous, busy: "", error: err.message || String(err) }));
+    }
+  };
+
   const handleImportFile = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -3444,6 +3480,77 @@ function ModelManager({
               <div className="model-progress-fill" style={{ width: `${importProgress}%`, transition: "width 0.15s ease" }}></div>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeModelType === "text" && (
+        <div className="m3-card" style={{ marginTop: "24px" }}>
+          <h4 style={{ fontWeight: 600, marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
+            <FolderOpen size={16} /> {tr("Import a GGUF already on this disk")}
+          </h4>
+          <p style={{ fontSize: "0.75rem", color: "var(--md-sys-color-outline)", marginBottom: "12px" }}>
+            {tr("Paste the full path of a .gguf file. The file is checked before it is copied or linked into the models folder.")}
+          </p>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <input
+              className="chat-settings-input"
+              style={{ flex: "1 1 320px", minWidth: 0 }}
+              value={pathImport.path}
+              onChange={(event) => setPathImport((previous) => ({ ...previous, path: event.target.value, file: null, error: "" }))}
+              placeholder={navigator.platform?.startsWith("Win") ? "C:\\Users\\me\\Downloads\\model.gguf" : "/home/me/Downloads/model.gguf"}
+              spellCheck={false}
+              aria-label={tr("Path of the GGUF file")}
+            />
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={inspectPathImport} disabled={pathImport.busy !== "" || !pathImport.path.trim()}>
+              {pathImport.busy === "inspect" ? <RefreshCw size={14} className="progress-spinner" /> : <Search size={14} />}
+              {tr("Check file")}
+            </button>
+          </div>
+          {pathImport.error && <div className="network-error" role="alert" style={{ marginTop: "10px" }}>{pathImport.error}</div>}
+          {pathImport.file && (
+            <div style={{ marginTop: "12px", display: "grid", gap: "10px" }}>
+              <div className="settings-option-desc" style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+                <span><b>{tr("File")}</b> {pathImport.file.filename}</span>
+                <span><b>{tr("Size")}</b> {pathImport.file.size}</span>
+                <span><b>{tr("Free")}</b> {pathImport.file.free}</span>
+                <span><b>{tr("Copy needs")}</b> {formatBytes(pathImport.file.neededCopy)}</span>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "center" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.8rem" }}>
+                  <input
+                    type="radio"
+                    name="path-import-mode"
+                    checked={pathImport.mode === "copy"}
+                    disabled={!pathImport.file.copyAllowed}
+                    onChange={() => setPathImport((previous) => ({ ...previous, mode: "copy" }))}
+                  />
+                  {tr("Copy")}
+                </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.8rem" }}>
+                  <input
+                    type="radio"
+                    name="path-import-mode"
+                    checked={pathImport.mode === "link"}
+                    disabled={!pathImport.file.linkAllowed}
+                    onChange={() => setPathImport((previous) => ({ ...previous, mode: "link" }))}
+                  />
+                  {tr("Link (same disk, no second copy)")}
+                </label>
+                <button
+                  type="button"
+                  className="m3-btn m3-btn-filled"
+                  onClick={runPathImport}
+                  disabled={pathImport.busy !== "" || (pathImport.mode === "copy" ? !pathImport.file.copyAllowed : !pathImport.file.linkAllowed)}
+                >
+                  {pathImport.busy === "import" ? <RefreshCw size={14} className="progress-spinner" /> : <FolderOpen size={14} />}
+                  {pathImport.busy === "import" ? tr("Importing…") : pathImport.mode === "link" ? tr("Link model") : tr("Copy model")}
+                </button>
+              </div>
+              {!pathImport.file.copyAllowed && (
+                <p className="settings-option-desc">{tr("Not enough free space for a copy. A link needs only the same disk.")}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -1340,6 +1340,36 @@ export async function importLlmModel(file, onProgress, signal) {
   return await uploadModelFileToEndpoint(file, "/api/llm/import-model", onProgress, signal);
 }
 
+export async function inspectLlmModelPath(sourcePath) {
+  const res = await fetch("/api/llm/import-path/inspect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: sourcePath }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || "This file cannot be imported.");
+    err.code = data.code || "IMPORT_PATH_INVALID";
+    throw err;
+  }
+  return data.file;
+}
+
+export async function importLlmModelFromPath(sourcePath, mode = "copy") {
+  const res = await fetch("/api/llm/import-path", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: sourcePath, mode }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || "The model could not be imported.");
+    err.code = data.code || "IMPORT_PATH_FAILED";
+    throw err;
+  }
+  return data;
+}
+
 export async function deleteLlmModel(filename, force = false) {
   const res = await fetch("/api/llm/delete-model", {
     method: "POST",

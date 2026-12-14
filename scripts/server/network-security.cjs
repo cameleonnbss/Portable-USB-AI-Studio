@@ -21,6 +21,7 @@ const LOGIN_MAX_ATTEMPTS = 8;
 // third-party code, drive the desktop, replace the app, or read the secrets.
 const REMOTE_BLOCKED_PREFIXES = [
   "/api/terminal",
+  "/api/llm/import-path",
   "/api/desktop",
   "/api/plugins",
   "/api/agent",
