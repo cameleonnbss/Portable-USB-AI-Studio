@@ -6,7 +6,7 @@
 
 import React, { memo, useEffect, useState } from "react";
 import { t, tr, useLanguage } from "../i18n";
-import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit, HelpCircle, X } from "lucide-react";
+import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit, HelpCircle, Keyboard, X } from "lucide-react";
 
 function formatSidebarDate(value) {
   const date = new Date(value);
@@ -44,6 +44,7 @@ function Sidebar({
   plugins = null,
   language = "en",
   onOpenHelp = null,
+  onOpenShortcuts = null,
 }) {
   useLanguage();
   const videoEnabled = plugins?.videoGeneration?.enabled !== false;
@@ -718,6 +719,19 @@ function Sidebar({
             >
               <HelpCircle size={20} />
               <span>{t("nav.help")}</span>
+            </div>
+          )}
+
+          {onOpenShortcuts && (
+            <div
+              className="nav-item"
+              role="button"
+              tabIndex={0}
+              onClick={onOpenShortcuts}
+              onKeyDown={(event) => activateHistoryKey(event, onOpenShortcuts)}
+            >
+              <Keyboard size={20} />
+              <span>{t("nav.shortcuts")}</span>
             </div>
           )}
         </nav>

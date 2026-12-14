@@ -6295,6 +6295,9 @@ html[data-theme="light-liquid-glass"] {
   display: flex;
   flex-direction: column;
 }
+.model-compare-dialog { overflow-y: auto; }
+.model-compare-dialog .chat-compare-column { min-height: 250px; }
+.model-compare-dialog .chat-compare-column h4 { overflow-wrap: anywhere; }
 .chat-compare-head {
   display: flex;
   align-items: center;

@@ -76,4 +76,23 @@ function describeAcceleration({ availableBackends = [], selectedBackend = null, 
   };
 }
 
-module.exports = { describeAcceleration, layersLabel, normalizeLayers };
+/**
+ * A detected GPU must be tried before CPU. On Linux the old order put CPU
+ * first, so an installed Vulkan build with a real device was never selected.
+ */
+function sortAvailableBackends(backends = [], platform = process.platform) {
+  const priority = platform === "win32"
+    ? { system: -1, cuda: 0, hip: 1, vulkan: 2, sycl: 3, metal: 4, cpu: 9 }
+    : platform === "darwin"
+      ? { system: -1, metal: 0, cpu: 9 }
+      : { system: -1, cuda: 0, rocm: 1, sycl: 2, vulkan: 3, cpu: 9 };
+  return [...(Array.isArray(backends) ? backends : [])].sort((a, b) => {
+    const aKey = backendKeyOf(a);
+    const bKey = backendKeyOf(b);
+    if (aKey === "cpu" && bKey !== "cpu") return 1;
+    if (bKey === "cpu" && aKey !== "cpu") return -1;
+    return (priority[aKey] ?? 8) - (priority[bKey] ?? 8);
+  });
+}
+
+module.exports = { describeAcceleration, layersLabel, normalizeLayers, sortAvailableBackends };

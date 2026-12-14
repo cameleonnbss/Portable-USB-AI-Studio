@@ -676,6 +676,15 @@ export async function getGenerationMemoryCheck(model, contextSize = 0) {
   return await readJsonResponse(res, "The local server returned invalid memory data.");
 }
 
+export async function compareLlmModels({ modelA, modelB, question, maxTokens = 512, temperature = 0.7 }) {
+  const res = await fetch("/api/llm/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ modelA, modelB, question, maxTokens, temperature }),
+  });
+  return await readJsonResponse(res, "The model comparison returned invalid data.");
+}
+
 export async function listLlmConversations() {
   const res = await fetch("/api/llm/conversations");
   const data = await readJsonResponse(res, "The local server returned invalid chat history.");
@@ -706,6 +715,12 @@ export async function exportLlmConversation({ conversation, id, format = "md" })
     body: JSON.stringify({ conversation, id, format }),
   });
   const data = await readJsonResponse(res, "The local server returned an invalid export.");
+  return data.export;
+}
+
+export async function exportAllLlmConversations() {
+  const res = await fetch("/api/llm/export-all", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const data = await readJsonResponse(res, "The conversation folder export failed.");
   return data.export;
 }
 

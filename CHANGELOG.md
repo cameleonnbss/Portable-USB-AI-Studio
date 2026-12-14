@@ -4,6 +4,55 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.75.0] — 2026-12-14
+
+### The GPU path is installed, not only described
+
+- **The first model load tries the official Vulkan build.** On Windows and
+  Linux, when a display GPU is present and no GPU build is installed, the
+  studio downloads `llama.cpp b9668` from the official release, checks its
+  pinned SHA-256 before extraction, probes `--list-devices`, then chooses the
+  GPU backend only when it lists a device. A failure keeps the CPU path and
+  records the reason. The same build is available from **Install & History →
+  GPU engine (llama.cpp Vulkan)**. The two pinned hashes are
+  `83e1671747f40ba2…` for Linux x64 and `76bc136cffe2d3…` for Windows x64.
+- **The Linux GPU detector no longer mistakes a host bridge for a GPU.** It now
+  reads the PCI display class (`0x03xxxx`), and a detected Vulkan build is tried
+  before CPU instead of after it. This test VM has no display device,
+  no `/dev/dri` and no Vulkan ICD, so the honest profile is **CPU with 0
+  layers**. The installed Vulkan build starts with exit code 0 and prints
+  `Available devices:` with an empty list, then generates 8 tokens in CPU
+  fallback at **67.4 tok/s**. No GPU throughput is claimed or measured here.
+
+### Two models, one question
+
+- **A real side-by-side comparison.** The new dialog sends the same question to
+  two downloaded GGUF models. It loads one model at a time, streams each
+  answer, and shows tokens/s, time to first token and total duration. A clear
+  notice says the generations were sequential. **Keep this answer** appends the
+  question and the chosen answer, with its model and measurements, to the
+  current conversation. A real run on this CPU: Qwen 0.5B Q2 answered in
+  **380 ms** (TTFT **273 ms**, **92.7 tok/s**); Q4 answered in **327 ms** (TTFT
+  **210 ms**, **88.1 tok/s**).
+
+### Keyboard and exports
+
+- **The advertised keys now match the actions.** Enter sends, Shift+Enter adds
+  a line, Escape stops, Ctrl+K searches, Ctrl+N starts a new conversation and
+  Ctrl+E exports Markdown. A **Shortcuts** entry in the sidebar menu opens the
+  small sheet, also available from the command palette. One test presses each
+  key against its own action.
+- **Markdown exports carry a real header and never edit code.** The file starts
+  with the title, date, model used, message count and export date; each message
+  keeps its role label and model. Fenced code blocks are written exactly as
+  stored, including empty lines. **Export → All conversations (folder .zip)**
+  writes one `.md` per chat into a dated folder and downloads a ZIP of it. A
+  real export wrote **70 files** and `unzip -t` reported no error; a test reads
+  the file back and compares the full code block.
+- **644 tests pass**, including 10 new tests for the GPU installer and backend
+  order, simulated model comparison, every keyboard shortcut, and Markdown
+  round-trip plus ZIP folder export.
+
 ## [1.74.0] — 2026-12-14
 
 ### A full context is explained, not silently cut

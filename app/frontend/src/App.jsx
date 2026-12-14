@@ -33,10 +33,11 @@ import ServerTab from "./components/ServerTab";
 import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
 import CommandPalette from "./components/CommandPalette";
+import ShortcutsSheet from "./components/ShortcutsSheet";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
-  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle, AlertTriangle,
+  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle, AlertTriangle, Keyboard,
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
 import { shortcutFor } from "./utils/shortcuts.mjs";
@@ -157,6 +158,7 @@ function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // First steps: five lines, shown once, in the interface language. The choice
   // is stored on the server, so it survives a closed browser and a new copy.
@@ -499,6 +501,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [chatSearchSignal, setChatSearchSignal] = useState(0);
   const [newChatSignal, setNewChatSignal] = useState(0);
+  const [exportSignal, setExportSignal] = useState(0);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -528,10 +531,18 @@ function App() {
   // Ctrl/Cmd+N and Alt+N start a fresh conversation from any tab.
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (shortcutFor(event) !== "new") return;
-      event.preventDefault();
-      setActiveTab("chat");
-      setNewChatSignal((value) => value + 1);
+      const action = shortcutFor(event);
+      if (action === "new") {
+        event.preventDefault();
+        setActiveTab("chat");
+        setNewChatSignal((value) => value + 1);
+        return;
+      }
+      if (action === "export") {
+        event.preventDefault();
+        setActiveTab("chat");
+        setExportSignal((value) => value + 1);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -1170,6 +1181,7 @@ function App() {
       plugins={plugins}
       language={language}
       onOpenHelp={openGuide}
+      onOpenShortcuts={() => setShortcutsOpen(true)}
     />
   ), [isPhoneLayout, mobileNavOpen, sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language, openGuide]);
 
@@ -1222,6 +1234,7 @@ function App() {
     list.push(
       { id: "action-jarvis", label: tr("Open Jarvis"), hint: tr("Voice & text commands for the whole studio"), icon: Sparkles, shortcut: "Ctrl J", keywords: "assistant command voice jarvis", gate: plugins?.jarvisMode, run: () => setJarvisOpen(true) },
       { id: "action-guide", label: tr("Getting started guide"), hint: tr("Four steps: USB drive, launch, model, write"), icon: HelpCircle, keywords: "help guide aide start first run usb model", run: openGuide },
+      { id: "action-shortcuts", label: tr("Keyboard shortcuts"), hint: tr("Enter, Shift+Enter, Escape, Ctrl+K, Ctrl+N and Ctrl+E"), icon: Keyboard, keywords: "keyboard keys raccourcis clavier help", run: () => setShortcutsOpen(true) },
       { id: "action-setup", label: tr("Setup wizard"), hint: tr("Suggested models, permissions, first run"), icon: Gauge, keywords: "setup wizard first run onboarding installer", run: () => setSetupOpen(true) },
       { id: "action-backup", label: tr("Backup & restore"), hint: tr("Open Settings → Backup & Restore"), icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
       { id: "action-sidebar", label: tr("Toggle sidebar"), icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
@@ -1352,6 +1365,7 @@ function App() {
             setActiveConversationId={setActiveConversationId}
             searchSignal={chatSearchSignal}
             newChatSignal={newChatSignal}
+            exportSignal={exportSignal}
             saveConversationState={saveConversationState}
             onRenameConversation={handleRenameConversation}
             onPinConversation={handlePinConversation}
@@ -1494,6 +1508,8 @@ function App() {
         onClose={() => setPaletteOpen(false)}
         items={paletteVisibleItems}
       />
+
+      <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <GettingStartedGuide open={guideOpen} onClose={closeGuide} onOpenModels={openModelsFromGuide} />
 

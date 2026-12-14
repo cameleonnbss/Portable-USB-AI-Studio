@@ -176,6 +176,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
             const running = backendInstall?.status === "running" && backendInstall.kind === engine.kind;
             const label = {
               text: tr("Text engine (llama.cpp)"),
+              "text-gpu": tr("GPU engine (llama.cpp Vulkan)"),
               speech: tr("Speech engine (whisper.cpp)"),
               image: tr("Image engine (stable-diffusion.cpp)"),
               tts: tr("Voice engine (Kokoro TTS)"),

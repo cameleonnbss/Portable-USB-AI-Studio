@@ -24,11 +24,13 @@ import {
   downloadLlmModel,
   getGenerationMemoryCheck,
   exportLlmConversation,
+  exportAllLlmConversations,
   summarizeLlmContext,
 } from "../services/api";
 import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
 import GuidedModels from "./GuidedModels";
+import ModelCompareDialog from "./ModelCompareDialog";
 import { buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
@@ -287,6 +289,7 @@ function TextChat({
   onNavigate,
   searchSignal = 0,
   newChatSignal = 0,
+  exportSignal = 0,
   plugins = null
 }) {
   // Subscribes to the interface language, so these labels switch instantly.
@@ -440,6 +443,7 @@ function TextChat({
   const settingsConversationRef = useRef(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
   const [compareState, setCompareState] = useState(null);
+  const [showModelCompare, setShowModelCompare] = useState(false);
   const [promptLibrary, setPromptLibrary] = useState(() => loadPromptLibrary());
   const [selectedPromptId, setSelectedPromptId] = useState("");
   const [promptName, setPromptName] = useState("");
@@ -1136,6 +1140,7 @@ function TextChat({
       if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel")) return;
       let closed = false;
       if (compareState) { setCompareState(null); closed = true; }
+      else if (showModelCompare) { setShowModelCompare(false); closed = true; }
       else if (guidedOpen) { setGuidedOpen(false); closed = true; }
       else if (showChatSettings) { setShowChatSettings(false); closed = true; }
       else if (showExportMenu) { setShowExportMenu(false); closed = true; }
@@ -1146,7 +1151,7 @@ function TextChat({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [compareState, guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex]);
+  }, [compareState, showModelCompare, guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex]);
 
   // The comparison dialog owns Escape and starts with focus inside it.
   useEffect(() => {
@@ -1266,6 +1271,46 @@ function TextChat({
         previousVersions,
       });
     }
+  };
+
+  const handleKeepComparedAnswer = ({ selected, other, question }) => {
+    if (!selected?.content) return;
+    const id = activeConversationId || `chat_${Date.now()}`;
+    const at = new Date().toISOString();
+    const next = [
+      ...messages,
+      { role: "user", content: question, timestamp: at },
+      {
+        role: "assistant",
+        content: selected.content,
+        model: selected.model,
+        timestamp: at,
+        comparison: {
+          question,
+          kept: selected.model,
+          other: other?.model || "",
+          keptTokensPerSecond: selected.tokensPerSecond,
+          keptTtftMs: selected.ttftMs,
+          keptTotalMs: selected.totalMs,
+          otherTokensPerSecond: other?.tokensPerSecond || 0,
+          otherTtftMs: other?.ttftMs ?? null,
+          otherTotalMs: other?.totalMs || 0,
+        },
+        generationStats: {
+          status: "complete",
+          tokens: selected.tokens,
+          tokensPerSecond: selected.tokensPerSecond,
+          seconds: selected.totalMs / 1000,
+          firstTokenMs: selected.ttftMs,
+          compared: true,
+        },
+      },
+    ];
+    setMessages(next);
+    if (!activeConversationId) setActiveConversationId?.(id);
+    saveChatState(id, next, selected.model, messages.length === 0 ? String(question).slice(0, 60) : null);
+    setShowModelCompare(false);
+    setInput("");
   };
 
   const handleKeepAnswerVersion = (versionIndex) => {
@@ -2133,6 +2178,29 @@ function TextChat({
 
   const exportMarkdown = useCallback(() => { exportConversation("md"); }, [exportConversation]);
 
+  const exportAllMarkdown = useCallback(async () => {
+    setShowExportMenu(false);
+    try {
+      const exported = await exportAllLlmConversations();
+      const anchor = document.createElement("a");
+      anchor.href = exported.downloadUrl;
+      anchor.download = exported.filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      showAlert?.({
+        title: tr("All conversations exported"),
+        message: `${exported.count} .md files · ${exported.folder} · ${exported.path}`,
+      });
+    } catch (err) {
+      showAlert?.({ title: tr("Export failed"), message: err.message || String(err), danger: true });
+    }
+  }, [showAlert]);
+
+  useEffect(() => {
+    if (exportSignal > 0) exportMarkdown();
+  }, [exportSignal, exportMarkdown]);
+
   const exportHtml = useCallback(async () => {
     if (messages.length === 0) return;
     const title = conversations.find((conversation) => conversation.id === activeConversationId)?.title || "Conversation";
@@ -2442,6 +2510,19 @@ function TextChat({
               );
             })()}
 
+            <button
+              type="button"
+              className="m3-btn m3-btn-outlined"
+              style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
+              onClick={() => { setShowModelCompare(true); refresh().catch(() => {}); }}
+              disabled={models.length < 2 || isBusy || cloudActive}
+              title={tr("Ask the same question to two models and compare speed and answers")}
+              aria-label={tr("Compare models")}
+            >
+              <Columns2 size={14} />
+              <span>{tr("Compare")}</span>
+            </button>
+
             <div className="chat-export-wrap" ref={exportMenuRef}>
               <button
                 className="m3-btn m3-btn-outlined chat-export-btn"
@@ -2479,6 +2560,13 @@ function TextChat({
                     onClick={() => { setShowExportMenu(false); exportJson(); }}
                   >
                     JSON (.json)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={exportAllMarkdown}
+                  >
+                    {tr("All conversations (folder .zip)")}
                   </button>
                 </div>
               )}
@@ -3352,6 +3440,15 @@ function TextChat({
         onOpenModels={() => { setGuidedOpen(false); onNavigate?.("models"); }}
         showAlert={showAlert}
       />
+      {showModelCompare && (
+        <ModelCompareDialog
+          models={models}
+          currentModel={status.settings?.model || selectedModel}
+          initialQuestion={input.trim() || (() => { const last = [...messages].reverse().find((message) => message.role === "user")?.content; return typeof last === "string" ? last : ""; })()}
+          onClose={() => { setShowModelCompare(false); refresh().catch(() => {}); }}
+          onKeep={handleKeepComparedAnswer}
+        />
+      )}
       {compareState && (() => {
         const message = messages[compareState.index];
         const previous = message?.previousVersions?.[compareState.versionIndex];

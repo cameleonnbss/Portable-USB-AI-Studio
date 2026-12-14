@@ -47,6 +47,7 @@ const { planDownloadSpace, diskSpaceError, buildStorageReport, systemDiskSpace, 
 const atomicStore = require("./atomic-store.cjs");
 const conversationSearch = require("./conversation-search.cjs");
 const chatExport = require("./chat-export.cjs");
+const llmCompare = require("./llm-compare.cjs");
 const { buildEngineState } = require("./engine-state.cjs");
 const studioLock = require("./studio-lock.cjs");
 const { missingModelError, missingTextBackendError, isDiskFullError, diskFullMessage } = require("./user-errors.cjs");
@@ -68,7 +69,7 @@ const cloudChat = require("./cloud-chat.cjs");
 const activityLib = require("./activity.cjs");
 const thumbnailLib = require("./thumbnails.cjs");
 const soundDesign = require("./sound-design.cjs");
-const { BackendInstaller } = require("./backend-install.cjs");
+const { BackendInstaller, shouldAutoInstallGpu } = require("./backend-install.cjs");
 const cliAgentsLib = require("./cli-agents.cjs");
 const cliSessionsLib = require("./cli-sessions.cjs");
 const pluginRuntime = require("./plugin-runtime.cjs");
@@ -2480,7 +2481,13 @@ function detectLinuxGpuFromSysfs() {
     for (const entry of entries) {
       const vendorFile = path.join(pciDir, entry, "vendor");
       const deviceFile = path.join(pciDir, entry, "device");
+      const classFile = path.join(pciDir, entry, "class");
       if (!fs.existsSync(vendorFile)) continue;
+      // Only display controllers (PCI class 0x03xxxx) are GPUs. A host bridge
+      // from Intel has the same vendor ID but cannot run Vulkan.
+      let pciClass = "";
+      try { pciClass = fs.readFileSync(classFile, "utf8").trim(); } catch (_) {}
+      if (!/^0x03/.test(pciClass)) continue;
       const vendor = fs.readFileSync(vendorFile, "utf8").trim();
       let device = "";
       try { device = fs.readFileSync(deviceFile, "utf8").trim(); } catch (_) {}
@@ -2905,7 +2912,7 @@ function getGpuInfo() {
     }
   }
 
-  cachedGpuInfo = { name: "Unavailable", vram_gb: 0 };
+  cachedGpuInfo = { name: "No GPU detected", vram_gb: 0 };
   return cachedGpuInfo;
 }
 
@@ -3858,21 +3865,10 @@ function getLlmBackendProbe(force = false) {
   if (!force && cachedLlmBackendProbe && now - cachedLlmBackendProbeAt < 60000) return cachedLlmBackendProbe;
 
   const probed = getAllLlmBackendCandidates().map(probeLlmBackend);
-  const priority = osPlatform === "win32"
-    ? { system: -1, cuda: 0, hip: 1, vulkan: 2, sycl: 3, metal: 4, cpu: 9 }
-    : osPlatform === "darwin"
-      ? { system: -1, metal: 0, cpu: 9 }
-      : { system: -1, cuda: 0, rocm: 1, sycl: 2, cpu: 3, vulkan: 4 };
-
-  const available = probed
-    .filter((item) => item.installed && item.detected)
-    .sort((a, b) => {
-      if (osPlatform !== "linux") {
-        if (a.key === "cpu" && b.key !== "cpu") return 1;
-        if (b.key === "cpu" && a.key !== "cpu") return -1;
-      }
-      return (priority[a.key] ?? 8) - (priority[b.key] ?? 8);
-    });
+  const available = hardwareAcceleration.sortAvailableBackends(
+    probed.filter((item) => item.installed && item.detected),
+    osPlatform,
+  );
 
   cachedLlmBackendProbe = {
     generatedAt: new Date().toISOString(),
@@ -6199,8 +6195,47 @@ function buildLlmLoadProfiles(settings = {}, backend = {}) {
   return profiles;
 }
 
+let gpuBackendAutoAttempted = false;
+
+/**
+ * First model load on a machine with a GPU tries the official Vulkan build.
+ * The archive has a pinned SHA-256. A failure never blocks the CPU path: the
+ * next load uses the CPU backend and reports the reason.
+ */
+async function ensureGpuBackendForFirstUse() {
+  if (gpuBackendAutoAttempted) return null;
+  if (backendInstaller.snapshot()?.status === "running") return null;
+  const probe = getLlmBackendProbe();
+  const gpu = (() => { try { return getGpuInfo(); } catch (_) { return null; } })();
+  if (!shouldAutoInstallGpu({ gpu, backends: probe.candidates, platform: osPlatform, arch: process.arch, attempted: gpuBackendAutoAttempted })) return null;
+
+  gpuBackendAutoAttempted = true;
+  console.log(`  [gpu] ${gpu.name}: installing the Vulkan llama.cpp backend for the first use…`);
+  const started = backendInstaller.start("text-gpu");
+  if (!started || started.status === "failed") {
+    console.warn(`  [gpu] Vulkan backend install could not start: ${started?.error || "unknown error"}`);
+    return null;
+  }
+  const finished = await backendInstaller.wait();
+  cachedLlmBackendProbe = null;
+  cachedLlmBackendProbeAt = 0;
+  cachedLlamaVulkanGpu = null;
+  cachedLlamaVulkanGpuChecked = false;
+  cachedGpuInfo = null;
+  if (finished?.status !== "done") {
+    console.warn(`  [gpu] Vulkan backend install failed: ${finished?.error || finished?.phase || "unknown error"}. Keeping CPU.`);
+    return finished;
+  }
+  const next = getLlmBackendProbe(true);
+  console.log(next.selected?.key === "vulkan"
+    ? `  [gpu] Vulkan ready: ${next.selected.device?.name || "device detected"}.`
+    : "  [gpu] Vulkan build installed, but it lists no usable device. Keeping CPU with 0 layers.");
+  return finished;
+}
+
 async function startLlm(settings = {}) {
   assertModelsFolder(LLM_MODELS, LLM_MODELS_DISPLAY);
+  await ensureGpuBackendForFirstUse();
   const filename = path.basename(String(settings.model || ""));
   const modelPath = path.join(LLM_MODELS, filename);
   if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
@@ -10741,6 +10776,7 @@ async function augmentMessagesWithWebSearch(messages, body) {
 // speaks to llama.cpp on its own connection, keeps the partial text, and saves
 // the finished answer into app/chat-history.
 async function generateChatJobAnswer(payload = {}, callbacks = {}) {
+  const runStartedAt = Date.now();
   const options = payload.options && typeof payload.options === "object" ? payload.options : {};
   const webAugmentation = await augmentMessagesWithWebSearch(payload.messages || [], {
     useWeb: options.useWeb === true,
@@ -10768,6 +10804,7 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
     let usage = null;
     let timings = null;
     let finishReason = null;
+    let firstTokenAt = null;
     let buffer = "";
     let cancelTimer = null;
 
@@ -10823,10 +10860,12 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
           const token = typeof choice?.delta?.content === "string" ? choice.delta.content : "";
           const thinking = typeof choice?.delta?.reasoning_content === "string" ? choice.delta.reasoning_content : "";
           if (token) {
+            if (firstTokenAt === null) firstTokenAt = Date.now();
             content += token;
             callbacks.onDelta?.(token, content);
           }
           if (thinking) {
+            if (firstTokenAt === null) firstTokenAt = Date.now();
             reasoning += thinking;
             callbacks.onReasoning?.(reasoning);
           }
@@ -10835,7 +10874,11 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
           if (event.timings) timings = event.timings;
         }
       });
-      clientRes.on("end", () => complete({ content, reasoning, usage, timings, finishReason, webSources: webAugmentation.webSources }));
+      clientRes.on("end", () => complete({
+        content, reasoning, usage, timings, finishReason,
+        runStartedAt, firstTokenAt, runFinishedAt: Date.now(),
+        webSources: webAugmentation.webSources,
+      }));
       clientRes.on("error", fail);
     });
 
@@ -10857,6 +10900,69 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
     }, 100);
     cancelTimer.unref?.();
   });
+}
+
+async function compareLlmModels({ modelA, modelB, question, maxTokens = 512, temperature = 0.7 } = {}) {
+  const models = [modelA, modelB].map((item) => path.basename(String(item || "")));
+  const prompt = String(question || "").trim();
+  if (!prompt) throw Object.assign(new Error("A question is required."), { statusCode: 400 });
+  if (models.some((item) => !item || !item.toLowerCase().endsWith(".gguf"))) {
+    throw Object.assign(new Error("Choose two GGUF models to compare."), { statusCode: 400 });
+  }
+  for (const filename of models) {
+    const full = path.join(LLM_MODELS, filename);
+    if (!pathInside(full, LLM_MODELS) || !fs.existsSync(full)) throw Object.assign(new Error(`Model not found: ${filename}`), { statusCode: 404 });
+  }
+
+  const previous = { ready: llmReady, model: llmSettings.model, settings: { ...llmSettings } };
+  const results = [];
+  try {
+    for (const model of models) {
+      try {
+        await startLlm({ ...previous.settings, model });
+        const startedAt = Date.now();
+        const run = await generateChatJobAnswer({
+          messages: [{ role: "user", content: prompt }],
+          options: {
+            maxTokens: Math.max(16, Math.min(2048, Number(maxTokens) || 512)),
+            temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.7,
+            seed: 42,
+          },
+        });
+        results.push(llmCompare.measureRun({
+          model,
+          content: run.content,
+          startedAt,
+          firstTokenAt: run.firstTokenAt,
+          finishedAt: run.runFinishedAt,
+          timings: run.timings,
+          usage: run.usage,
+        }));
+      } catch (err) {
+        console.warn(`  [compare] ${model} failed: ${err.message || err}`);
+        results.push(llmCompare.failedRun(model, err));
+      }
+    }
+  } finally {
+    try {
+      if (previous.ready && previous.model) {
+        await startLlm({ ...previous.settings, model: previous.model });
+      } else {
+        await killLlm();
+        llmReady = false;
+      }
+    } catch (err) {
+      console.warn("  [compare] Could not restore the previous model:", err.message || err);
+    }
+  }
+  return {
+    question: prompt,
+    sequential: true,
+    oneAtATime: true,
+    note: "One model is loaded at a time, so the two answers were generated one after the other.",
+    results,
+    restoredModel: previous.ready ? previous.model : "",
+  };
 }
 
 const chatJobs = createChatJobManager({
@@ -11408,6 +11514,50 @@ async function handleRequest(req, res) {
     const query = String(url.searchParams.get("q") || "").slice(0, 200);
     const results = conversationSearch.searchConversations(listChatConversations(), query);
     return json(res, 200, { ok: true, query, count: results.length, results });
+  }
+
+  if (req.url === "/api/llm/export-all" && req.method === "POST") {
+    try {
+      const conversations = listChatConversations();
+      const exported = chatExport.saveAllConversationsExport(getExportsDir(), conversations);
+      const root = path.dirname(path.dirname(CHAT_HISTORY));
+      return json(res, 200, {
+        ok: true,
+        export: {
+          count: exported.count,
+          files: exported.files,
+          bytes: exported.bytes,
+          filename: exported.zipName,
+          path: path.relative(root, exported.zipPath).split(path.sep).join("/"),
+          folder: path.relative(root, exported.folder).split(path.sep).join("/"),
+          downloadUrl: `/api/llm/export-all/download?name=${encodeURIComponent(exported.zipName)}`,
+        },
+      });
+    } catch (err) {
+      console.error("  [api] Failed to export all conversations:", err);
+      return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  if (req.url.startsWith("/api/llm/export-all/download") && req.method === "GET") {
+    try {
+      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const name = path.basename(String(parsed.searchParams.get("name") || ""));
+      const file = path.join(getExportsDir(), name);
+      if (!name.toLowerCase().endsWith(".zip") || !pathInside(file, getExportsDir()) || !fs.existsSync(file)) {
+        return json(res, 404, { ok: false, error: "This export is no longer in the exports folder." });
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${name.replace(/"/g, "")}"`,
+        "Content-Length": fs.statSync(file).size,
+        "X-Content-Type-Options": "nosniff",
+      });
+      fs.createReadStream(file).pipe(res);
+      return;
+    } catch (err) {
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
   }
 
   if (req.url === "/api/llm/export-conversation" && req.method === "POST") {
@@ -12429,6 +12579,18 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       });
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
+    }
+  }
+
+  // POST /api/llm/compare — the same question on two models, one after the other.
+  if (req.url === "/api/llm/compare" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const result = await runExclusiveLlmOperation(() => compareLlmModels(body));
+      return json(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
     }
   }
 

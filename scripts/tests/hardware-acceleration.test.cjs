@@ -9,7 +9,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const { describeAcceleration } = require("../server/hardware-acceleration.cjs");
+const { describeAcceleration, sortAvailableBackends } = require("../server/hardware-acceleration.cjs");
 
 test("no GPU backend falls back to CPU with zero layers and a clear reason", () => {
   const profile = describeAcceleration({
@@ -50,6 +50,21 @@ test("a usable Vulkan backend selects GPU and reports the offloaded layers", () 
   assert.equal(profile.gpuLayers, -1);
   assert.equal(profile.layersLabel, "all layers");
   assert.match(profile.reason, /AMD Radeon/);
+});
+
+test("a detected Vulkan GPU is tried before CPU on Linux", () => {
+  const sorted = sortAvailableBackends([
+    { key: "cpu", mode: "CPU" },
+    { key: "vulkan", mode: "Auto (Vulkan/CPU)", detected: true },
+  ], "linux");
+  assert.deepEqual(sorted.map((item) => item.key), ["vulkan", "cpu"]);
+
+  const cudaFirst = sortAvailableBackends([
+    { key: "cpu", mode: "CPU" },
+    { key: "vulkan", mode: "Auto (Vulkan/CPU)" },
+    { key: "cuda", mode: "Auto (CUDA/CPU)" },
+  ], "linux");
+  assert.deepEqual(cudaFirst.map((item) => item.key), ["cuda", "vulkan", "cpu"]);
 });
 
 test("a requested layer count is kept on GPU and ignored on CPU", () => {
