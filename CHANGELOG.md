@@ -4,6 +4,36 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.72.0] — 2026-12-14
+
+### A phone shell, installable, with a 1,000-message chat
+
+- **The phone layout is a real app shell.** Under 820 px the sidebar becomes
+  an off-canvas drawer with a menu button, a 44 px close button, a tap-to-close
+  scrim, and it closes when a tab is chosen. Primary buttons, chat actions and
+  the composer controls reach 44 px. The composer follows `visualViewport`, so
+  the send button stays above the keyboard; at a 400 px visible height the
+  secondary chat header folds away and the composer ends at the viewport edge.
+  Checked at 390×844 and 360×740 in light and dark: no horizontal overflow,
+  no zoom, no clipped input.
+- **Install it like an app.** A complete manifest (name, 192/512/maskable
+  icons, colors, standalone, scope), a service worker that keeps the built
+  interface shell for offline loading, and a discreet install strip driven by
+  `beforeinstallprompt`. The strip stays hidden in standalone mode, after
+  install and after *Not now*; every `/api/` call bypasses the cache, so the
+  local server remains the source of truth. Tests load the built app with the
+  network off, check the cached shell, and show that no API response is cached.
+- **Long conversations render only their visible window.** A saved 1,000
+  message conversation opens with its newest 60 messages (940 hidden), starts
+  at the bottom, and loads 40 older messages on demand while keeping the
+  reading position. Opening it took **1.03 s** in the browser, with 60 message
+  rows in the DOM. A late answer keeps the view at the bottom.
+- **A slow stream is proved, not assumed.** The job manager test feeds chunks
+  at 40 ms spacing and observes each one before the next: `Bon` then
+  `Bonjour`, then completion. **Stop** keeps the received `Half` after cancel.
+  The answer path still polls the server job at 600 ms and paints on the next
+  animation frame.
+
 ## [1.71.0] — 2026-12-14
 
 ### A real model answers, tags sort the chats

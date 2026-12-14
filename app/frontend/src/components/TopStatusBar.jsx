@@ -111,7 +111,7 @@ function TopStatusBar({
         {onOpenPalette && (
           <button
             onClick={onOpenPalette}
-            className="sidebar-toggle-btn"
+            className="sidebar-toggle-btn top-palette-btn"
             title={tr("Search tabs and commands (Ctrl+Shift+K)")}
             aria-label={tr("Open the command palette")}
           >

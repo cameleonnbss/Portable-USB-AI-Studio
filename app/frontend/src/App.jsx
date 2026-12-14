@@ -8,6 +8,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Sidebar from "./components/Sidebar";
 import { t, tr, useLanguage } from "./i18n";
 import TopStatusBar from "./components/TopStatusBar";
+import PwaInstall from "./components/PwaInstall";
 import Generator from "./components/Generator";
 import ModelManager from "./components/ModelManager";
 import Settings from "./components/Settings";
@@ -23,7 +24,6 @@ import CodeAgent from "./components/CodeAgent";
 import CoachStudio from "./components/CoachStudio";
 import ControlCenter from "./components/ControlCenter";
 import AgentStudio from "./components/AgentStudio";
-import "./mobile.css";
 import SetupWizard from "./components/SetupWizard";
 import GettingStartedGuide from "./components/GettingStartedGuide";
 import FirstSteps from "./components/FirstSteps";
@@ -62,6 +62,8 @@ import { sanitizeChatSettings } from "./utils/chatSettings.mjs";
 import { setLanguage } from "./i18n";
 import "./App.css";
 import "./ui.css";
+// Loaded last: the phone layout must win over the desktop rules.
+import "./mobile.css";
 
 // Runs before the first useState initializer: after a profile switch the old
 // user's browser mirror must not reach the new profile's screens.
@@ -398,6 +400,42 @@ function App() {
     const saved = localStorage.getItem("sidebarVisible");
     return saved !== "false";
   });
+  const [isPhoneLayout, setIsPhoneLayout] = useState(() => (
+    typeof window !== "undefined" && window.matchMedia("(max-width: 820px)").matches
+  ));
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // Keep the app exactly as tall as the visible page. On a phone the visual
+  // viewport shrinks when the keyboard opens, so the composer stays above it.
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 820px)");
+    const onLayout = () => {
+      setIsPhoneLayout(media.matches);
+      if (!media.matches) setMobileNavOpen(false);
+    };
+    media.addEventListener?.("change", onLayout);
+
+    const viewport = window.visualViewport;
+    const setAppHeight = () => {
+      const height = viewport?.height || window.innerHeight;
+      document.documentElement.style.setProperty("--app-visible-height", `${Math.round(height)}px`);
+    };
+    setAppHeight();
+    viewport?.addEventListener("resize", setAppHeight);
+    viewport?.addEventListener("scroll", setAppHeight);
+    window.addEventListener("resize", setAppHeight);
+    return () => {
+      media.removeEventListener?.("change", onLayout);
+      viewport?.removeEventListener("resize", setAppHeight);
+      viewport?.removeEventListener("scroll", setAppHeight);
+      window.removeEventListener("resize", setAppHeight);
+    };
+  }, []);
+
+  const toggleNavigation = useCallback(() => {
+    if (isPhoneLayout) setMobileNavOpen((open) => !open);
+    else setSidebarVisible((visible) => !visible);
+  }, [isPhoneLayout]);
 
   useEffect(() => {
     localStorage.setItem("sidebarVisible", String(sidebarVisible));
@@ -1103,9 +1141,13 @@ function App() {
 
   const sidebarContent = useMemo(() => (
     <Sidebar
-      collapsed={!sidebarVisible}
+      collapsed={isPhoneLayout ? !mobileNavOpen : !sidebarVisible}
       activeTab={activeTab}
-      setActiveTab={setActiveTab}
+      onNavigate={(tab) => {
+        setActiveTab(tab);
+        if (isPhoneLayout) setMobileNavOpen(false);
+      }}
+      onCloseMobile={() => setMobileNavOpen(false)}
       specs={specs}
       conversations={conversations}
       activeConversationId={activeConversationId}
@@ -1129,7 +1171,7 @@ function App() {
       language={language}
       onOpenHelp={openGuide}
     />
-  ), [sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language, openGuide]);
+  ), [isPhoneLayout, mobileNavOpen, sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language, openGuide]);
 
   const handleStopServer = useCallback(async () => {
     if (!serverRunning || isStoppingServer) return;
@@ -1199,7 +1241,15 @@ function App() {
   );
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${isPhoneLayout ? "phone-layout" : ""}`}>
+      {isPhoneLayout && mobileNavOpen && (
+        <button
+          type="button"
+          className="mobile-nav-scrim"
+          aria-label={tr("Close navigation")}
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
       {/* Sidebar with Navigation Rail & Specs */}
       {sidebarContent}
 
@@ -1215,14 +1265,16 @@ function App() {
           isStoppingServer={isStoppingServer}
           theme={theme}
           setTheme={setTheme}
-          sidebarVisible={sidebarVisible}
-          onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
+          sidebarVisible={isPhoneLayout ? mobileNavOpen : sidebarVisible}
+          onToggleSidebar={toggleNavigation}
           onOpenPalette={() => setPaletteOpen(true)}
           engine={engine}
           onStopGeneration={stopGeneration}
           showTheme={plugins?.appearance?.enabled !== false}
           onNavigate={navigateToTab}
         />
+
+        <PwaInstall />
 
         {serverOffline && (
           <div className="server-offline-banner" role="alert" aria-live="assertive">

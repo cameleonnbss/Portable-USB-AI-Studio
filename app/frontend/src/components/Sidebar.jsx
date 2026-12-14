@@ -6,7 +6,7 @@
 
 import React, { memo, useEffect, useState } from "react";
 import { t, tr, useLanguage } from "../i18n";
-import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit, HelpCircle } from "lucide-react";
+import { Image, Images, FolderDown, MessageSquare, Mic, Settings, Shield, Terminal, ChevronDown, ChevronUp, Trash2, Volume2, Clapperboard, Music, PackageCheck, Puzzle, Bot, Code2, Server, Target, Gauge, BrainCircuit, HelpCircle, X } from "lucide-react";
 
 function formatSidebarDate(value) {
   const date = new Date(value);
@@ -20,6 +20,8 @@ function Sidebar({
   collapsed = false,
   activeTab, 
   setActiveTab, 
+  onNavigate = null,
+  onCloseMobile = null,
   specs,
   conversations = [],
   activeConversationId,
@@ -48,11 +50,15 @@ function Sidebar({
 
   // A nav row is a div with role="button"; Enter and Space must act like a
   // click. A key on the nested history arrow must not activate the row.
+  const navigate = (tab) => {
+    if (onNavigate) onNavigate(tab);
+    else setActiveTab(tab);
+  };
   const activateNavKey = (event, tab) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      setActiveTab(tab);
+      navigate(tab);
     }
   };
   const activateHistoryKey = (event, action) => {
@@ -85,6 +91,17 @@ function Sidebar({
         <div className="sidebar-logo">
           <Shield className="sidebar-logo-icon" />
           <span className="sidebar-logo-text">{tr("Local AI Studio")}</span>
+          {onCloseMobile && (
+            <button
+              type="button"
+              className="sidebar-mobile-close"
+              onClick={onCloseMobile}
+              aria-label={tr("Close navigation")}
+              title={tr("Close navigation")}
+            >
+              <X size={20} />
+            </button>
+          )}
         </div>
 
         {/* Sidebar Navigation Links (Material 3 style) */}
@@ -95,7 +112,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "generator" ? "page" : undefined}
-            onClick={() => setActiveTab("generator")}
+            onClick={() => navigate("generator")}
             onKeyDown={(event) => activateNavKey(event, "generator")}
           >
             <Image size={20} />
@@ -110,7 +127,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "chat" ? "page" : undefined}
-              onClick={() => setActiveTab("chat")}
+              onClick={() => navigate("chat")}
               onKeyDown={(event) => activateNavKey(event, "chat")}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
@@ -174,11 +191,11 @@ function Sidebar({
                         key={conv.id}
                         onClick={() => {
                           setActiveConversationId(conv.id);
-                          setActiveTab("chat");
+                          navigate("chat");
                         }}
                         onKeyDown={(event) => activateHistoryKey(event, () => {
                           setActiveConversationId(conv.id);
-                          setActiveTab("chat");
+                          navigate("chat");
                         })}
                         style={{
                           display: "flex",
@@ -243,7 +260,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "coach" ? "page" : undefined}
-              onClick={() => setActiveTab("coach")}
+              onClick={() => navigate("coach")}
               onKeyDown={(event) => activateNavKey(event, "coach")}
             >
               <Target size={20} />
@@ -258,7 +275,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "speech" ? "page" : undefined}
-              onClick={() => setActiveTab("speech")}
+              onClick={() => navigate("speech")}
               onKeyDown={(event) => activateNavKey(event, "speech")}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
@@ -324,11 +341,11 @@ function Sidebar({
                         key={itemId}
                         onClick={() => {
                           setSelectedSpeechTranscript(item);
-                          setActiveTab("speech");
+                          navigate("speech");
                         }}
                         onKeyDown={(event) => activateHistoryKey(event, () => {
                           setSelectedSpeechTranscript(item);
-                          setActiveTab("speech");
+                          navigate("speech");
                         })}
                         style={{
                           display: "flex",
@@ -396,7 +413,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "tts" ? "page" : undefined}
-              onClick={() => setActiveTab("tts")}
+              onClick={() => navigate("tts")}
               onKeyDown={(event) => activateNavKey(event, "tts")}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
@@ -462,11 +479,11 @@ function Sidebar({
                         key={itemId}
                         onClick={() => {
                           setSelectedTtsOutput(item);
-                          setActiveTab("tts");
+                          navigate("tts");
                         }}
                         onKeyDown={(event) => activateHistoryKey(event, () => {
                           setSelectedTtsOutput(item);
-                          setActiveTab("tts");
+                          navigate("tts");
                         })}
                         style={{
                           display: "flex",
@@ -533,7 +550,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "video" ? "page" : undefined}
-              onClick={() => setActiveTab("video")}
+              onClick={() => navigate("video")}
               onKeyDown={(event) => activateNavKey(event, "video")}
             >
               <Clapperboard size={20} />
@@ -547,7 +564,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "music" ? "page" : undefined}
-              onClick={() => setActiveTab("music")}
+              onClick={() => navigate("music")}
               onKeyDown={(event) => activateNavKey(event, "music")}
             >
               <Music size={20} />
@@ -560,7 +577,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "gallery" ? "page" : undefined}
-            onClick={() => setActiveTab("gallery")}
+            onClick={() => navigate("gallery")}
             onKeyDown={(event) => activateNavKey(event, "gallery")}
           >
             <Images size={20} />
@@ -573,7 +590,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "control" ? "page" : undefined}
-            onClick={() => setActiveTab("control")}
+            onClick={() => navigate("control")}
             onKeyDown={(event) => activateNavKey(event, "control")}
           >
             <Gauge size={20} />
@@ -586,7 +603,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "models" ? "page" : undefined}
-            onClick={() => setActiveTab("models")}
+            onClick={() => navigate("models")}
             onKeyDown={(event) => activateNavKey(event, "models")}
           >
             <FolderDown size={20} />
@@ -598,7 +615,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "server" ? "page" : undefined}
-            onClick={() => setActiveTab("server")}
+            onClick={() => navigate("server")}
             onKeyDown={(event) => activateNavKey(event, "server")}
           >
             <Server size={20} />
@@ -610,7 +627,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "terminal" ? "page" : undefined}
-            onClick={() => setActiveTab("terminal")}
+            onClick={() => navigate("terminal")}
             onKeyDown={(event) => activateNavKey(event, "terminal")}
           >
             <Terminal size={20} />
@@ -622,7 +639,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "install" ? "page" : undefined}
-            onClick={() => setActiveTab("install")}
+            onClick={() => navigate("install")}
             onKeyDown={(event) => activateNavKey(event, "install")}
           >
             <PackageCheck size={20} />
@@ -634,7 +651,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "plugins" ? "page" : undefined}
-            onClick={() => setActiveTab("plugins")}
+            onClick={() => navigate("plugins")}
             onKeyDown={(event) => activateNavKey(event, "plugins")}
           >
             <Puzzle size={20} />
@@ -646,7 +663,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "code" ? "page" : undefined}
-            onClick={() => setActiveTab("code")}
+            onClick={() => navigate("code")}
             onKeyDown={(event) => activateNavKey(event, "code")}
           >
             <Code2 size={20} />
@@ -659,7 +676,7 @@ function Sidebar({
               role="button"
               tabIndex={0}
               aria-current={activeTab === "agents" ? "page" : undefined}
-              onClick={() => setActiveTab("agents")}
+              onClick={() => navigate("agents")}
               onKeyDown={(event) => activateNavKey(event, "agents")}
             >
               <Bot size={20} />
@@ -672,7 +689,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "agent-studio" ? "page" : undefined}
-            onClick={() => setActiveTab("agent-studio")}
+            onClick={() => navigate("agent-studio")}
             onKeyDown={(event) => activateNavKey(event, "agent-studio")}
           >
             <BrainCircuit size={20} />
@@ -684,7 +701,7 @@ function Sidebar({
             role="button"
             tabIndex={0}
             aria-current={activeTab === "settings" ? "page" : undefined}
-            onClick={() => setActiveTab("settings")}
+            onClick={() => navigate("settings")}
             onKeyDown={(event) => activateNavKey(event, "settings")}
           >
             <Settings size={20} />

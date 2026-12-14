@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2 } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2 } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -67,6 +67,12 @@ import {
 
 import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail } from "../utils/chatActions.mjs";
 import { GENERATION_PRESETS, activePresetId, applyGenerationPreset, presetPreview } from "../utils/generationPresets.mjs";
+import {
+  earlierWindowStart,
+  hiddenMessageCount,
+  initialWindowStart,
+  windowMessages,
+} from "../utils/messageWindow.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -307,6 +313,9 @@ function TextChat({
     }
   });
   const [messages, setMessages] = useState([]);
+  const [visibleStart, setVisibleStart] = useState(0);
+  const pendingScrollRef = useRef(null);
+  const snapToBottomRef = useRef(false);
   const [input, setInput] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [editingIndex, setEditingIndex] = useState(null);
@@ -748,7 +757,9 @@ function TextChat({
           && String(recoveredLast?.content || "").trim() === recovered.content.trim();
         if (recovered.id !== activeConversationId) recoveredJobRef.current = { id: "", content: "" };
         if (!recovered.id || convHasRecovered) {
+          snapToBottomRef.current = true;
           setMessages(conv.messages);
+          setVisibleStart(initialWindowStart(conv.messages.length));
           if (convHasRecovered) recoveredJobRef.current = { id: "", content: "" };
         }
         const savedSettings = sanitizeChatSettings(conv.chatSettings);
@@ -776,7 +787,9 @@ function TextChat({
         });
       }
     } else {
+      snapToBottomRef.current = true;
       setMessages([]);
+      setVisibleStart(0);
       chatSettingsRef.current = CHAT_SETTINGS_DEFAULTS;
       setChatSettings(CHAT_SETTINGS_DEFAULTS);
       settingsConversationRef.current = null;
@@ -789,6 +802,10 @@ function TextChat({
   // A search result opens the conversation at the message that matched.
   useEffect(() => {
     if (!jumpTarget || jumpTarget.id !== activeConversationId) return undefined;
+    if (jumpTarget.messageIndex < visibleStart) {
+      setVisibleStart(Math.max(0, jumpTarget.messageIndex - 5));
+      return undefined;
+    }
     const node = messageRefs.current[jumpTarget.messageIndex];
     if (!node) return undefined;
     const move = setTimeout(() => {
@@ -803,7 +820,7 @@ function TextChat({
       clearTimeout(move);
       clearTimeout(clear);
     };
-  }, [jumpTarget, activeConversationId, messages.length]);
+  }, [jumpTarget, activeConversationId, messages.length, visibleStart]);
 
   // A job started before the tab closed keeps running on the server. On
   // return, show what the server already has and follow it to the end.
@@ -1248,6 +1265,34 @@ function TextChat({
     sendMessage();
   };
 
+  const windowedMessages = useMemo(() => windowMessages(messages, visibleStart), [messages, visibleStart]);
+  const hiddenEarlier = hiddenMessageCount(messages.length, windowedMessages.start);
+
+  const loadEarlierMessages = useCallback(() => {
+    const container = chatMessagesRef.current;
+    if (!container || visibleStart <= 0) return;
+    pendingScrollRef.current = { height: container.scrollHeight, top: container.scrollTop };
+    setVisibleStart((start) => earlierWindowStart(start));
+  }, [visibleStart]);
+
+  useLayoutEffect(() => {
+    const pending = pendingScrollRef.current;
+    const container = chatMessagesRef.current;
+    if (!pending || !container) return;
+    pendingScrollRef.current = null;
+    container.scrollTop = pending.top + (container.scrollHeight - pending.height);
+  }, [visibleStart]);
+
+  // Opening a saved conversation starts at its newest message, not at the top
+  // of the 60-message window. Loading earlier pages must not trigger this.
+  useLayoutEffect(() => {
+    if (!snapToBottomRef.current) return;
+    const container = chatMessagesRef.current;
+    if (!container) return;
+    container.scrollTop = container.scrollHeight;
+    snapToBottomRef.current = false;
+  }, [windowedMessages.items.length, activeConversationId]);
+
   useEffect(() => {
     const container = chatMessagesRef.current;
     if (!container) return;
@@ -1259,13 +1304,15 @@ function TextChat({
     const lastMessage = messages[len - 1];
     const isNewUserMessage = len > prevLen && lastMessage?.role === "user";
 
-    if (isNewUserMessage || followGenerationRef.current) {
+    if (isNewUserMessage) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    } else if (followGenerationRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "auto" });
     } else {
       const threshold = 150;
       const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= threshold;
       if (isNearBottom) {
-        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        bottomRef.current?.scrollIntoView({ behavior: "auto" });
       }
     }
   }, [messages, isBusy, loadingModel]);
@@ -2734,7 +2781,18 @@ function TextChat({
                 </div>
               )}
 
-              {messages.map((message, index) => {
+              {hiddenEarlier > 0 && (
+                <div className="chat-window-earlier">
+                  <button type="button" onClick={loadEarlierMessages}>
+                    <ChevronUp size={15} />
+                    Load earlier messages
+                    <span>{hiddenEarlier} hidden</span>
+                  </button>
+                </div>
+              )}
+
+              {windowedMessages.items.map((message, windowIndex) => {
+                const index = windowedMessages.start + windowIndex;
                 const processed = processMessageContent(
                   Array.isArray(message.content) ? "" : (message.content || ""),
                   message.reasoning || "",

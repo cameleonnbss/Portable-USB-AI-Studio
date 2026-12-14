@@ -7703,7 +7703,8 @@ const MIME = {
   ".html": "text/html", ".js": "application/javascript",
   ".css":  "text/css",  ".png": "image/png",
   ".jpg":  "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
-  ".ico":  "image/x-icon", ".json": "application/json", ".wav": "audio/wav", ".txt": "text/plain",
+  ".ico":  "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json",
+  ".wav": "audio/wav", ".txt": "text/plain",
   ".woff2":"font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
   ".mp4":  "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
 };

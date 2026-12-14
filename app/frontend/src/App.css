@@ -413,6 +413,111 @@ body {
   transition: background-color var(--md-transition-duration) ease;
 }
 
+/* Hidden on desktop; the phone drawer shows this close button. */
+.sidebar-mobile-close {
+  display: none;
+}
+
+/* A discreet install offer between the top bar and the screen. */
+.pwa-install-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, var(--md-sys-color-surface));
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.78rem;
+}
+
+.pwa-install-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pwa-install-copy strong {
+  font-size: 0.78rem;
+}
+
+.pwa-install-copy span {
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pwa-install-action {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--md-sys-color-primary);
+  border-radius: 999px;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pwa-install-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+
+@media (max-width: 820px) {
+  .pwa-install-banner {
+    padding: 6px 8px;
+    gap: 8px;
+  }
+
+  .pwa-install-copy span {
+    display: none;
+  }
+
+  .pwa-install-action,
+  .pwa-install-dismiss {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* The first page of a long conversation; earlier pages load in place. */
+.chat-window-earlier {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 12px;
+}
+
+.chat-window-earlier button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.chat-window-earlier button span {
+  opacity: 0.72;
+}
+
 /* Layout Framework */
 .app-container {
   display: flex;
