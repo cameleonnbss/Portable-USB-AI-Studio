@@ -36,10 +36,11 @@ import CommandPalette from "./components/CommandPalette";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
-  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle,
+  PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle, AlertTriangle,
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
 import { shortcutFor } from "./utils/shortcuts.mjs";
+import { nextRetryDelay } from "./utils/serverWatch.mjs";
 import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
 import { consumeProfileReset, isProfileSwitchPending } from "./utils/profileStorage.mjs";
 import {
@@ -228,6 +229,8 @@ function App() {
     defaultBackendType: "cpu",
   });
   const [health, setHealth] = useState(null);
+  const [serverOffline, setServerOffline] = useState(false);
+  const [retryIn, setRetryIn] = useState(0);
   const [cleanupItems, setCleanupItems] = useState([]);
   const [isReadinessBusy, setIsReadinessBusy] = useState(false);
   const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
@@ -849,6 +852,56 @@ function App() {
     refreshReadiness();
   }, [refreshReadiness]);
 
+  // The server can stop while a page is open. Say it clearly, retry with a
+  // growing delay, and hide the banner as soon as /api/health answers again.
+  // No workspace is unmounted, so the text in the composer stays where it is.
+  useEffect(() => {
+    let cancelled = false;
+    let timer = null;
+    let ticker = null;
+    let attempt = 0;
+
+    const stopTicker = () => {
+      if (ticker) clearInterval(ticker);
+      ticker = null;
+    };
+
+    const check = async () => {
+      const report = await getHealth();
+      if (cancelled) return;
+      // A report can be ok:false because an install check failed. The banner
+      // is only for a server that does not answer at all.
+      if (report.reachable) {
+        attempt = 0;
+        setServerOffline(false);
+        setRetryIn(0);
+        stopTicker();
+        timer = setTimeout(check, 5000);
+        return;
+      }
+      setServerOffline(true);
+      const delay = nextRetryDelay(attempt);
+      attempt += 1;
+      const deadline = Date.now() + delay * 1000;
+      setRetryIn(delay);
+      stopTicker();
+      ticker = setInterval(() => {
+        setRetryIn(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+      }, 1000);
+      timer = setTimeout(() => {
+        stopTicker();
+        check();
+      }, delay * 1000);
+    };
+
+    check();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      stopTicker();
+    };
+  }, []);
+
   const copyDiagnostics = useCallback(async () => {
     try {
       const diagnostics = await getDiagnostics();
@@ -1160,6 +1213,20 @@ function App() {
           showTheme={plugins?.appearance?.enabled !== false}
           onNavigate={navigateToTab}
         />
+
+        {serverOffline && (
+          <div className="server-offline-banner" role="alert" aria-live="assertive">
+            <AlertTriangle size={17} />
+            <div>
+              <strong>{tr("The local server is unreachable")}</strong>
+              <span>
+                {retryIn > 0
+                  ? `${tr("Trying again in")} ${retryIn} s. ${tr("Your draft is kept.")}`
+                  : tr("Trying again now. Your draft is kept.")}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Dynamic Workspace Container */}
         {plugins?.imageGeneration?.enabled !== false && (

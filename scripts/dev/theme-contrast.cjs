@@ -278,23 +278,27 @@ function audit(includeStates = true) {
   return rows;
 }
 
-const rows = audit(!process.argv.includes("--base"));
-const failures = rows.filter((r) => !r.pass);
+module.exports = { audit, parseColor, ratio, readThemes, PAIRS, STATES, MIN_TEXT };
 
-if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ rows, failures }, null, 2));
-} else {
-  let theme = "";
-  for (const row of rows) {
-    if (row.theme !== theme) {
-      theme = row.theme;
-      console.log(`\n${theme}`);
+if (require.main === module) {
+  const rows = audit(!process.argv.includes("--base"));
+  const failures = rows.filter((r) => !r.pass);
+
+  if (process.argv.includes("--json")) {
+    console.log(JSON.stringify({ rows, failures }, null, 2));
+  } else {
+    let theme = "";
+    for (const row of rows) {
+      if (row.theme !== theme) {
+        theme = row.theme;
+        console.log(`\n${theme}`);
+      }
+      const mark = row.pass ? "ok  " : "FAIL";
+      const note = row.missing ? " (unresolved colour)" : "";
+      console.log(`  ${mark} ${row.ratio.toFixed(2).padStart(6)}:1  ${row.label}${note}`);
     }
-    const mark = row.pass ? "ok  " : "FAIL";
-    const note = row.missing ? " (unresolved colour)" : "";
-    console.log(`  ${mark} ${row.ratio.toFixed(2).padStart(6)}:1  ${row.label}${note}`);
+    console.log(`\n${rows.length - failures.length}/${rows.length} pairs pass, ${failures.length} fail`);
   }
-  console.log(`\n${rows.length - failures.length}/${rows.length} pairs pass, ${failures.length} fail`);
-}
 
-process.exit(failures.length ? 1 : 0);
+  process.exit(failures.length ? 1 : 0);
+}

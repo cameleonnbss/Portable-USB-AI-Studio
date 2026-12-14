@@ -4,6 +4,39 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.69.0] — 2026-12-14
+
+### Take the answer back, and keep working when the server stops
+
+- **Generation settings per conversation.** The settings panel now has
+  temperature, **top P** and maximum reply length, each with a short help line.
+  All three are saved with the conversation on the key and travel in the JSON
+  export. Test: save a conversation with 1.25 / 0.35 / 640, stop the server,
+  start it on the same folder, read the values back and parse the exported JSON.
+- **Regenerate keeps every answer.** Regenerate now stores the previous answer
+  in the message before starting a new sample. A second regenerate keeps both,
+  with the model and parameters used for each. The visible answer is always the
+  newest. Test: two regenerations in a row give a third visible answer and two
+  older entries; the mocks check content, model and settings.
+- **Compare two answers side by side.** The older versions open a two-column
+  dialog: each side shows its text, model, temperature, top P, token cap and used
+  tokens. **Keep this one** makes that version visible and keeps the others in
+  the history. Same test keeps the oldest version and checks the remaining two.
+- **Server outage banner.** A permanent health watch shows *The local server is
+  unreachable* with a countdown, retries after 2, 4, 8, 16 then every 30 seconds,
+  and removes the banner when `/api/health` answers again. Workspaces stay
+  mounted, so the draft in the composer is not lost. Tests cover the delay
+  sequence and a real server cut and restart on the same folder; the banner was
+  also checked in the browser.
+- **Accessibility.** Every control keeps a 2 px focus ring, icon-only chat buttons
+  now have spoken labels (new conversation, send, stop, statistics), and the
+  contrast audit runs inside `npm test`: it reads every theme from App.css and
+  requires at least 4.5:1 for text and secondary buttons, in light and in dark.
+- `npm test`: **596 passed, 0 failed** (6 new tests). Frontend build: success.
+
+Captures: `shots/answer-compare-1.69.png`, `shots/settings-top-p-1.69.png`,
+`shots/server-offline-1.69.png`, `shots/focus-visible-1.69.png`.
+
 ## [1.68.0] — 2026-12-13
 
 ### See the engine, steer the download, stop cleanly

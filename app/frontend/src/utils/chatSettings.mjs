@@ -11,6 +11,7 @@
 export const CHAT_SETTINGS_DEFAULTS = Object.freeze({
   systemPrompt: "",
   temperature: 0.7,
+  topP: 0.95,
   maxTokens: 1024,
   model: "",
 });
@@ -19,6 +20,8 @@ export const CHAT_SETTINGS_LIMITS = Object.freeze({
   maxPromptChars: 8000,
   minTemperature: 0,
   maxTemperature: 2,
+  minTopP: 0.05,
+  maxTopP: 1,
   minMaxTokens: 16,
   maxMaxTokens: 8192,
   maxModelChars: 260,
@@ -40,9 +43,14 @@ export function sanitizeChatSettings(value = {}) {
     CHAT_SETTINGS_LIMITS.maxMaxTokens,
     Math.max(CHAT_SETTINGS_LIMITS.minMaxTokens, Math.round(finiteNumber(source.maxTokens, CHAT_SETTINGS_DEFAULTS.maxTokens)))
   );
+  const topP = Math.min(
+    CHAT_SETTINGS_LIMITS.maxTopP,
+    Math.max(CHAT_SETTINGS_LIMITS.minTopP, finiteNumber(source.topP, CHAT_SETTINGS_DEFAULTS.topP))
+  );
   return {
     systemPrompt: String(source.systemPrompt ?? "").slice(0, CHAT_SETTINGS_LIMITS.maxPromptChars),
     temperature: Math.round(temperature * 100) / 100,
+    topP: Math.round(topP * 100) / 100,
     maxTokens,
     model: String(source.model ?? "").trim().slice(0, CHAT_SETTINGS_LIMITS.maxModelChars),
   };
@@ -52,6 +60,7 @@ export function isDefaultChatSettings(value) {
   const settings = sanitizeChatSettings(value);
   return settings.systemPrompt === ""
     && settings.temperature === CHAT_SETTINGS_DEFAULTS.temperature
+    && settings.topP === CHAT_SETTINGS_DEFAULTS.topP
     && settings.maxTokens === CHAT_SETTINGS_DEFAULTS.maxTokens
     && settings.model === "";
 }

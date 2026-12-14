@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const settingsPromise = import("../../app/frontend/src/utils/chatSettings.mjs");
 const storePromise = import("../../app/frontend/src/utils/chatStore.mjs");
 
-test("defaults are empty prompt, 0.7 temperature, 1024 tokens and current model", async () => {
+test("defaults are empty prompt, 0.7 temperature, 0.95 top P, 1024 tokens and current model", async () => {
   const {
     CHAT_SETTINGS_DEFAULTS,
     sanitizeChatSettings,
@@ -20,6 +20,7 @@ test("defaults are empty prompt, 0.7 temperature, 1024 tokens and current model"
   assert.deepEqual(sanitizeChatSettings({}), {
     systemPrompt: "",
     temperature: 0.7,
+    topP: 0.95,
     maxTokens: 1024,
     model: "",
   });
@@ -37,12 +38,15 @@ test("settings are clamped and keep a valid zero temperature", async () => {
   });
   assert.equal(clean.systemPrompt.length, 8000);
   assert.equal(clean.temperature, 0);
+  assert.equal(clean.topP, 0.95);
   assert.equal(clean.maxTokens, 8192);
   assert.equal(clean.model, "qwen.gguf");
 
-  const high = sanitizeChatSettings({ temperature: 9, maxTokens: 1 });
+  const high = sanitizeChatSettings({ temperature: 9, topP: 7, maxTokens: 1 });
   assert.equal(high.temperature, 2);
+  assert.equal(high.topP, 1);
   assert.equal(high.maxTokens, 16);
+  assert.equal(sanitizeChatSettings({ topP: 0 }).topP, 0.05);
 });
 
 test("the conversation prompt wins over the global prompt", async () => {
@@ -61,6 +65,7 @@ test("a conversation keeps its settings through the local store", async () => {
     chatSettings: {
       systemPrompt: "Réponds en français.",
       temperature: 1.2,
+      topP: 0.55,
       maxTokens: 512,
       model: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
     },
@@ -69,6 +74,7 @@ test("a conversation keeps its settings through the local store", async () => {
   assert.deepEqual(saved.chatSettings, {
     systemPrompt: "Réponds en français.",
     temperature: 1.2,
+    topP: 0.55,
     maxTokens: 512,
     model: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
   });
@@ -87,6 +93,7 @@ test("old conversations get the defaults without losing their messages", async (
   });
   assert.equal(saved.chatSettings.systemPrompt, "");
   assert.equal(saved.chatSettings.temperature, 0.7);
+  assert.equal(saved.chatSettings.topP, 0.95);
   assert.equal(saved.chatSettings.maxTokens, 1024);
   assert.equal(saved.messages[0].content, "Hello");
 });

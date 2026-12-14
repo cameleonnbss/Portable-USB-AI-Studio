@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2 } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -63,7 +63,7 @@ import {
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
 
-import { canEditMessage, editPlan, regenerationPlan, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail } from "../utils/chatActions.mjs";
+import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail } from "../utils/chatActions.mjs";
 
 const processMessageContent = (rawText, apiReasoning = "", enableThinking = true) => {
   if (typeof rawText !== "string") {
@@ -422,6 +422,7 @@ function TextChat({
   const settingsConflictRef = useRef(null);
   const settingsConversationRef = useRef(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
+  const [compareState, setCompareState] = useState(null);
   const [promptLibrary, setPromptLibrary] = useState(() => loadPromptLibrary());
   const [selectedPromptId, setSelectedPromptId] = useState("");
   const [promptName, setPromptName] = useState("");
@@ -1081,7 +1082,8 @@ function TextChat({
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel")) return;
       let closed = false;
-      if (guidedOpen) { setGuidedOpen(false); closed = true; }
+      if (compareState) { setCompareState(null); closed = true; }
+      else if (guidedOpen) { setGuidedOpen(false); closed = true; }
       else if (showChatSettings) { setShowChatSettings(false); closed = true; }
       else if (showExportMenu) { setShowExportMenu(false); closed = true; }
       else if (showModelMenu) { setShowModelMenu(false); closed = true; }
@@ -1091,7 +1093,24 @@ function TextChat({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex]);
+  }, [compareState, guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex]);
+
+  // The comparison dialog owns Escape and starts with focus inside it.
+  useEffect(() => {
+    if (!compareState) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setCompareState(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    const timer = setTimeout(() => document.querySelector(".chat-compare-close")?.focus(), 40);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      clearTimeout(timer);
+    };
+  }, [compareState]);
 
   useEffect(() => {
     if (!isBusy) return undefined;
@@ -1178,17 +1197,31 @@ function TextChat({
     }
     const plan = regenerationPlan(messages, index);
     if (!plan) return;
+    const previousVersions = regenerationVersions(messages[index], {
+      model: conversationModel,
+      chatSettings: sanitizeChatSettings(chatSettingsRef.current),
+    });
     setEditingIndex(null);
     setInput("");
     if (cloudActive) {
-      sendCloudMessage(plan.prompt, { baseMessages: plan.baseMessages });
+      sendCloudMessage(plan.prompt, { baseMessages: plan.baseMessages, previousVersions });
     } else {
       // A fresh seed makes Regenerate a new sample even when the saved seed is fixed.
       sendMessage(plan.prompt, {
         baseMessages: plan.baseMessages,
         seed: Math.floor(Math.random() * 2147483647),
+        previousVersions,
       });
     }
+  };
+
+  const handleKeepAnswerVersion = (versionIndex) => {
+    if (!compareState) return;
+    const plan = keepAnswerVersion(messages, compareState.index, versionIndex);
+    if (!plan) return;
+    setMessages(plan.messages);
+    if (activeConversationId) saveChatState(activeConversationId, plan.messages, conversationModel);
+    setCompareState(null);
   };
 
   const handleSend = () => {
@@ -1359,7 +1392,7 @@ function TextChat({
     }
   };
 
-  const sendCloudMessage = async (text, { baseMessages = messages, editHistory = null } = {}) => {
+  const sendCloudMessage = async (text, { baseMessages = messages, editHistory = null, previousVersions = null } = {}) => {
     if (!cloudKey.trim()) {
       showAlert?.({ title: "API key needed", message: "Enter the API key again. The key stays in this tab only.", danger: true });
       return;
@@ -1380,11 +1413,17 @@ function TextChat({
     const userMessage = { role: "user", content: text, ...(editHistory?.length ? { editHistory } : {}) };
     const nextMessages = [...baseMessages, userMessage];
     const firstTitle = isNew ? (text.slice(0, 26) + (text.length > 26 ? "..." : "")) : null;
+    const answerMeta = {
+      model: `cloud:${cloud.model}`,
+      chatSettings: sanitizeChatSettings(chatSettingsRef.current),
+      ...(previousVersions?.length ? { previousVersions } : {}),
+    };
     saveChatState(convId, nextMessages, `cloud:${cloud.model}`, firstTitle);
     setMessages([...nextMessages, {
       role: "assistant",
       content: "",
       generationStats: { status: "starting", tokens: 0, seconds: 0, cloud: true },
+      ...answerMeta,
     }]);
     setInput("");
     setIsBusy(true);
@@ -1458,6 +1497,7 @@ function TextChat({
           seconds,
           cloud: true,
         },
+        ...answerMeta,
       }];
       setMessages(finalMessages);
       saveChatState(convId, finalMessages, `cloud:${cloud.model}`);
@@ -1471,6 +1511,7 @@ function TextChat({
           content: stoppedContent,
           stopped: true,
           generationStats: { status: "stopped", tokens: estimateTokens(partial), seconds, cloud: true },
+          ...answerMeta,
         }];
         setMessages(finalMessages);
         saveChatState(convId, finalMessages, `cloud:${cloud.model}`);
@@ -1480,6 +1521,7 @@ function TextChat({
           content: partial,
           streamError: err.message || String(err),
           generationStats: { status: "error", tokens: estimateTokens(partial), seconds, cloud: true },
+          ...answerMeta,
         }];
         setMessages(finalMessages);
         saveChatState(convId, finalMessages, `cloud:${cloud.model}`);
@@ -1576,7 +1618,7 @@ function TextChat({
     }
   };
 
-  const sendMessage = async (overrideText, { baseMessages = messages, seed = undefined, editHistory = null, continuation = null } = {}) => {
+  const sendMessage = async (overrideText, { baseMessages = messages, seed = undefined, editHistory = null, continuation = null, previousVersions = null } = {}) => {
     const isContinuation = Boolean(continuation && typeof continuation.prefix === "string");
     const text = isContinuation ? "" : String(overrideText ?? input).trim();
     const hasAttachments = attachments.length > 0;
@@ -1697,6 +1739,11 @@ function TextChat({
           { role: "user", content: "Continue this answer from exactly where it stopped. Do not repeat the text already written." },
         ]
       : [...baseMessages, { role: "user", content: requestUserMessageContent }];
+    const answerMeta = {
+      model: conversationModel,
+      chatSettings: sanitizeChatSettings(chatSettingsRef.current),
+      ...(previousVersions?.length ? { previousVersions } : {}),
+    };
     followGenerationRef.current = true;
     setMessages(nextMessages);
     setInput("");
@@ -1715,6 +1762,7 @@ function TextChat({
           role: "assistant",
           content: "",
           generationStats: { status: "starting", tokens: 0, tokensPerSecond: 0, seconds: 0, vision: requestHasImage, web: useWebSearch },
+          ...answerMeta,
         }]);
 
     const controller = new AbortController();
@@ -1775,7 +1823,7 @@ function TextChat({
         options: {
           temperature: chatSettings.temperature,
           maxTokens: effectiveMaxTokens,
-          topP: textSettings?.topP,
+          topP: chatSettings.topP,
           topK: textSettings?.topK,
           minP: textSettings?.minP,
           repeatPenalty: textSettings?.repeatPenalty,
@@ -1878,6 +1926,7 @@ function TextChat({
         thinkingDuration: finalThinkingDuration,
         generationStats,
         webSources: response.webSources || [],
+        ...answerMeta,
       };
       const finalMessages = isContinuation
         ? [...baseMessages, finalAnswer]
@@ -1934,14 +1983,14 @@ function TextChat({
         // The server stopped while this tab was waiting. Keep the words that
         // arrived and offer Continue instead of an error bubble.
         const interrupted = nextMessages.map((message, index) => index === nextMessages.length - 1 && message.role === "assistant"
-          ? { ...message, interrupted: true, interruptedAt: new Date().toISOString(), generationStats: { ...(message.generationStats || {}), status: "interrupted" } }
+          ? { ...message, interrupted: true, interruptedAt: new Date().toISOString(), generationStats: { ...(message.generationStats || {}), status: "interrupted" }, ...answerMeta }
           : message);
         setMessages(interrupted);
         saveChatState(convId, interrupted, conversationModel);
       } else {
         const finalMessages = isContinuation
           ? [...baseMessages, { role: "assistant", content: `${continuationResume}\n\nError: ${err.message}`, error: true }]
-          : [...nextMessages, { role: "assistant", content: `Error: ${err.message}`, error: true }];
+          : [...nextMessages, { role: "assistant", content: `Error: ${err.message}`, error: true, ...answerMeta }];
         setMessages(finalMessages);
         saveChatState(convId, finalMessages, conversationModel);
       }
@@ -2141,6 +2190,7 @@ function TextChat({
                 border: "1px solid var(--border-color)", flexShrink: 0
               }}
               title="Start New Chat"
+              aria-label={tr("Start a new conversation")}
               disabled={isBusy}
             >
               <Plus size={17} />
@@ -2263,6 +2313,7 @@ function TextChat({
                     className="m3-btn m3-btn-outlined chat-stats-btn"
                     onClick={() => setShowStats((value) => !value)}
                     disabled={messages.length === 0}
+                    aria-label={tr("Conversation statistics")}
                     aria-haspopup="dialog"
                     aria-expanded={showStats}
                     title={tr("Conversation statistics")}
@@ -2363,7 +2414,7 @@ function TextChat({
               <span className="chat-settings-badge">Instruction active</span>
             )}
             <span className="chat-settings-summary">
-              temp {chatSettings.temperature.toFixed(1)} · {chatSettings.maxTokens.toLocaleString()} tokens
+              temp {chatSettings.temperature.toFixed(1)} · top_p {chatSettings.topP.toFixed(2)} · {chatSettings.maxTokens.toLocaleString()} tokens
               {!cloudActive && chatSettings.model ? ` · ${chatSettings.model}` : ""}
             </span>
             <ChevronDown size={14} className={`chat-model-select-arrow ${showChatSettings ? "open" : ""}`} style={{ marginLeft: "auto" }} />
@@ -2466,7 +2517,25 @@ function TextChat({
                       value={chatSettings.temperature}
                       onChange={(event) => applyChatSettings({ temperature: Number(event.target.value) })}
                     />
-                    <div className="chat-settings-help">Low is focused, high is creative.</div>
+                    <div className="chat-settings-help">Low is focused, high is creative. Saved with this conversation.</div>
+                  </div>
+
+                  <div className="chat-settings-field">
+                    <div className="chat-settings-field-head">
+                      <label htmlFor="chat-top-p">Top P</label>
+                      <span>{chatSettings.topP.toFixed(2)}</span>
+                    </div>
+                    <input
+                      id="chat-top-p"
+                      type="range"
+                      min={CHAT_SETTINGS_LIMITS.minTopP}
+                      max={CHAT_SETTINGS_LIMITS.maxTopP}
+                      step="0.05"
+                      value={chatSettings.topP}
+                      onChange={(event) => applyChatSettings({ topP: Number(event.target.value) })}
+                      aria-describedby="chat-top-p-help"
+                    />
+                    <div className="chat-settings-help" id="chat-top-p-help">Only the most likely words are considered. 1.00 keeps every word; lower values cut unlikely ones.</div>
                   </div>
 
                   <div className="chat-settings-field">
@@ -2484,7 +2553,7 @@ function TextChat({
                       onChange={(event) => applyChatSettings({ maxTokens: Number(event.target.value) })}
                       className="chat-settings-input"
                     />
-                    <div className="chat-settings-help">The model also stops at the context limit.</div>
+                    <div className="chat-settings-help">The most tokens the answer may use. The model also stops at the context limit.</div>
                   </div>
 
                   <div className="chat-settings-field">
@@ -2776,6 +2845,37 @@ function TextChat({
                           )}
                         </div>
                       )}
+                      {message.role === "assistant" && Array.isArray(message.previousVersions) && message.previousVersions.length > 0 && (
+                        <details className="chat-answer-history">
+                          <summary>
+                            {message.previousVersions.length} {message.previousVersions.length === 1 ? tr("older answer") : tr("older answers")}
+                          </summary>
+                          {message.previousVersions.map((version, versionIndex) => {
+                            const params = version.chatSettings || {};
+                            return (
+                              <div className="chat-answer-history-row" key={`${version.at || versionIndex}-${versionIndex}`}>
+                                <div className="chat-answer-history-body">
+                                  <div className="chat-answer-history-meta">
+                                    <b>{tr("Version")} {versionIndex + 1}</b>
+                                    <span>{version.model || tr("Model not recorded")}</span>
+                                    {Number.isFinite(Number(params.temperature)) && <span>temp {Number(params.temperature).toFixed(2)}</span>}
+                                    {Number.isFinite(Number(params.topP)) && <span>top_p {Number(params.topP).toFixed(2)}</span>}
+                                    {Number.isFinite(Number(params.maxTokens)) && <span>{Number(params.maxTokens).toLocaleString()} tokens</span>}
+                                  </div>
+                                  <div className="chat-answer-history-text">{String(version.content || "").slice(0, 240)}</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="m3-btn m3-btn-outlined chat-compare-open"
+                                  onClick={() => setCompareState({ index, versionIndex })}
+                                >
+                                  <Columns2 size={13} /> {tr("Compare")}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </details>
+                      )}
                       {message.role === "user" && Array.isArray(message.editHistory) && message.editHistory.length > 0 && (
                         <details className="chat-edit-history">
                           <summary>{message.editHistory.length} {message.editHistory.length === 1 ? tr("older version") : tr("older versions")}</summary>
@@ -2996,7 +3096,7 @@ function TextChat({
 
               <div className="chat-composer-toolbar-right">
                 {isBusy && (status.ready || cloudActive) ? (
-                  <button className="chat-composer-stop-btn" onClick={handleStopGeneration} title="Stop generation">
+                  <button className="chat-composer-stop-btn" onClick={handleStopGeneration} title="Stop generation" aria-label={tr("Stop generation")}>
                     <Square size={15} fill="currentColor" />
                   </button>
                 ) : (
@@ -3005,6 +3105,7 @@ function TextChat({
                     onClick={handleSend}
                     disabled={(!input.trim() && attachments.length === 0) || isBusy || attachmentReading}
                     title="Send message"
+                    aria-label={tr("Send message")}
                   >
                     <Send size={17} />
                   </button>
@@ -3060,6 +3161,61 @@ function TextChat({
         onOpenModels={() => { setGuidedOpen(false); onNavigate?.("models"); }}
         showAlert={showAlert}
       />
+      {compareState && (() => {
+        const message = messages[compareState.index];
+        const previous = message?.previousVersions?.[compareState.versionIndex];
+        const current = message
+          ? answerSnapshot(message, { model: conversationModel, chatSettings: chatSettingsRef.current })
+          : null;
+        if (!previous || !current) return null;
+        const columns = [
+          { key: "previous", label: tr("Older answer"), version: previous, keepIndex: compareState.versionIndex },
+          { key: "current", label: tr("Current answer"), version: current, keepIndex: message.previousVersions.length },
+        ];
+        return (
+          <div
+            className="app-dialog-backdrop chat-compare-backdrop"
+            role="presentation"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) setCompareState(null); }}
+          >
+            <div className="app-dialog chat-compare-dialog" role="dialog" aria-modal="true" aria-labelledby="chat-compare-title">
+              <div className="chat-compare-head">
+                <h3 id="chat-compare-title">{tr("Compare answers")}</h3>
+                <button type="button" className="chat-compare-close" onClick={() => setCompareState(null)} aria-label={tr("Close comparison")}>
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="chat-compare-grid">
+                {columns.map((column) => {
+                  const params = column.version.chatSettings || {};
+                  return (
+                    <section className="chat-compare-column" key={column.key} aria-label={column.label}>
+                      <header>
+                        <h4>{column.label}</h4>
+                        <div className="chat-compare-meta">
+                          <span>{column.version.model || tr("Model not recorded")}</span>
+                          {Number.isFinite(Number(params.temperature)) && <span>temp {Number(params.temperature).toFixed(2)}</span>}
+                          {Number.isFinite(Number(params.topP)) && <span>top_p {Number(params.topP).toFixed(2)}</span>}
+                          {Number.isFinite(Number(params.maxTokens)) && <span>{Number(params.maxTokens).toLocaleString()} tokens</span>}
+                          {Number.isFinite(Number(column.version.generationStats?.tokens)) && <span>{Number(column.version.generationStats.tokens).toLocaleString()} used</span>}
+                        </div>
+                      </header>
+                      <div className="chat-compare-text">{String(column.version.content || "")}</div>
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-filled chat-compare-keep"
+                        onClick={() => handleKeepAnswerVersion(column.keepIndex)}
+                      >
+                        <Check size={14} /> {tr("Keep this one")}
+                      </button>
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

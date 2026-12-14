@@ -114,6 +114,68 @@ export function restoreRevisionPlan(messages, index, revisionIndex, at = Date.no
   };
 }
 
+/** One answer with everything a side-by-side comparison shows. */
+export function answerSnapshot(message, fallback = {}) {
+  if (!message) return null;
+  return {
+    content: message.content ?? "",
+    reasoning: message.reasoning || "",
+    thinkingDuration: Number(message.thinkingDuration) || 0,
+    generationStats: message.generationStats ? { ...message.generationStats } : null,
+    webSources: Array.isArray(message.webSources) ? message.webSources : [],
+    model: String(message.model || fallback.model || ""),
+    chatSettings: message.chatSettings ? { ...message.chatSettings } : (fallback.chatSettings || null),
+    at: Number(message.at) || Date.now(),
+  };
+}
+
+/**
+ * Regenerate replaces the last answer, so the old one moves to
+ * `previousVersions`. A second regeneration keeps the first one too.
+ */
+export function regenerationVersions(message, fallback = {}) {
+  const older = Array.isArray(message?.previousVersions) ? message.previousVersions : [];
+  const snapshot = answerSnapshot(message, fallback);
+  return snapshot ? [...older, snapshot] : [...older];
+}
+
+/**
+ * Keep one version as the visible answer. Every other version, including the
+ * one that was visible, stays in the history with its model and parameters.
+ */
+export function keepAnswerVersion(messages, index, versionIndex, at = Date.now()) {
+  const list = Array.isArray(messages) ? messages : [];
+  const message = list[index];
+  if (!message || message.role !== "assistant") return null;
+  const older = Array.isArray(message.previousVersions) ? message.previousVersions : [];
+  const versions = [...older, answerSnapshot(message)];
+  const chosen = versions[Number(versionIndex)];
+  if (!chosen) return null;
+  const kept = versions
+    .filter((_, position) => position !== Number(versionIndex))
+    .map((version) => ({ ...version, supersededAt: at }));
+  return {
+    messages: [
+      ...list.slice(0, index),
+      {
+        ...message,
+        content: chosen.content,
+        reasoning: chosen.reasoning,
+        thinkingDuration: chosen.thinkingDuration,
+        generationStats: chosen.generationStats
+          ? { ...chosen.generationStats, status: "complete" }
+          : message.generationStats,
+        webSources: chosen.webSources || [],
+        model: chosen.model || message.model,
+        chatSettings: chosen.chatSettings || message.chatSettings,
+        previousVersions: kept,
+      },
+      ...list.slice(index + 1),
+    ],
+    kept: chosen,
+  };
+}
+
 /**
  * A tab can close while the last answer is still marked stopped or streaming in
  * the browser copy. The server job is the source of truth, so drop that tail

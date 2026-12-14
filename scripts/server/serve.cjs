@@ -7890,10 +7890,12 @@ function sanitizeChatMessageForStorage(message) {
 function sanitizeChatSettingsForStorage(value = {}) {
   const source = value && typeof value === "object" ? value : {};
   const temperature = Number(source.temperature);
+  const topP = Number(source.topP);
   const maxTokens = Number(source.maxTokens);
   return {
     systemPrompt: String(source.systemPrompt ?? "").slice(0, 8000),
     temperature: Number.isFinite(temperature) ? Math.min(2, Math.max(0, temperature)) : 0.7,
+    topP: Number.isFinite(topP) ? Math.min(1, Math.max(0.05, topP)) : 0.95,
     maxTokens: Number.isFinite(maxTokens) ? Math.min(8192, Math.max(16, Math.round(maxTokens))) : 1024,
     model: String(source.model ?? "").trim().slice(0, 260),
   };

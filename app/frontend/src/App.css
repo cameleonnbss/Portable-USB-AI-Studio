@@ -5817,3 +5817,137 @@ html[data-theme="light-liquid-glass"] {
 }
 .chat-stats-row b { display: inline-flex; align-items: center; gap: 5px; color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
 .chat-stats-model b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ─── 1.69.0: answer versions, side-by-side comparison, offline banner ─── */
+.server-offline-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 14px 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 42%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-error) 12%, var(--md-sys-color-surface));
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 0 12px 30px -22px rgb(0 0 0 / 0.45);
+  z-index: 35;
+}
+.server-offline-banner svg { color: var(--md-sys-color-error); flex-shrink: 0; margin-top: 1px; }
+.server-offline-banner div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.server-offline-banner strong { font-size: 0.84rem; }
+.server-offline-banner span { font-size: 0.78rem; color: var(--md-sys-color-on-surface-variant); }
+
+.chat-answer-history {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 20%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface-variant) 55%, transparent);
+  font-size: 0.76rem;
+}
+.chat-answer-history summary {
+  cursor: pointer;
+  color: var(--md-sys-color-primary);
+  font-weight: 650;
+  padding: 2px 0;
+}
+.chat-answer-history-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 14%, transparent);
+}
+.chat-answer-history-body { min-width: 0; flex: 1; }
+.chat-answer-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--md-sys-color-outline);
+  font-size: 0.68rem;
+}
+.chat-answer-history-meta b { color: var(--md-sys-color-on-surface); }
+.chat-answer-history-text {
+  margin-top: 3px;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.chat-compare-open { height: 28px; padding: 0 10px; font-size: 0.72rem; flex-shrink: 0; }
+
+.chat-compare-backdrop { z-index: 80; }
+.chat-compare-dialog {
+  width: min(980px, calc(100vw - 32px));
+  max-width: 980px;
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+}
+.chat-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 10px;
+}
+.chat-compare-head h3 { font-size: 1.08rem; }
+.chat-compare-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+}
+.chat-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+.chat-compare-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 20%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface-variant) 45%, transparent);
+}
+.chat-compare-column header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.chat-compare-column h4 { font-size: 0.86rem; }
+.chat-compare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 0.7rem;
+  color: var(--md-sys-color-outline);
+  font-variant-numeric: tabular-nums;
+}
+.chat-compare-text {
+  flex: 1;
+  min-height: 120px;
+  max-height: min(54vh, 460px);
+  overflow: auto;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--md-sys-color-surface);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 12%, transparent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface);
+}
+.chat-compare-keep { margin-top: 10px; align-self: flex-start; height: 34px; }
+
+@media (max-width: 760px) {
+  .chat-compare-grid { grid-template-columns: 1fr; }
+  .chat-compare-text { max-height: 30vh; }
+  .chat-answer-history-row { flex-direction: column; }
+  .chat-compare-open { align-self: flex-start; }
+}

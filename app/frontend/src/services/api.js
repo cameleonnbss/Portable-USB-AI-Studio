@@ -121,16 +121,21 @@ export async function createInstallReport() {
 
 export async function getHealth() {
   try {
-    const res = await fetch("/api/health");
+    // A dead port can leave a request pending for a long time. Give the health
+    // check a deadline so the offline banner appears while the user waits.
+    const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined;
+    const res = await fetch("/api/health", { signal });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `Health request failed (HTTP ${res.status})`);
     return {
       ...data,
+      reachable: true,
       stale: data.build !== EXPECTED_SERVER_BUILD,
     };
   } catch (err) {
     return {
       ok: false,
+      reachable: false,
       stale: true,
       build: "unknown",
       issues: [err.message || "Could not reach the local server."],
