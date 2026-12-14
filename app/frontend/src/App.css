@@ -4647,13 +4647,13 @@ html[data-theme="material-expressive"] {
   --md-sys-color-on-surface: #241a33;
   --md-sys-color-surface-variant: #f8eff8;
   --md-sys-color-on-surface-variant: #574a68;
-  --md-sys-color-outline: #8a779c;
-  --md-sys-color-outline-variant: #d9c9e2;
+  --md-sys-color-outline: #6f5b80;
+  --md-sys-color-outline-variant: #6b587c;
   --border-color: #e6d8ee;
   --border-color-muted: #efe4f3;
   --md-sys-color-error: #c0264e;
   --md-sys-color-on-error: #ffffff;
-  --md-sys-color-success: #1c7d5c;
+  --md-sys-color-success: #146c4f;
   --md-sys-color-on-success: #ffffff;
   --md-sys-color-card-border: #f0e2f6;
   --glass-shadow: 0 8px 24px rgba(88, 37, 130, 0.10);
