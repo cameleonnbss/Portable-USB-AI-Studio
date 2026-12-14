@@ -7948,6 +7948,21 @@ function sanitizeChatSettingsForStorage(value = {}) {
   };
 }
 
+function sanitizeConversationTags(value) {
+  const list = Array.isArray(value) ? value : String(value ?? "").split(/[,;]+/);
+  const seen = new Set();
+  const tags = [];
+  for (const item of list) {
+    const tag = String(item ?? "").replace(/[,;]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 32);
+    const key = tag.toLocaleLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= 8) break;
+  }
+  return tags;
+}
+
 function sanitizeChatConversationForStorage(conversation = {}) {
   const now = Date.now();
   const id = safeOutputName(conversation.id || `chat_${now}`) || `chat_${now}`;
@@ -7960,6 +7975,8 @@ function sanitizeChatConversationForStorage(conversation = {}) {
     title: String(conversation.title || "Chat Session").slice(0, 160),
     model: String(conversation.model || ""),
     chatSettings: sanitizeChatSettingsForStorage(conversation.chatSettings),
+    tags: sanitizeConversationTags(conversation.tags),
+    tagsUpdatedAt: Math.max(0, Number(conversation.tagsUpdatedAt) || 0),
     messages,
     timestamp,
     // A pinned conversation stays at the top of every list.

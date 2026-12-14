@@ -4,6 +4,28 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.71.0] — 2026-12-14
+
+### A real model answers, tags sort the chats
+
+- **A downloaded model generated real text.** The app downloaded
+  `qwen2.5-0.5b-instruct-q2_k.gguf` (415,182,688 bytes) through its own model
+  download route, loaded it, and answered *Dis bonjour en une phrase.* with
+  *Bonjour!* at 96 tokens/s on CPU. The same session produced a partial answer,
+  kept it after **Stop**, and accepted a new message. The report has the hashes,
+  the timings and the screenshots.
+- **Instructions are proved to reach the model.** The conversation field
+  *Instructions* was set to *Réponds uniquement par le mot BANANE.*, the same
+  model answered exactly `BANANE`, and the prompt came back after a server
+  restart and in the JSON export. A unit test now builds the request and checks
+  that the conversation text is the one system message sent.
+- **Tags sort the conversations.** A conversation menu opens a tag editor:
+  several tags per conversation, existing tags suggested, at most 8 tags of 32
+  characters. A filter row shows every tag with its count and narrows active,
+  archived and searched rows. Tags stay in the browser store, the app folder
+  and the JSON export. Tests: clean/unique/capped tags, multi-tag filter and
+  counts, a real server restart that keeps tags, and the export carrying them.
+
 ## [1.70.0] — 2026-12-14
 
 ### Own your model library, from the browser

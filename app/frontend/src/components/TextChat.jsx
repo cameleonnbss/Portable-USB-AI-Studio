@@ -46,6 +46,7 @@ import {
   truncateForContext,
 } from "../utils/chatAttachments.mjs";
 import {
+  buildChatRequestMessages,
   CHAT_SETTINGS_DEFAULTS,
   CHAT_SETTINGS_LIMITS,
   isDefaultChatSettings,
@@ -272,6 +273,7 @@ function TextChat({
   onRenameConversation,
   onPinConversation,
   onArchiveConversation,
+  onTagConversation,
   onDeleteConversation,
   onClearConversations,
   setIsLlmLoaded,
@@ -1473,7 +1475,7 @@ function TextChat({
 
       const response = await streamCloudChat(
         { ...cloud, apiKey: cloudKey },
-        [{ role: "system", content: systemPrompt }, ...history, userMessage],
+        buildChatRequestMessages({ systemPrompt, messages: [...history, userMessage] }),
         {
           temperature: chatSettings.temperature,
           maxTokens: chatSettings.maxTokens,
@@ -1778,10 +1780,10 @@ function TextChat({
         systemPrompt.trim(),
         visionInstruction,
       ].filter(Boolean).join("\n\n");
-      const requestMessages = [
-        ...(combinedSystemPrompt ? [{ role: "system", content: combinedSystemPrompt }] : []),
-        ...requestConversationMessages,
-      ];
+      const requestMessages = buildChatRequestMessages({
+        systemPrompt: combinedSystemPrompt,
+        messages: requestConversationMessages,
+      });
       const promptTokenEstimate = requestMessages.reduce((sum, message) => {
         const messageText = Array.isArray(message.content)
           ? message.content.map((item) => item.text || "").join(" ")
@@ -1820,6 +1822,11 @@ function TextChat({
           createdAt: savedConversation?.createdAt,
           timestamp: Date.now(),
           pinned: savedConversation?.pinned === true,
+          pinnedAt: savedConversation?.pinnedAt,
+          archived: savedConversation?.archived === true,
+          archivedAt: savedConversation?.archivedAt,
+          tags: savedConversation?.tags || [],
+          tagsUpdatedAt: savedConversation?.tagsUpdatedAt || 0,
           messages: nextMessages,
         },
         continuation: isContinuation,
@@ -2457,7 +2464,7 @@ function TextChat({
             <div className="chat-conversation-settings-panel">
               <div className="chat-settings-grid">
                 <div>
-                  <label className="chat-settings-label" htmlFor="chat-system-prompt">System instructions for this conversation</label>
+                  <label className="chat-settings-label" htmlFor="chat-system-prompt">Instructions for this conversation</label>
                   <textarea
                     id="chat-system-prompt"
                     className="chat-settings-textarea"
@@ -3188,6 +3195,7 @@ function TextChat({
           }}
           onRename={onRenameConversation}
           onArchive={onArchiveConversation}
+          onTag={onTagConversation}
           onDelete={onDeleteConversation}
           onClearAll={onClearConversations}
           onCleanupChanged={handleCleanupChanged}

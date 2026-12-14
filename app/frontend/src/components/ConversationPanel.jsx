@@ -24,6 +24,7 @@ import {
   PinOff,
   Plus,
   Search,
+  Tag,
   Trash2,
   Undo2,
   X,
@@ -35,6 +36,15 @@ import {
   searchLlmConversations,
   undoConversationCleanup,
 } from "../services/api";
+import {
+  addConversationTag,
+  collectConversationTags,
+  filterConversationsByTag,
+  MAX_CONVERSATION_TAGS,
+  MAX_TAG_CHARS,
+  removeConversationTag,
+  sanitizeConversationTags,
+} from "../utils/conversationTags.mjs";
 import { tr } from "../i18n";
 
 function formatWhen(timestamp) {
@@ -67,6 +77,7 @@ export default function ConversationPanel({
   onRename,
   onPin,
   onArchive,
+  onTag,
   onDelete,
   onClearAll,
   onCleanupChanged,
@@ -82,6 +93,9 @@ export default function ConversationPanel({
   const [remoteResults, setRemoteResults] = useState(null);
   const [searching, setSearching] = useState(false);
   const [menuId, setMenuId] = useState(null);
+  const [tagFilter, setTagFilter] = useState("");
+  const [taggingId, setTaggingId] = useState(null);
+  const [tagDraft, setTagDraft] = useState("");
   const renameRef = useRef(null);
   const menuRef = useRef(null);
 
@@ -98,6 +112,9 @@ export default function ConversationPanel({
       if (document.querySelector(".app-dialog")) return;
       if (menuId) {
         setMenuId(null);
+      } else if (taggingId) {
+        setTaggingId(null);
+        setTagDraft("");
       } else if (renamingId) {
         setRenamingId(null);
         setDraft("");
@@ -107,7 +124,7 @@ export default function ConversationPanel({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [renamingId, menuId, onClose]);
+  }, [renamingId, menuId, taggingId, onClose]);
 
   useEffect(() => {
     const onPointerDown = (event) => {
@@ -168,6 +185,7 @@ export default function ConversationPanel({
         archived: conversation.archived === true,
         model: conversation.model,
         count: Array.isArray(conversation.messages) ? conversation.messages.length : 0,
+        tags: sanitizeConversationTags(conversation.tags),
         passage: null,
       }));
     }
@@ -180,6 +198,7 @@ export default function ConversationPanel({
       archived: result.archived === true,
       model: "",
       count: null,
+      tags: sanitizeConversationTags(conversations.find((conversation) => conversation.id === result.id)?.tags),
       passage: {
         role: result.role,
         prefix: result.before,
@@ -190,8 +209,34 @@ export default function ConversationPanel({
     }));
   }, [conversations, query, remoteResults]);
 
-  const activeRows = rows.filter((row) => !row.archived);
-  const archivedRows = rows.filter((row) => row.archived);
+  const allTags = useMemo(() => collectConversationTags(conversations), [conversations]);
+  const visibleRows = filterConversationsByTag(rows, tagFilter);
+  const activeRows = visibleRows.filter((row) => !row.archived);
+  const archivedRows = visibleRows.filter((row) => row.archived);
+
+  const startTagging = (row) => {
+    setMenuId(null);
+    setTaggingId(taggingId === row.id ? null : row.id);
+    setTagDraft("");
+  };
+
+  const commitTag = (id, tags) => {
+    onTag?.(id, sanitizeConversationTags(tags));
+  };
+
+  const addTagFromDraft = (row) => {
+    const next = addConversationTag(row.tags, tagDraft);
+    if (next.length !== row.tags.length) commitTag(row.id, next);
+    setTagDraft("");
+  };
+
+  const removeTag = (row, tag) => {
+    commitTag(row.id, removeConversationTag(row.tags, tag));
+  };
+
+  const unusedTags = (row) => allTags
+    .map((item) => item.tag)
+    .filter((tag) => !row.tags.some((own) => own.toLocaleLowerCase() === tag.toLocaleLowerCase()));
 
   const startRename = (row) => {
     setMenuId(null);
@@ -319,6 +364,13 @@ export default function ConversationPanel({
                 {row.count != null ? ` · ${row.count} ${row.count === 1 ? tr("message") : tr("messages")}` : ""}
                 {model ? ` · ${model}` : ""}
               </span>
+              {row.tags.length > 0 && (
+                <span className="chat-conversation-tags-list">
+                  {row.tags.map((tag) => (
+                    <span className="chat-conversation-tag" key={tag}><Tag size={9} /> {tag}</span>
+                  ))}
+                </span>
+              )}
               {row.passage && (
                 <span className="chat-conversation-snippet">
                   <span className="chat-conversation-snippet-role">{row.passage.role}</span>
@@ -354,6 +406,9 @@ export default function ConversationPanel({
                     {row.pinned ? <PinOff size={13} /> : <Pin size={13} />}
                     {row.pinned ? tr("Unpin") : tr("Pin to top")}
                   </button>
+                  <button type="button" role="menuitem" onClick={() => startTagging(row)}>
+                    <Tag size={13} /> {tr("Tags")}
+                  </button>
                   <button
                     type="button"
                     role="menuitem"
@@ -373,6 +428,81 @@ export default function ConversationPanel({
                 </div>
               )}
             </div>
+            {taggingId === row.id && (
+              <div className="chat-conversation-tag-editor">
+                <div className="chat-tag-editor-head">
+                  <span><Tag size={12} /> {tr("Tags for this conversation")}</span>
+                  <button
+                    type="button"
+                    onClick={() => { setTaggingId(null); setTagDraft(""); }}
+                    aria-label={tr("Close tag editor")}
+                    title={tr("Done")}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                {row.tags.length > 0 && (
+                  <div className="chat-tag-editor-current">
+                    {row.tags.map((tag) => (
+                      <span className="chat-conversation-tag editable" key={tag}>
+                        {tag}
+                        <button
+                          type="button"
+                          onClick={() => removeTag(row, tag)}
+                          aria-label={`${tr("Remove tag")} ${tag}`}
+                          title={tr("Remove tag")}
+                        >
+                          <X size={9} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="chat-tag-editor-input">
+                  <input
+                    value={tagDraft}
+                    maxLength={MAX_TAG_CHARS}
+                    onChange={(event) => setTagDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addTagFromDraft(row);
+                      }
+                    }}
+                    placeholder={tr("Add a tag, for example Work")}
+                    aria-label={tr("New tag")}
+                    disabled={row.tags.length >= MAX_CONVERSATION_TAGS}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addTagFromDraft(row)}
+                    disabled={!tagDraft.trim() || row.tags.length >= MAX_CONVERSATION_TAGS}
+                  >
+                    {tr("Add")}
+                  </button>
+                </div>
+                {row.tags.length >= MAX_CONVERSATION_TAGS && (
+                  <span className="chat-tag-editor-hint">{MAX_CONVERSATION_TAGS} {tr("tags maximum for one conversation")}</span>
+                )}
+                {unusedTags(row).length > 0 && (
+                  <div className="chat-tag-editor-suggestions">
+                    <span>{tr("Use an existing tag")}</span>
+                    <div>
+                      {unusedTags(row).map((tag) => (
+                        <button
+                          type="button"
+                          key={tag}
+                          onClick={() => commitTag(row.id, addConversationTag(row.tags, tag))}
+                          disabled={row.tags.length >= MAX_CONVERSATION_TAGS}
+                        >
+                          <Plus size={9} /> {tag}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </article>
@@ -447,8 +577,38 @@ export default function ConversationPanel({
           {searching && <LoaderCircle size={13} className="progress-spinner" />}
         </label>
 
+        {allTags.length > 0 && (
+          <div className="chat-conversations-tags-filter" role="group" aria-label={tr("Filter conversations by tag")}>
+            <span className="chat-tags-filter-label"><Tag size={12} /> {tr("Filter")}</span>
+            <button
+              type="button"
+              className={!tagFilter ? "active" : ""}
+              onClick={() => setTagFilter("")}
+            >
+              {tr("All")}
+            </button>
+            {allTags.map(({ tag, count }) => (
+              <button
+                type="button"
+                key={tag}
+                className={tagFilter.toLocaleLowerCase() === tag.toLocaleLowerCase() ? "active" : ""}
+                onClick={() => setTagFilter(tag)}
+                title={`${tag} · ${count}`}
+              >
+                {tag} <span>{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="chat-conversations-list">
-          {query.trim() && noResults ? (
+          {tagFilter && visibleRows.length === 0 ? (
+            <div className="chat-conversations-empty">
+              <Tag size={24} />
+              <b>{tr("No conversation with this tag")}</b>
+              <span>{tr("Pick another tag or All.")}</span>
+            </div>
+          ) : query.trim() && noResults ? (
             <div className="chat-conversations-empty">
               <MessageSquare size={24} />
               <b>{tr("No match")}</b>

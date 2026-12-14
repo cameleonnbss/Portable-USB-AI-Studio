@@ -71,6 +71,15 @@ export function resolveChatModel({ chatSettings, status, selectedModel, cloudAct
   return chatSettings?.model || status?.settings?.model || selectedModel || "";
 }
 
+/** The exact request sent to the backend: one system message, then the chat. */
+export function buildChatRequestMessages({ systemPrompt = "", messages = [] } = {}) {
+  const clean = String(systemPrompt ?? "").trim();
+  return [
+    ...(clean ? [{ role: "system", content: clean }] : []),
+    ...(Array.isArray(messages) ? messages : []),
+  ];
+}
+
 /** The instruction actually sent: conversation prompt, then global, then default. */
 export function resolveSystemPrompt(chatSettings, globalPrompt = "", fallback = "You are a helpful local AI assistant.") {
   const own = String(chatSettings?.systemPrompt ?? "").trim();

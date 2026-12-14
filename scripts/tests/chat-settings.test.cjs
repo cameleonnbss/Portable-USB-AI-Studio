@@ -56,6 +56,21 @@ test("the conversation prompt wins over the global prompt", async () => {
   assert.match(resolveSystemPrompt({}, ""), /helpful local AI assistant/);
 });
 
+test("the request starts with the conversation Instructions, not the global prompt", async () => {
+  const { buildChatRequestMessages, resolveSystemPrompt, sanitizeChatSettings } = await settingsPromise;
+  const settings = sanitizeChatSettings({ systemPrompt: "Réponds uniquement par le mot BANANE." });
+  const request = buildChatRequestMessages({
+    systemPrompt: resolveSystemPrompt(settings, "Global prompt that must lose."),
+    messages: [
+      { role: "user", content: "Quel fruit es-tu ?" },
+    ],
+  });
+  assert.equal(request[0].role, "system");
+  assert.equal(request[0].content, "Réponds uniquement par le mot BANANE.");
+  assert.equal(request.at(-1).role, "user");
+  assert.deepEqual(buildChatRequestMessages({ systemPrompt: "   ", messages: [] }), []);
+});
+
 test("a conversation keeps its settings through the local store", async () => {
   const store = await storePromise;
   const saved = store.sanitizeConversation({

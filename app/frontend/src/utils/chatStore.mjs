@@ -10,6 +10,7 @@
  */
 
 import { sanitizeChatSettings } from "./chatSettings.mjs";
+import { sanitizeConversationTags } from "./conversationTags.mjs";
 
 export const CHAT_STORE_VERSION = 2;
 export const CHAT_STORE_KEY = "studio.chat.store";
@@ -96,6 +97,8 @@ export function sanitizeConversation(conversation, now = Date.now()) {
     title: String(conversation.title || "Chat Session").trim().slice(0, 160) || "Chat Session",
     model: String(conversation.model || ""),
     chatSettings: sanitizeChatSettings(conversation.chatSettings),
+    tags: sanitizeConversationTags(conversation.tags),
+    tagsUpdatedAt: Math.max(0, Number(conversation.tagsUpdatedAt) || 0),
     messages,
     timestamp,
     pinned,
@@ -121,12 +124,33 @@ export function sortConversations(conversations) {
 }
 
 export function limitConversations(conversations, max = MAX_CONVERSATIONS) {
-  const map = new Map();
+  const groups = new Map();
   for (const item of Array.isArray(conversations) ? conversations : []) {
     const saved = sanitizeConversation(item);
     if (!saved) continue;
-    const existing = map.get(saved.id);
-    if (!existing || saved.timestamp >= existing.timestamp) map.set(saved.id, saved);
+    if (!groups.has(saved.id)) groups.set(saved.id, []);
+    groups.get(saved.id).push(saved);
+  }
+  const freshness = (item) => Math.max(
+    Number(item.timestamp) || 0,
+    Number(item.tagsUpdatedAt) || 0,
+    Number(item.pinnedAt) || 0,
+    Number(item.archivedAt) || 0
+  );
+  const map = new Map();
+  for (const [id, copies] of groups) {
+    let base = copies[0];
+    let tagged = copies[0];
+    for (const item of copies.slice(1)) {
+      if (freshness(item) >= freshness(base)) base = item;
+      if ((Number(item.tagsUpdatedAt) || 0) > (Number(tagged.tagsUpdatedAt) || 0)) tagged = item;
+    }
+    // Tags have their own clock: an older copy that carries the latest tag
+    // edit must not lose them to a newer copy saved before that edit.
+    if ((Number(tagged.tagsUpdatedAt) || 0) > 0) {
+      base = { ...base, tags: tagged.tags, tagsUpdatedAt: tagged.tagsUpdatedAt };
+    }
+    map.set(id, base);
   }
   return sortConversations([...map.values()])
     .slice(0, Math.max(1, Number(max) || MAX_CONVERSATIONS));
@@ -159,6 +183,13 @@ export function pinConversation(conversations, id, pinned, now = Date.now()) {
   return sortConversations((Array.isArray(conversations) ? conversations : []).map((item) => (
     item.id === id ? { ...item, pinned: pinned === true, pinnedAt: pinned === true ? now : null } : item
   )));
+}
+
+export function setConversationTags(conversations, id, tags, now = Date.now()) {
+  const clean = sanitizeConversationTags(tags);
+  return (Array.isArray(conversations) ? conversations : []).map((item) => (
+    item.id === id ? { ...item, tags: clean, tagsUpdatedAt: now } : item
+  ));
 }
 
 export function archiveConversation(conversations, id, archived, now = Date.now()) {
