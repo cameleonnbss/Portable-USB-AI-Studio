@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2 } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Search, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2 } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -35,6 +35,7 @@ import { buildConversationHtml, conversationFilename } from "../utils/chatExport
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
+import { messageWindowStart } from "../utils/conversationSearch.mjs";
 import { isProfileSwitchPending } from "../utils/profileStorage.mjs";
 import {
   ATTACHMENT_LIMITS,
@@ -65,6 +66,7 @@ import {
   mergePromptLibraries,
   parsePromptLibraryImport,
   removePrompt,
+  renamePrompt,
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
 
@@ -839,8 +841,9 @@ function TextChat({
   // A search result opens the conversation at the message that matched.
   useEffect(() => {
     if (!jumpTarget || jumpTarget.id !== activeConversationId) return undefined;
-    if (jumpTarget.messageIndex < visibleStart) {
-      setVisibleStart(Math.max(0, jumpTarget.messageIndex - 5));
+    const targetStart = messageWindowStart(jumpTarget.messageIndex, visibleStart, 5);
+    if (targetStart !== visibleStart) {
+      setVisibleStart(targetStart);
       return undefined;
     }
     const node = messageRefs.current[jumpTarget.messageIndex];
@@ -1116,6 +1119,11 @@ function TextChat({
     return undefined;
   }, [newChatSignal]);
 
+  const openConversationSearch = useCallback(() => {
+    setShowConversationPanel(true);
+    setTimeout(() => document.querySelector(".chat-conversations-search input")?.focus(), 60);
+  }, []);
+
   useEffect(() => {
     // Ctrl/Cmd+K belongs to conversation search while Text Chat is visible.
     // App's global command-palette handler makes the same visibility check.
@@ -1127,12 +1135,11 @@ function TextChat({
       if (document.querySelector(".app-dialog, .guide-panel")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      setShowConversationPanel(true);
-      setTimeout(() => document.querySelector(".chat-conversations-search input")?.focus(), 0);
+      openConversationSearch();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [openConversationSearch]);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -2256,6 +2263,20 @@ function TextChat({
     }
   };
 
+  const handleRenamePrompt = () => {
+    const item = findPrompt(promptLibrary, selectedPromptId);
+    if (!item) return;
+    try {
+      const next = renamePrompt(promptLibrary, item.id, promptName);
+      setPromptLibrary(savePromptLibrary(next));
+      setSelectedPromptId(item.id);
+      setPromptName("");
+      showAlert({ title: tr("Instruction renamed"), message: `"${item.name}" → "${promptName.trim()}"` });
+    } catch (err) {
+      showAlert({ title: tr("Instruction not renamed"), message: err.message || String(err), danger: true });
+    }
+  };
+
   const handleDeletePrompt = async () => {
     const item = findPrompt(promptLibrary, selectedPromptId);
     if (!item) return;
@@ -2335,6 +2356,23 @@ function TextChat({
               aria-label="Open conversations"
             >
               <History size={17} />
+            </button>
+
+            <button
+              onClick={openConversationSearch}
+              className="m3-btn m3-btn-tonal"
+              style={{
+                height: "34px", width: "34px", padding: 0,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                borderRadius: "var(--md-shape-corner-medium)", cursor: "pointer",
+                background: "var(--md-sys-color-surface-variant)",
+                color: "var(--md-sys-color-on-surface)",
+                border: "1px solid var(--border-color)", flexShrink: 0
+              }}
+              title={tr("Search every message (Ctrl+K)")}
+              aria-label={tr("Search every message")}
+            >
+              <Search size={17} />
             </button>
 
             <button
@@ -2655,7 +2693,11 @@ function TextChat({
                     <div className="chat-prompt-library-row">
                       <select
                         value={selectedPromptId}
-                        onChange={(event) => setSelectedPromptId(event.target.value)}
+                        onChange={(event) => {
+                          const id = event.target.value;
+                          setSelectedPromptId(id);
+                          setPromptName(findPrompt(promptLibrary, id)?.name || "");
+                        }}
                         aria-label="Saved instructions"
                         className="chat-settings-select"
                       >
@@ -2665,6 +2707,15 @@ function TextChat({
                         ))}
                       </select>
                       <button type="button" className="m3-btn m3-btn-tonal" onClick={handleApplyPrompt} disabled={!selectedPromptId}>Apply</button>
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-outlined"
+                        onClick={handleRenamePrompt}
+                        disabled={!selectedPromptId || !promptName.trim()}
+                        title={tr("Rename this instruction")}
+                      >
+                        <Pencil size={13} /> {tr("Rename")}
+                      </button>
                       <button type="button" className="m3-btn m3-btn-outlined chat-settings-danger" onClick={handleDeletePrompt} disabled={!selectedPromptId} title="Delete this instruction"><Trash2 size={13} /></button>
                     </div>
                     <div className="chat-prompt-library-row">

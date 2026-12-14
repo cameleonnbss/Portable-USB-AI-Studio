@@ -111,6 +111,19 @@ export function addPrompt(library, { name, prompt } = {}) {
   return { library: [...current, item], item, updated: false };
 }
 
+/** Rename one entry without changing its text or its id. */
+export function renamePrompt(library, id, name) {
+  const current = sanitizePromptLibrary(library);
+  const item = current.find((entry) => entry.id === id);
+  if (!item) throw new Error("Choose an instruction to rename.");
+  const cleanNameValue = cleanName(name);
+  if (!cleanNameValue) throw new Error("Give this instruction a name.");
+  const duplicate = current.find((entry) => entry.id !== id
+    && entry.name.toLocaleLowerCase() === cleanNameValue.toLocaleLowerCase());
+  if (duplicate) throw new Error(`An instruction named "${duplicate.name}" already exists.`);
+  return current.map((entry) => (entry.id === id ? { ...entry, name: cleanNameValue } : entry));
+}
+
 export function removePrompt(library, id) {
   return sanitizePromptLibrary(library).filter((item) => item.id !== id);
 }

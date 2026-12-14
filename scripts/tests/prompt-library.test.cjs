@@ -59,6 +59,19 @@ test("an instruction needs a name and text", async () => {
   assert.throws(() => addPrompt(getDefaultPromptLibrary(), { name: "Test", prompt: "  " }), /instruction/i);
 });
 
+test("an instruction can be renamed without changing its text or id", async () => {
+  const { addPrompt, getDefaultPromptLibrary, renamePrompt } = await libraryPromise;
+  const created = addPrompt(getDefaultPromptLibrary(), { name: "Brouillon", prompt: "Réponds en trois points." });
+  const renamed = renamePrompt(created.library, created.item.id, "  Trois points  ");
+  const item = renamed.find((entry) => entry.id === created.item.id);
+  assert.equal(item.name, "Trois points");
+  assert.equal(item.prompt, "Réponds en trois points.");
+  assert.equal(renamed.length, created.library.length);
+  assert.throws(() => renamePrompt(renamed, created.item.id, " "), /name/i);
+  assert.throws(() => renamePrompt(renamed, created.item.id, "Répondre en français"), /already exists/i);
+  assert.throws(() => renamePrompt(renamed, "missing-id", "Autre"), /choose an instruction/i);
+});
+
 test("delete removes one entry and an empty library stays empty", async () => {
   const { removePrompt, savePromptLibrary, loadPromptLibrary, getDefaultPromptLibrary } = await libraryPromise;
   const storage = memoryStorage();

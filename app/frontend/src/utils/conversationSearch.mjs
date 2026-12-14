@@ -15,6 +15,14 @@ export function normalizeSearchText(value) {
     .toLowerCase();
 }
 
+/** The first message to render so a search hit is inside the window. */
+export function messageWindowStart(messageIndex, visibleStart, context = 5) {
+  const target = Math.max(0, Math.floor(Number(messageIndex) || 0));
+  const start = Math.max(0, Math.floor(Number(visibleStart) || 0));
+  if (target >= start) return start;
+  return Math.max(0, target - Math.max(0, Math.floor(Number(context) || 0)));
+}
+
 export function messageText(message) {
   if (Array.isArray(message?.content)) {
     return message.content

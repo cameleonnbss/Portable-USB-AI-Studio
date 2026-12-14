@@ -72,6 +72,14 @@ test("array message content is searched as text", async () => {
   assert.equal(result.passage.role, "assistant");
 });
 
+test("a search hit opens its message inside the rendered window", async () => {
+  const { messageWindowStart } = await load();
+  assert.equal(messageWindowStart(120, 100), 100, "a visible hit keeps the window");
+  assert.equal(messageWindowStart(12, 50), 7, "a hidden hit reveals five messages before it");
+  assert.equal(messageWindowStart(3, 50), 0, "the window never starts below zero");
+  assert.equal(messageWindowStart(-4, 50), 0);
+});
+
 test("an empty search returns every conversation without a highlight", async () => {
   const { searchConversations } = await load();
   const results = searchConversations(chats, "   ");
