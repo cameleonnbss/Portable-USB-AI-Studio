@@ -4598,6 +4598,94 @@ html[data-theme="light-liquid-glass"] {
   --glass-blur: blur(26px) saturate(180%);
 }
 
+/* Liquid Glass Light — the same translucent layers as the dark version, but
+   over a soft daylight gradient so cards read as glass, not as grey panels. */
+html[data-theme="light-liquid-glass"] body {
+  background:
+    radial-gradient(circle at 8% 8%, #c8d8ff 0, transparent 38%),
+    radial-gradient(circle at 92% 12%, #ffd6ec 0, transparent 42%),
+    radial-gradient(circle at 55% 100%, #c8fff1 0, transparent 42%),
+    #eef2fb;
+  background-attachment: fixed;
+}
+
+html[data-theme="light-liquid-glass"] .app-container,
+html[data-theme="light-liquid-glass"] .main-content {
+  background: transparent;
+}
+
+html[data-theme="light-liquid-glass"] .sidebar,
+html[data-theme="light-liquid-glass"] .m3-card,
+html[data-theme="light-liquid-glass"] .chat-composer-inner {
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 18px 50px rgba(37, 52, 96, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+}
+
+html[data-theme="light-liquid-glass"] .m3-card:hover {
+  border-color: rgba(124, 108, 240, 0.42);
+}
+
+/* Material Expressive — warm paper, bold violet and coral, and the larger
+   rounded shapes of Material 3 Expressive. */
+html[data-theme="material-expressive"] {
+  --md-sys-color-primary: #6d3df5;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #ede4ff;
+  --md-sys-color-on-primary-container: #2a0b66;
+  --md-sys-color-secondary: #e84372;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #ffe0e9;
+  --md-sys-color-on-secondary-container: #5a0620;
+  --md-sys-color-tertiary: #c77a00;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-background: #fff7fb;
+  --md-sys-color-on-background: #241a33;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-on-surface: #241a33;
+  --md-sys-color-surface-variant: #f8eff8;
+  --md-sys-color-on-surface-variant: #574a68;
+  --md-sys-color-outline: #8a779c;
+  --md-sys-color-outline-variant: #d9c9e2;
+  --border-color: #e6d8ee;
+  --border-color-muted: #efe4f3;
+  --md-sys-color-error: #c0264e;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-success: #1c7d5c;
+  --md-sys-color-on-success: #ffffff;
+  --md-sys-color-card-border: #f0e2f6;
+  --glass-shadow: 0 8px 24px rgba(88, 37, 130, 0.10);
+  --glass-blur: none;
+  --md-shape-corner-large: 26px;
+}
+
+html[data-theme="material-expressive"] body {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(255, 92, 138, 0.14), transparent 34%),
+    radial-gradient(circle at 90% 100%, rgba(109, 61, 245, 0.12), transparent 38%),
+    #fff7fb;
+}
+
+html[data-theme="material-expressive"] .m3-card,
+html[data-theme="material-expressive"] .sidebar,
+html[data-theme="material-expressive"] .chat-composer-inner {
+  border-radius: 26px;
+}
+
+html[data-theme="material-expressive"] .m3-btn-filled,
+html[data-theme="material-expressive"] .chat-composer-send-btn {
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6d3df5, #a34bff 55%, #e84372);
+  box-shadow: 0 6px 18px rgba(109, 61, 245, 0.28);
+}
+
+html[data-theme="material-expressive"] .m3-card:hover {
+  border-color: color-mix(in srgb, #6d3df5 30%, transparent);
+  transform: translateY(-1px);
+}
+
 /* ─── Conversation drawer ─────────────────────────────────────── */
 .chat-conversations-overlay {
   position: fixed;

@@ -8,5 +8,6 @@ export const THEMES = [
   { id: "dark-forest", name: "Emerald Forest", type: "dark", primary: "#10b981", secondary: "#34d399", bg: "#060f0e" },
   { id: "dark-oled", name: "OLED Pitch Black", type: "dark", primary: "#3b82f6", secondary: "#60a5fa", bg: "#000000" },
   { id: "dark-liquid-glass", name: "Liquid Glass", type: "dark", primary: "#8ab4ff", secondary: "#b9a7ff", bg: "#060814" },
-  { id: "light-liquid-glass", name: "Liquid Glass Light", type: "light", primary: "#3f5dd9", secondary: "#7c6cf0", bg: "#eef2fb" }
+  { id: "light-liquid-glass", name: "Liquid Glass Light", type: "light", primary: "#3f5dd9", secondary: "#7c6cf0", bg: "#eef2fb" },
+  { id: "material-expressive", name: "Material Expressive", type: "light", primary: "#7a4dff", secondary: "#ff5c8a", bg: "#fff7fb" }
 ];
