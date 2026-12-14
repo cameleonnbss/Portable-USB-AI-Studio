@@ -19,9 +19,19 @@ const path = require("path");
 const http = require("http");
 const https = require("https");
 const zlib = require("zlib");
+const crypto = require("crypto");
 const { spawn } = require("child_process");
 
-const LLAMA = { release: process.env.LLAMA_RELEASE || "b9668" };
+const LLAMA = {
+  release: process.env.LLAMA_RELEASE || "b9668",
+  // Published by ggml-org/llama.cpp for b9668. The installer refuses the
+  // archive when these bytes do not match, before anything is extracted.
+  vulkan: {
+    winX64: "76bc136cffe2d340726d629d7f00563c30c6fd27990fab215e563c0bd30baddd",
+    linuxX64: "83e1671747f40ba218acd65d19da70e1f1a516e5b1e4d4a057ecf2938e668f55",
+    linuxArm64: "a3cd3058c9e8811d186cbf6718a63de5f3a5504e6ffc9b04e0318c9af8d9869d",
+  },
+};
 const WHISPER = { release: process.env.WHISPER_RELEASE || "v1.9.1" };
 // Pinned like scripts/setup: Windows and Linux/macOS builds come from different
 // stable-diffusion.cpp tags.
@@ -36,6 +46,18 @@ const github = (repo, release, asset) => `https://github.com/${repo}/releases/do
  */
 function installTarget(kind, platform = process.platform, arch = process.arch) {
   const arm = arch === "arm64" || arch === "aarch64";
+
+  if (kind === "text-gpu") {
+    if (platform === "darwin") return null; // Metal ships in the macOS llama.cpp build.
+    const asset = platform === "win32"
+      ? "llama-b9668-bin-win-vulkan-x64.zip"
+      : `llama-b9668-bin-ubuntu-vulkan-${arm ? "arm64" : "x64"}.tar.gz`;
+    const sha256 = platform === "win32"
+      ? LLAMA.vulkan.winX64
+      : arm ? LLAMA.vulkan.linuxArm64 : LLAMA.vulkan.linuxX64;
+    const dir = platform === "win32" ? ["app", "llm-backend", "win", "vulkan"] : ["app", "llm-backend", "linux", "vulkan"];
+    return target(kind, "ggml-org/llama.cpp", LLAMA.release, asset, dir, platform === "win32" ? "llama-server.exe" : "llama-server", [], sha256);
+  }
 
   if (kind === "text") {
     const asset = platform === "win32"
@@ -81,8 +103,36 @@ function installTarget(kind, platform = process.platform, arch = process.arch) {
   return null;
 }
 
-function target(kind, repo, release, asset, dir, binary, rename = []) {
-  return { kind, release, asset, url: github(repo, release, asset), dir, binary, rename, archive: asset.endsWith(".zip") ? "zip" : "tar" };
+function target(kind, repo, release, asset, dir, binary, rename = [], sha256 = "") {
+  return { kind, release, asset, url: github(repo, release, asset), dir, binary, rename, sha256, archive: asset.endsWith(".zip") ? "zip" : "tar" };
+}
+
+function sha256File(file) {
+  const hash = crypto.createHash("sha256");
+  hash.update(fs.readFileSync(file));
+  return hash.digest("hex");
+}
+
+function verifyFileSha256(file, expected) {
+  if (!expected) return { ok: true, sha256: "" };
+  const actual = sha256File(file);
+  return { ok: actual === String(expected).toLowerCase(), sha256: actual, expected: String(expected).toLowerCase() };
+}
+
+/**
+ * The automatic path is one shot per process: a failed download must not run
+ * again on every model load. A GPU backend that is already installed wins.
+ */
+function shouldAutoInstallGpu({ gpu = null, backends = [], platform = process.platform, arch = process.arch, attempted = false } = {}) {
+  if (attempted) return false;
+  if (platform !== "win32" && platform !== "linux") return false;
+  const name = String(gpu?.name || "").trim();
+  if (!name || /no gpu|unknown|generic|unavailable/i.test(name)) return false;
+  const gpuKeys = new Set(["vulkan", "cuda", "rocm", "hip", "sycl", "metal"]);
+  const gpuInstalled = (Array.isArray(backends) ? backends : []).some((item) =>
+    item && gpuKeys.has(String(item.key || item.kind || "").toLowerCase()) && item.installed !== false);
+  if (gpuInstalled) return false;
+  return Boolean(installTarget("text-gpu", platform, arch));
 }
 
 function isExecutable(full) {
@@ -114,6 +164,7 @@ function detect(kind, root, platform = process.platform, arch = process.arch) {
     kind,
     installed,
     supported: true,
+    sha256: spec.sha256 || "",
     path: installed ? dir : "",
     expected: dir,
     asset: spec.asset || "",
@@ -242,7 +293,15 @@ class BackendInstaller {
   }
 
   get kinds() {
-    return ["text", "speech", "image", "tts"];
+    return ["text", "text-gpu", "speech", "image", "tts"];
+  }
+
+  /** Wait until the current install ends. Resolves with its final snapshot. */
+  async wait() {
+    while (this.state?.status === "running") {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return this.snapshot();
   }
 
   list() {
@@ -308,6 +367,16 @@ class BackendInstaller {
             state.progress = total ? Math.min(92, Math.round((done / total) * 90)) : Math.min(90, state.progress + 1);
           });
           if (state.status === "cancelled") return;
+          if (spec.sha256) {
+            state.phase = "Checking the SHA-256…";
+            state.progress = 92;
+            const verified = verifyFileSha256(archive, spec.sha256);
+            if (!verified.ok) {
+              fs.rmSync(archive, { force: true });
+              throw new Error(`SHA-256 mismatch for ${spec.asset}. Expected ${spec.sha256}, got ${verified.sha256}. The archive was deleted and nothing was installed.`);
+            }
+            log(`SHA-256 verified: ${verified.sha256.slice(0, 16)}…`);
+          }
           state.phase = `Extracting ${spec.asset}…`;
           state.progress = 93;
           const staging = path.join(tools, "extract");
@@ -372,4 +441,4 @@ class BackendInstaller {
   }
 }
 
-module.exports = { BackendInstaller, installTarget, detect, LLAMA, WHISPER };
+module.exports = { BackendInstaller, installTarget, detect, shouldAutoInstallGpu, verifyFileSha256, LLAMA, WHISPER };

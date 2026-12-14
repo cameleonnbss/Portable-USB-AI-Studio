@@ -45,7 +45,7 @@ function describeAcceleration({ availableBackends = [], selectedBackend = null, 
     : available.find(isGpuBackend) || null;
   const gpuBackend = selected || available.find(isGpuBackend) || null;
   const gpuName = String(gpu?.name || gpu?.gpu_name || "").trim();
-  const gpuPresent = Boolean(gpuName) && !/no gpu|unknown|generic/i.test(gpuName);
+  const gpuPresent = Boolean(gpuName) && !/no gpu|unknown|generic|unavailable/i.test(gpuName);
 
   if (gpuBackend) {
     const layers = normalizeLayers(requestedGpuLayers, true);
