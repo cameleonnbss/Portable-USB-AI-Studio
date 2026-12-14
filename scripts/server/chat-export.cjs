@@ -15,6 +15,7 @@ const path = require("path");
 const { writeFileAtomic } = require("./atomic-store.cjs");
 const { messageText } = require("./conversation-search.cjs");
 const { conversationStats } = require("./conversation-stats.cjs");
+const { buildStoreZip } = require("./zip-store.cjs");
 
 const ROLE_LABELS = { system: "System", user: "User", assistant: "Assistant" };
 
@@ -27,18 +28,48 @@ function exportTimestamp(exportedAt) {
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
 }
 
+function conversationModel(conversation = {}) {
+  if (conversation.model) return String(conversation.model);
+  const models = (Array.isArray(conversation.messages) ? conversation.messages : [])
+    .map((message) => String(message?.model || "").trim())
+    .filter(Boolean);
+  return [...new Set(models)].join(", ") || "Not recorded";
+}
+
+function conversationDate(conversation = {}) {
+  const first = (Array.isArray(conversation.messages) ? conversation.messages : []).find((message) => message?.timestamp);
+  const value = conversation.timestamp || conversation.createdAt || first?.timestamp || Date.now();
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Not recorded" : date.toISOString();
+}
+
 function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() } = {}) {
   const title = String(conversation.title || "Conversation").trim() || "Conversation";
-  const lines = [`# ${title}`, "", `_Exported from Uncensored AI Studio on ${exportTimestamp(exportedAt)}_`, ""];
-  for (const message of Array.isArray(conversation.messages) ? conversation.messages : []) {
+  const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+  const lines = [
+    `# ${title}`,
+    "",
+    `- **Date:** ${conversationDate(conversation)}`,
+    `- **Model used:** ${conversationModel(conversation)}`,
+    `- **Messages:** ${messages.length}`,
+    `- **Exported:** ${exportTimestamp(exportedAt)}`,
+    "",
+    "---",
+    "",
+  ];
+  for (const message of messages) {
+    // Keep the body exactly as stored. A global blank-line cleanup would edit
+    // code blocks that intentionally contain empty lines.
     const text = messageText(message).trim();
     lines.push(`## ${roleLabel(message?.role)}`, "");
+    const model = String(message?.model || "").trim();
+    if (model) lines.push(`_Model: ${model}_`, "");
     if (text) lines.push(text);
     else if (message?.error) lines.push(`_Error: ${String(message.error)}_`);
     else lines.push("_No text._");
     lines.push("");
   }
-  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
+  return `${lines.join("\n").trim()}\n`;
 }
 
 function buildConversationJson(conversation = {}, { exportedAt = new Date() } = {}) {
@@ -95,9 +126,54 @@ function saveConversationExport(dir, conversation, format = "md", { exportedAt =
   };
 }
 
+function uniqueFolder(dir, name) {
+  let candidate = path.join(dir, name);
+  let counter = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${name}-${counter}`);
+    counter += 1;
+  }
+  return candidate;
+}
+
+/**
+ * Write every saved conversation as its own Markdown file in one folder, then
+ * a ZIP of that folder for the browser download. Filenames are made unique so
+ * two chats with the same title both survive.
+ */
+function saveAllConversationsExport(dir, conversations = [], { exportedAt = new Date() } = {}) {
+  const date = exportedAt instanceof Date ? exportedAt : new Date(exportedAt);
+  const stamp = (Number.isNaN(date.getTime()) ? new Date() : date).toISOString().slice(0, 10);
+  fs.mkdirSync(dir, { recursive: true });
+  const folder = uniqueFolder(dir, `conversations-${stamp}`);
+  fs.mkdirSync(folder, { recursive: true });
+  const entries = [];
+  const used = new Set();
+  for (const conversation of Array.isArray(conversations) ? conversations : []) {
+    const markdown = buildConversationMarkdown(conversation, { exportedAt: date });
+    let filename = conversationFilename(conversation?.title, date, "md");
+    let counter = 2;
+    while (used.has(filename)) {
+      filename = filename.replace(/(-\d{4}-\d{2}-\d{2})(?:\.md)$/, `-${counter}$1.md`);
+      counter += 1;
+    }
+    used.add(filename);
+    writeFileAtomic(path.join(folder, filename), markdown, { backup: false });
+    entries.push({ name: filename, content: markdown });
+  }
+  const zip = buildStoreZip(entries, date);
+  const zipName = `${path.basename(folder)}.zip`;
+  const zipPath = path.join(dir, zipName);
+  writeFileAtomic(zipPath, zip, { backup: false });
+  return { folder, zipPath, zipName, count: entries.length, files: entries.map((entry) => entry.name), bytes: zip.length };
+}
+
 module.exports = {
   buildConversationJson,
   buildConversationMarkdown,
+  conversationDate,
   conversationFilename,
+  conversationModel,
+  saveAllConversationsExport,
   saveConversationExport,
 };

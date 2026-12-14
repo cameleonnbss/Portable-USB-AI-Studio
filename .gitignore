@@ -20,6 +20,7 @@ app/tools/
 
 # ---- User data / personal content ----
 app/chat-history/
+app/exports/
 app/config/
 app/profiles/
 app/backups/
