@@ -4,6 +4,65 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.79.0] — 2026-12-15
+
+### Three signature themes, complete Markdown export, shortcuts and daily backups
+
+- **Three signature looks, thirteen themes in all.** The selector now names
+  **Liquid Glass (Apple)**, **Liquid Glass Dark (Apple)**, **OriginOS (vivo)**,
+  **OriginOS Dark (vivo)** and **Material 3 Expressive (Google)**. OriginOS
+  (light and dark) was added with its own soft cards, rounder rows, gradient
+  active pieces and translucent panels; Liquid Glass and Material 3 Expressive
+  got complete stylesheet blocks (surfaces, cards, buttons, menus, navigation,
+  focus and disabled states). The server accepts all 13 theme ids, so the choice
+  is saved in `app/config/ui-settings.json` and applies everywhere after a
+  restart. The font slider now keeps **24 px** instead of clamping at 22 px, and
+  the large-text safeguards let headers, sidebar rows, theme cards, model tabs,
+  buttons and descriptions wrap instead of overlapping. Checked in the running
+  browser at **24 px in German** on `light-originos` (chat, Settings, Model
+  Manager, 1280 px and 390 px): 0 overlaps, 0 clipped labels, 0 horizontal
+  overflow; the contrast audit covers **403 pairs, 0 failure**. Three new layout
+  tests keep those CSS rules in place.
+- **Complete Markdown export from a clear button.** The Text Chat header now
+  has a primary **Export Markdown** button (and `Ctrl/Cmd + E` still works).
+  The `.md` file keeps the title, conversation date, model, every message with
+  its own date, model, attachments, reasoning block, error and sources, and
+  fenced code blocks byte-for-byte with their empty lines. The browser-side
+  Markdown writer no longer collapses blank lines with a global regex. New tests
+  cover blank lines inside code fences, message dates, attachments, sources,
+  unsafe links and the translated header button.
+- **Eleven useful shortcuts, all documented.** `Ctrl/Cmd + /` opens the
+  shortcut sheet from any tab. The sheet, the Help guide and the README list the
+  same keys: `Enter`, `Shift+Enter`, `Esc` (stops a running answer and keeps
+  the text already written), `Ctrl/Cmd + K` (search), `Ctrl/Cmd + Shift + K`
+  (command palette), `Ctrl/Cmd + N` / `Alt+N` (new chat), `Ctrl/Cmd + E` (export
+  Markdown), `Ctrl/Cmd + B` (sidebar), `Ctrl/Cmd + Shift + L` (light/dark in
+  the same family, e.g. OriginOS ↔ OriginOS Dark), `Ctrl/Cmd + J` (Jarvis) and
+  `Ctrl/Cmd + /` (this list). All labels and descriptions are translated to
+  French. Shortcut rows wrap on narrow screens. Tests press every combination
+  and check the theme-family switch.
+- **Daily backup kept three days, readable in Settings.** Each automatic
+  backup already ran once a day; the Settings card now shows its date, its
+  **real file size** and a **Restore** button with a confirmation, plus an
+  accessible label. A new API test starts the real server with three days of
+  backups, changes the live files, restores the middle day and checks that the
+  conversations, plugins and `ui-settings.json` came back and that
+  `/api/settings/ui` returns the restored theme. Other tests check the size,
+  creation time and newest-first order, and that every kept archive contains
+  the conversation and the settings.
+- **Upgrading keeps settings and conversations.** A new test installs a bundle
+  over an older studio and compares byte-for-byte the settings, plugins, chats,
+  profile chats, backups, model weights and outputs, while new program files
+  arrive. Real check with the published **v1.78.1** bundle: the new **1.79.0**
+  bundle was staged and applied over it (297 program files copied); the SHA-256
+  of `ui-settings.json`, `plugins.json` and two conversations stayed identical,
+  the upgraded server returned those settings and both chats through its API,
+  served the new service worker, and its first daily backup contained the
+  settings and conversations.
+- **Lint and tests.** A zero-dependency `npm run lint` checks every `.js`,
+  `.cjs`, `.mjs` and JSON file (261 script files and 12 JSON files: OK).
+  **698 tests pass**, 17 more than 1.78.1.
+
 ## [1.78.1] — 2026-12-14
 
 ### Every offered theme is kept
