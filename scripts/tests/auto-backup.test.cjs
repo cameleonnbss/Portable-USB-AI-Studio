@@ -21,6 +21,10 @@ function makeWorkspace() {
   fs.mkdirSync(path.join(root, "app", "config"), { recursive: true });
   fs.writeFileSync(path.join(root, "app", "config", "plugins.json"), JSON.stringify({ appearance: true }));
   fs.writeFileSync(
+    path.join(root, "app", "config", "ui-settings.json"),
+    JSON.stringify({ theme: "light-originos", language: "fr", fontSize: 24, savedAt: "2026-12-01T10:00:00.000Z" }),
+  );
+  fs.writeFileSync(
     path.join(root, "app", "chat-history", "chat_daily.json"),
     JSON.stringify({ id: "chat_daily", title: "Daily", messages: [{ role: "user", content: "keep me" }] }),
   );
@@ -52,6 +56,7 @@ test("one backup per day, the newest three kept", () => {
         "every kept backup must contain the conversation",
       );
       assert.ok(preview.files.some((entry) => entry.path === "app/config/plugins.json"));
+      assert.ok(preview.files.some((entry) => entry.path === "app/config/ui-settings.json"), "the chosen theme and settings are in every backup");
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -86,6 +91,7 @@ test("restoring an automatic backup brings conversations back", () => {
     // The user keeps chatting after the backup: this is what must be undone.
     fs.writeFileSync(chatFile, JSON.stringify({ id: "chat_daily", messages: [{ role: "user", content: "written after the backup" }] }));
     fs.writeFileSync(path.join(root, "app", "config", "plugins.json"), JSON.stringify({ appearance: false }));
+    fs.writeFileSync(path.join(root, "app", "config", "ui-settings.json"), JSON.stringify({ theme: "dark", language: "en", fontSize: 12 }));
 
     assert.throws(() => autoBackup.restoreAutoBackup(root, "../outside.tar.gz"), /Choose an automatic backup/i);
     assert.throws(() => autoBackup.restoreAutoBackup(root, "ai-studio-auto-1999-01-01.tar.gz"), /no longer exists/i);
@@ -96,6 +102,10 @@ test("restoring an automatic backup brings conversations back", () => {
     assert.match(restored, /keep me/);
     assert.equal(restored.includes("written after the backup"), false);
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, "app", "config", "plugins.json"), "utf8")).appearance, true);
+    const settings = JSON.parse(fs.readFileSync(path.join(root, "app", "config", "ui-settings.json"), "utf8"));
+    assert.equal(settings.theme, "light-originos");
+    assert.equal(settings.fontSize, 24);
+    assert.equal(result.uiSettings.theme, "light-originos", "the restore result carries the restored settings");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -124,4 +134,42 @@ test("automatic backups follow a profile's own folders", () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("each automatic backup publishes its date, real size and creation time, newest first", () => {
+  const root = makeWorkspace();
+  try {
+    const created = autoBackup.runDailyBackup(root, { now: atNoon(9) });
+    autoBackup.runDailyBackup(root, { now: atNoon(8) });
+    autoBackup.runDailyBackup(root, { now: atNoon(10) });
+    const files = autoBackup.listAutoBackups(root);
+    assert.deepEqual(files.map((file) => file.day), ["2026-12-10", "2026-12-09", "2026-12-08"], "newest day first");
+    for (const file of files) {
+      const onDisk = fs.statSync(path.join(root, autoBackup.AUTO_BACKUP_DIR, file.filename));
+      assert.match(file.filename, /^ai-studio-auto-\d{4}-\d{2}-\d{2}\.tar\.gz$/);
+      assert.equal(file.sizeBytes, onDisk.size, "the displayed size is the real file size");
+      assert.ok(file.sizeBytes > 0);
+      assert.equal(file.createdAt, onDisk.mtime.toISOString());
+      assert.equal(Number.isNaN(Date.parse(file.createdAt)), false);
+    }
+    assert.equal(created.archiveBytes, fs.statSync(path.join(root, autoBackup.AUTO_BACKUP_DIR, created.filename)).size);
+    const status = autoBackup.getAutoBackupStatus(root);
+    assert.equal(status.enabled, true);
+    assert.equal(status.keep, 3);
+    assert.equal(status.backups.length, 3);
+    assert.equal(status.backups[0].day, "2026-12-10");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the settings page shows the backup date, size and restore action", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "components", "Settings.jsx"), "utf8");
+  assert.match(source, /backupInfo\.automatic\.backups\.map/);
+  assert.match(source, /\{item\.day\}/);
+  assert.match(source, /formatBytes\(item\.sizeBytes\)/);
+  assert.match(source, /onClick=\{\(\) => handleRestoreAutoBackup\(item\)\}/);
+  assert.match(source, /Restore this automatic backup\?/);
+  assert.match(source, /Reload the studio \(F5\) to see the restored conversations\./);
+  assert.match(source, /aria-label=\{`\$\{tr\("Restore"\)\} \$\{item\.day\}`\}/);
 });

@@ -2036,10 +2036,11 @@ function Settings({
                           {tr("Automatic daily backup")}: {backupInfo.automatic.backups.length} {tr("kept")}. {tr("One backup per day, the newest three kept.")}
                         </span>
                       </div>
-                      {backupInfo.automatic.backups.map((item) => (
+                                                {backupInfo.automatic.backups.map((item) => (
                         <div
                           key={item.filename}
                           data-auto-backup={item.filename}
+                          data-auto-backup-size={item.sizeBytes}
                           style={{
                             display: "flex",
                             flexWrap: "wrap",
@@ -2059,7 +2060,8 @@ function Settings({
                             className="m3-btn m3-btn-outlined"
                             disabled={Boolean(backupBusy)}
                             onClick={() => handleRestoreAutoBackup(item)}
-                            style={{ height: "32px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                            aria-label={`${tr("Restore")} ${item.day}`}
+                            style={{ minHeight: "32px", height: "auto", display: "inline-flex", alignItems: "center", gap: "6px" }}
                           >
                             <RotateCcw size={13} />
                             {backupBusy === `auto-${item.filename}` ? tr("Restoring…") : tr("Restore")}
