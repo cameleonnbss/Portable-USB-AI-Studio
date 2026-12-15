@@ -43,8 +43,47 @@ function conversationDate(conversation = {}) {
   return Number.isNaN(date.getTime()) ? "Not recorded" : date.toISOString();
 }
 
+function isoTimestamp(value) {
+  if (value == null || value === "") return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+function attachmentSummary(message) {
+  const attachments = Array.isArray(message?.attachments) ? message.attachments : [];
+  return attachments
+    .filter((item) => item && item.name)
+    .map((item) => `${String(item.name).replace(/\s+/g, " ")}${item.pages ? ` (${item.pages} pages)` : ""}${item.truncated ? " [truncated]" : ""}`);
+}
+
+/** Array content keeps its image markers; plain text stays byte-for-byte. */
+function messageBody(message) {
+  if (!Array.isArray(message?.content)) return messageText(message);
+  return message.content
+    .map((item) => {
+      if (item?.type === "text") return String(item.text || "");
+      if (item?.type === "image_url") return "[Attached image]";
+      return "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function markdownLabel(value) {
+  return String(value || "").replace(/[\[\]]/g, "\\$&").replace(/\s+/g, " ").trim();
+}
+
+function safeSourceUrl(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href.replace(/\(/g, "%28").replace(/\)/g, "%29") : "";
+  } catch (_) {
+    return "";
+  }
+}
+
 function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() } = {}) {
-  const title = String(conversation.title || "Conversation").trim() || "Conversation";
+  const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
   const lines = [
     `# ${title}`,
@@ -60,16 +99,42 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() 
   for (const message of messages) {
     // Keep the body exactly as stored. A global blank-line cleanup would edit
     // code blocks that intentionally contain empty lines.
-    const text = messageText(message).trim();
+    const text = messageBody(message).replace(/^\n+|\n+$/g, "");
     lines.push(`## ${roleLabel(message?.role)}`, "");
+    const date = isoTimestamp(message?.timestamp ?? message?.createdAt);
+    if (date) lines.push(`_Date: ${date}_`, "");
     const model = String(message?.model || "").trim();
     if (model) lines.push(`_Model: ${model}_`, "");
+    const attachments = attachmentSummary(message);
+    if (attachments.length > 0) {
+      lines.push("**Attachments:**", "");
+      for (const name of attachments) lines.push(`- ${name}`);
+      lines.push("");
+    }
+    const reasoning = String(message?.reasoning || "").trim();
+    if (reasoning) {
+      lines.push("<details>", "<summary>Thinking</summary>", "", reasoning, "", "</details>", "");
+    }
     if (text) lines.push(text);
-    else if (message?.error) lines.push(`_Error: ${String(message.error)}_`);
-    else lines.push("_No text._");
+    if (message?.error) {
+      if (text) lines.push("");
+      lines.push(`_Error: ${String(message.error)}_`);
+    }
+    if (!text && !message?.error) lines.push("_No text._");
+    const sources = Array.isArray(message?.webSources) ? message.webSources : [];
+    const sourceLines = [];
+    for (const source of sources) {
+      const label = markdownLabel(source?.title || source?.url || "");
+      const href = safeSourceUrl(source?.url);
+      if (label && href) sourceLines.push(`- [${label}](${href})`);
+      else if (label) sourceLines.push(`- ${label}`);
+    }
+    if (sourceLines.length > 0) {
+      lines.push("", "### Sources", "", ...sourceLines);
+    }
     lines.push("");
   }
-  return `${lines.join("\n").trim()}\n`;
+  return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
 
 function buildConversationJson(conversation = {}, { exportedAt = new Date() } = {}) {

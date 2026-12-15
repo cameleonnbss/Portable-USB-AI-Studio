@@ -69,6 +69,20 @@ function readableDate(value) {
   return Number.isNaN(date.getTime()) ? "unknown date" : date.toLocaleString();
 }
 
+function isoDate(value) {
+  if (value == null || value === "") return "";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+function markdownSource(source) {
+  const title = String(source?.title || source?.url || "").replace(/[\[\]]/g, "\\$&").replace(/\s+/g, " ").trim();
+  if (!title) return "";
+  const href = sourceHref(source?.url);
+  if (!href) return `- ${title}`;
+  return `- [${title}](${href.replace(/\(/g, "%28").replace(/\)/g, "%29")})`;
+}
+
 function htmlMessage(message, process) {
   const processed = typeof process === "function"
     ? (process(message) || {})
@@ -85,6 +99,8 @@ function htmlMessage(message, process) {
     `<article class="message message-${escapeHtml(role)}" data-role="${escapeHtml(role)}">`,
     `<div class="role">${escapeHtml(roleLabel(message?.role))}</div>`,
   ];
+  const date = isoDate(message?.timestamp ?? message?.createdAt);
+  if (date) parts.push(`<div class="date">${escapeHtml(date)}</div>`);
   if (attachments.length > 0) {
     parts.push('<div class="attachments"><strong>Attachments:</strong><ul>');
     for (const name of attachments) parts.push(`<li>${escapeHtml(name)}</li>`);
@@ -180,7 +196,8 @@ main, .page-header, .page-footer { max-width: 860px; margin-left: auto; margin-r
 .message-user { border-left-color: var(--user); }
 .message-assistant { border-left-color: var(--assistant); }
 .message-system { border-left-color: var(--system); }
-.role { margin-bottom: 8px; color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.role { margin-bottom: 4px; color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.date { margin: 0 0 10px; color: var(--muted); font-size: 0.76rem; font-variant-numeric: tabular-nums; }
 .message-user .role { color: var(--user); }
 .message-assistant .role { color: var(--assistant); }
 .message-system .role { color: var(--system); }
@@ -261,6 +278,8 @@ export function buildConversationMarkdown(messages, { title = "Conversation", pr
     const reasoning = String(processed.reasoning || message?.reasoning || "").trim();
 
     lines.push(`## ${roleLabel(message?.role)}`, "");
+    const date = isoDate(message?.timestamp ?? message?.createdAt);
+    if (date) lines.push(`_Date: ${date}_`, "");
     const savedAttachments = attachmentSummary(message);
     if (savedAttachments.length > 0) {
       lines.push("**Attachments:**", "");
@@ -271,19 +290,21 @@ export function buildConversationMarkdown(messages, { title = "Conversation", pr
       lines.push("<details>", "<summary>Thinking</summary>", "", reasoning, "", "</details>", "");
     }
     if (content) lines.push(content);
-    else if (message?.error) lines.push(`_Error: ${message.error}_`);
+    if (message?.error) {
+      if (content) lines.push("");
+      lines.push(`_Error: ${message.error}_`);
+    }
+    if (!content && !message?.error) lines.push("_No text._");
     if (Array.isArray(message?.webSources) && message.webSources.length > 0) {
-      lines.push("", "### Sources", "");
-      for (const source of message.webSources) {
-        const url = source?.url || "";
-        if (!url) continue;
-        lines.push(`- [${source.title || url}](${url})`);
-      }
+      const sources = message.webSources.map(markdownSource).filter(Boolean);
+      if (sources.length > 0) lines.push("", "### Sources", "", ...sources);
     }
     lines.push("");
   }
 
-  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
+  // Never collapse blank lines here: a fenced code block may contain empty
+  // lines, and the export must keep them exactly as written.
+  return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
 
 /** "My chat / 2026" → "My-chat-2026-2026-12-11.md" */

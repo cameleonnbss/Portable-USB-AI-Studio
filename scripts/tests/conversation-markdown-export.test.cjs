@@ -95,3 +95,42 @@ test("all conversations export into one folder and one ZIP with intact code", ()
   assert.ok(entries.some((entry) => entry.content.includes("**Model used:** model-b.gguf")));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("Markdown is complete: message dates, attachments, thinking, sources and errors", () => {
+  const code = "```sql\nSELECT 1;\n\n\nSELECT 2;\n```";
+  const markdown = buildConversationMarkdown({
+    title: "Full report",
+    timestamp: "2026-12-14T09:30:00Z",
+    messages: [
+      {
+        role: "user",
+        timestamp: "2026-12-14T09:31:00Z",
+        content: [{ type: "text", text: "Read this file" }, { type: "image_url", image_url: { url: "data:image/png;base64,xx" } }],
+        attachments: [{ name: "atlas-notes.md", pages: 3, truncated: true }],
+      },
+      {
+        role: "assistant",
+        timestamp: "2026-12-14T09:32:00Z",
+        model: "qwen.gguf",
+        content: `Result:\n\n${code}`,
+        reasoning: "First look, then answer.",
+        webSources: [
+          { title: "Docs [v2]", url: "https://example.com/docs" },
+          { title: "Unsafe", url: "javascript:alert(1)" },
+        ],
+      },
+      { role: "assistant", timestamp: "2026-12-14T09:33:00Z", content: "Partial", error: "Model stopped" },
+    ],
+  }, { exportedAt: new Date("2026-12-14T10:00:00Z") });
+
+  assert.match(markdown, /_Date: 2026-12-14T09:31:00\.000Z_/);
+  assert.match(markdown, /_Date: 2026-12-14T09:32:00\.000Z_/);
+  assert.match(markdown, /_Date: 2026-12-14T09:33:00\.000Z_/);
+  assert.match(markdown, /\*\*Attachments:\*\*\n\n- atlas-notes\.md \(3 pages\) \[truncated\]/);
+  assert.match(markdown, /Read this file\n\n\[Attached image\]/);
+  assert.match(markdown, /<details>\n<summary>Thinking<\/summary>\n\nFirst look, then answer\./);
+  assert.ok(markdown.includes(code), "blank lines inside the code block are intact");
+  assert.match(markdown, /### Sources\n\n- \[Docs \\\[v2\\\]\]\(https:\/\/example\.com\/docs\)\n- Unsafe/);
+  assert.doesNotMatch(markdown, /javascript:/);
+  assert.match(markdown, /Partial\n\n_Error: Model stopped_/);
+});

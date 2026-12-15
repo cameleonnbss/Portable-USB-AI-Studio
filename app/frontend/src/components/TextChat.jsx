@@ -2569,6 +2569,19 @@ function TextChat({
               <span>{tr("Compare")}</span>
             </button>
 
+            <button
+              type="button"
+              className="m3-btn m3-btn-filled chat-export-md-btn"
+              style={{ minHeight: "32px", height: "auto", padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
+              onClick={exportMarkdown}
+              disabled={messages.length === 0 || isBusy}
+              aria-label={tr("Export this conversation as Markdown")}
+              title={tr("Export this conversation as Markdown")}
+            >
+              <FileText size={14} />
+              <span>{tr("Export Markdown")}</span>
+            </button>
+
             <div className="chat-export-wrap" ref={exportMenuRef}>
               <button
                 className="m3-btn m3-btn-outlined chat-export-btn"
@@ -2577,8 +2590,8 @@ function TextChat({
                 disabled={messages.length === 0 || isBusy}
                 aria-haspopup="menu"
                 aria-expanded={showExportMenu}
-                aria-label="Export this conversation"
-                title="Export this conversation"
+                aria-label={tr("Export this conversation")}
+                title={tr("Export this conversation")}
               >
                 <Download size={14} />
                 <span>{tr("Export")}</span>
@@ -2591,7 +2604,7 @@ function TextChat({
                     role="menuitem"
                     onClick={() => { setShowExportMenu(false); exportMarkdown(); }}
                   >
-                    Markdown (.md)
+                    {tr("Markdown (.md)")}
                   </button>
                   <button
                     type="button"

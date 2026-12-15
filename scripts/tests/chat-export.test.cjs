@@ -199,3 +199,32 @@ test("the filename is safe and dated", async () => {
   assert.equal(conversationFilename("", new Date("2026-12-11T10:00:00Z")), "conversation-2026-12-11.md");
   assert.equal(conversationFilename("../../etc/passwd", new Date("2026-12-11T10:00:00Z")), "etc-passwd-2026-12-11.md");
 });
+
+test("Markdown keeps empty lines in code blocks, writes dates and keeps the error next to the text", async () => {
+  const { buildConversationMarkdown, buildConversationHtml } = await load();
+  const code = "```css\n.a {\n\n\n  color: red;\n}\n```";
+  const markdown = buildConversationMarkdown([
+    { role: "user", content: "Show CSS", timestamp: "2026-12-14T09:31:00Z" },
+    { role: "assistant", content: `Sure:\n\n${code}`, timestamp: "2026-12-14T09:32:00Z", error: "Cut short" },
+  ], { title: "CSS", exportedAt: new Date("2026-12-14T10:00:00Z") });
+
+  assert.ok(markdown.includes(code), "the empty lines inside the fence survive");
+  assert.match(markdown, /_Date: 2026-12-14T09:31:00\.000Z_/);
+  assert.match(markdown, /_Date: 2026-12-14T09:32:00\.000Z_/);
+  assert.match(markdown, /Sure:[\s\S]*_Error: Cut short_/);
+
+  const html = buildConversationHtml([{ role: "user", content: "Hi", timestamp: "2026-12-14T09:31:00Z" }], { title: "CSS", exportedAt: new Date("2026-12-14T10:00:00Z") });
+  assert.match(html, /<div class="date">2026-12-14T09:31:00\.000Z<\/div>/);
+});
+
+test("the chat header has a direct, translated Markdown export button", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const chat = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "components", "TextChat.jsx"), "utf8");
+  const catalog = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "i18n", "catalog.mjs"), "utf8");
+  assert.match(chat, /className="m3-btn m3-btn-filled chat-export-md-btn"/);
+  assert.match(chat, /chat-export-md-btn[\s\S]{0,500}onClick=\{exportMarkdown\}/);
+  assert.match(chat, /<span>\{tr\("Export Markdown"\)\}<\/span>/);
+  assert.match(catalog, /"Export Markdown": "Exporter en Markdown"/);
+  assert.match(catalog, /"Export this conversation as Markdown": "Exporter cette conversation en Markdown"/);
+});
