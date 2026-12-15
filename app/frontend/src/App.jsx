@@ -40,7 +40,7 @@ import {
   PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle, AlertTriangle, Keyboard,
 } from "lucide-react";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
-import { shortcutFor } from "./utils/shortcuts.mjs";
+import { runShortcut, themeShortcutTarget } from "./utils/shortcuts.mjs";
 import { nextRetryDelay } from "./utils/serverWatch.mjs";
 import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
 import { consumeProfileReset, isProfileSwitchPending } from "./utils/profileStorage.mjs";
@@ -189,18 +189,6 @@ function App() {
   // Stable callback so the memoised top bar does not re-render on every poll.
   const navigateToTab = useCallback((tab) => {
     if (tab) setActiveTab(tab);
-  }, []);
-
-  // Ctrl/Cmd+J opens Jarvis from anywhere.
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === "j") {
-        event.preventDefault();
-        setJarvisOpen((value) => !value);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   // Plugin registry state (loaded from the server)
@@ -503,50 +491,36 @@ function App() {
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [exportSignal, setExportSignal] = useState(0);
 
+  // Global keyboard shortcuts, all read from the same list as the Help sheet.
+  // Enter, Shift+Enter and Escape stay in TextChat because they depend on the draft.
   useEffect(() => {
     const onKeyDown = (event) => {
-      const isMod = event.metaKey || event.ctrlKey;
-      if (!isMod || event.altKey) return;
-      const key = String(event.key || "").toLowerCase();
-      if (key === "k" && !event.shiftKey) {
-        // Ctrl/Cmd+K searches every message, from any tab (1.68.0).
-        event.preventDefault();
-        setActiveTab("chat");
-        setChatSearchSignal((value) => value + 1);
-      } else if (key === "k" && event.shiftKey) {
-        event.preventDefault();
-        setPaletteOpen((previous) => !previous);
-      } else if (key === "b" && !event.shiftKey) {
-        event.preventDefault();
-        setSidebarVisible((previous) => !previous);
-      } else if (key === "l" && event.shiftKey) {
-        event.preventDefault();
-        setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark"));
-      }
+      runShortcut(event, {
+        search: (e) => {
+          e.preventDefault();
+          setActiveTab("chat");
+          setChatSearchSignal((value) => value + 1);
+        },
+        palette: (e) => { e.preventDefault(); setPaletteOpen((previous) => !previous); },
+        new: (e) => {
+          e.preventDefault();
+          setActiveTab("chat");
+          setNewChatSignal((value) => value + 1);
+        },
+        export: (e) => {
+          e.preventDefault();
+          setActiveTab("chat");
+          setExportSignal((value) => value + 1);
+        },
+        sidebar: (e) => { e.preventDefault(); toggleNavigation(); },
+        theme: (e) => { e.preventDefault(); setTheme((previous) => themeShortcutTarget(previous)); },
+        jarvis: (e) => { e.preventDefault(); setJarvisOpen((value) => !value); },
+        help: (e) => { e.preventDefault(); setShortcutsOpen((value) => !value); },
+      });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  // Ctrl/Cmd+N and Alt+N start a fresh conversation from any tab.
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      const action = shortcutFor(event);
-      if (action === "new") {
-        event.preventDefault();
-        setActiveTab("chat");
-        setNewChatSignal((value) => value + 1);
-        return;
-      }
-      if (action === "export") {
-        event.preventDefault();
-        setActiveTab("chat");
-        setExportSignal((value) => value + 1);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [toggleNavigation]);
 
   // The local engine state stays visible on every tab (1.68.0).
   const [engine, setEngine] = useState({ state: "idle", model: "", error: "" });
@@ -1234,11 +1208,11 @@ function App() {
     list.push(
       { id: "action-jarvis", label: tr("Open Jarvis"), hint: tr("Voice & text commands for the whole studio"), icon: Sparkles, shortcut: "Ctrl J", keywords: "assistant command voice jarvis", gate: plugins?.jarvisMode, run: () => setJarvisOpen(true) },
       { id: "action-guide", label: tr("Getting started guide"), hint: tr("Four steps: USB drive, launch, model, write"), icon: HelpCircle, keywords: "help guide aide start first run usb model", run: openGuide },
-      { id: "action-shortcuts", label: tr("Keyboard shortcuts"), hint: tr("Enter, Shift+Enter, Escape, Ctrl+K, Ctrl+N and Ctrl+E"), icon: Keyboard, keywords: "keyboard keys raccourcis clavier help", run: () => setShortcutsOpen(true) },
+      { id: "action-shortcuts", label: tr("Keyboard shortcuts"), hint: tr("Ctrl+/ opens this list. Enter sends, Escape stops a reply."), icon: Keyboard, shortcut: "Ctrl /", keywords: "keyboard keys raccourcis clavier help", run: () => setShortcutsOpen(true) },
       { id: "action-setup", label: tr("Setup wizard"), hint: tr("Suggested models, permissions, first run"), icon: Gauge, keywords: "setup wizard first run onboarding installer", run: () => setSetupOpen(true) },
       { id: "action-backup", label: tr("Backup & restore"), hint: tr("Open Settings → Backup & Restore"), icon: DatabaseBackup, keywords: "export import save archive restore", run: () => setActiveTab("settings") },
-      { id: "action-sidebar", label: tr("Toggle sidebar"), icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: () => setSidebarVisible((previous) => !previous) },
-      { id: "action-theme", label: tr("Toggle light / dark theme"), icon: Sun, shortcut: "Ctrl ⇧ L", keywords: "appearance dark light", run: () => setTheme((previous) => (String(previous).startsWith("dark") ? "light" : "dark")) },
+      { id: "action-sidebar", label: tr("Toggle sidebar"), icon: PanelLeft, shortcut: "Ctrl B", keywords: "hide show menu", run: toggleNavigation },
+      { id: "action-theme", label: tr("Toggle light / dark theme"), icon: Sun, shortcut: "Ctrl ⇧ L", keywords: "appearance dark light", run: () => setTheme((previous) => themeShortcutTarget(previous)) },
     );
 
     if (serverRunning) {
@@ -1246,7 +1220,7 @@ function App() {
     }
 
     return list;
-  }, [plugins, serverRunning, handleStopServer, openGuide, language]);
+  }, [plugins, serverRunning, handleStopServer, openGuide, language, toggleNavigation]);
 
   const paletteVisibleItems = useMemo(
     () => paletteItems.filter((item) => item.gate?.enabled !== false),

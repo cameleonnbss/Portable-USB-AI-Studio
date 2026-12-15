@@ -395,14 +395,19 @@ A phone can chat, generate images, use speech and read the history. It cannot op
 | :--- | :--- |
 | `Enter` | Send the message in Text Chat |
 | `Shift + Enter` | Add a new line without sending |
-| `Ctrl/Cmd + K` | Search conversations in Text Chat; open the command palette on other tabs |
-| `Esc` | Stop a running reply; close the palette, a light box or a dialog |
-| `Ctrl/Cmd + B` | Show / hide the sidebar |
-| `Ctrl/Cmd + Shift + L` | Switch light / dark theme |
+| `Esc` | Stop a running reply (keeps the text already written); close the palette, a light box or a dialog |
+| `Ctrl/Cmd + K` | Search every message from any tab |
+| `Ctrl/Cmd + Shift + K` | Open the command palette |
+| `Ctrl/Cmd + N` (or `Alt + N`) | Start a new conversation |
+| `Ctrl/Cmd + E` | Export the conversation as Markdown |
+| `Ctrl/Cmd + B` | Show / hide the sidebar (or the phone menu) |
+| `Ctrl/Cmd + Shift + L` | Switch light / dark theme, keeping the same family (Liquid Glass, OriginOS…) |
+| `Ctrl/Cmd + J` | Open / close Jarvis |
+| `Ctrl/Cmd + /` | Show or hide this shortcut list from any tab |
 | `↑` `↓` `Enter` | Move through and run a palette entry |
 | `Tab`, then `Enter` / `Space` | Move through the sidebar and open the focused entry |
 
-The same list is in the **Help** guide. Each downloaded text model also has a
+The same list is in the **Keyboard shortcuts** sheet (`Ctrl/Cmd + /`) and in the **Help** guide. `Ctrl` means `Command` on macOS. The chat header also has a direct **Export Markdown** button that saves the whole conversation (dates, headings, code blocks, thinking, attachments and sources) as a `.md` file. Each downloaded text model also has a
 card with its size, measured RAM and measured speed; press **Measure on this PC**
 to run a real generation and fill in the numbers.
 

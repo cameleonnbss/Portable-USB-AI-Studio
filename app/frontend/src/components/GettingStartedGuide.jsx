@@ -71,6 +71,9 @@ const COPY = {
     shortcutSearch: "Search every message, from any tab",
     shortcutNew: "New conversation",
     shortcutStop: "Stop generation and keep the text",
+    shortcutExport: "Export the conversation as Markdown",
+    shortcutSidebar: "Show or hide the sidebar",
+    shortcutHelp: "Show all keyboard shortcuts",
     mac: "On macOS, use ⌘ instead of Ctrl. Ctrl + Shift + K opens the command palette. If the browser keeps Ctrl + N, use Alt + N.",
     help: "Open this guide again from the Help link in the menu.",
     closeBtn: "Close",
@@ -88,6 +91,9 @@ const COPY = {
     shortcutSearch: "Chercher dans tous les messages, depuis n'importe quel onglet",
     shortcutNew: "Nouvelle conversation",
     shortcutStop: "Arrêter la génération et garder le texte",
+    shortcutExport: "Exporter la conversation en Markdown",
+    shortcutSidebar: "Afficher ou masquer le menu latéral",
+    shortcutHelp: "Afficher tous les raccourcis clavier",
     mac: "Sur macOS, utilisez ⌘ au lieu de Ctrl. Ctrl + Maj + K ouvre la palette de commandes. Si le navigateur garde Ctrl + N, utilisez Alt + N.",
     help: "Ce guide reste accessible par le lien Aide dans le menu.",
     closeBtn: "Fermer",
@@ -170,6 +176,9 @@ export default function GettingStartedGuide({ open = false, onClose = () => {}, 
             <div><kbd>Ctrl + K</kbd><span>{copy.shortcutSearch}</span></div>
             <div><kbd>{french ? "Ctrl + N / Alt + N" : "Ctrl + N / Alt + N"}</kbd><span>{copy.shortcutNew}</span></div>
             <div><kbd>{french ? "Échap" : "Escape"}</kbd><span>{copy.shortcutStop}</span></div>
+            <div><kbd>Ctrl + E</kbd><span>{copy.shortcutExport}</span></div>
+            <div><kbd>Ctrl + B</kbd><span>{copy.shortcutSidebar}</span></div>
+            <div><kbd>Ctrl + /</kbd><span>{copy.shortcutHelp}</span></div>
           </div>
           <p>{copy.mac}</p>
         </section>

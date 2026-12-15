@@ -56,14 +56,14 @@ export default function ShortcutsSheet({ open, onClose }) {
           </button>
         </div>
         <p style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
-          {tr("These keys work from the chat. Ctrl means Command on macOS.")}
+          {tr("These keys work from any tab. Ctrl means Command on macOS.")}
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {SHORTCUTS.map((shortcut) => (
             <div
               key={shortcut.id}
               style={{
-                display: "flex", alignItems: "flex-start", gap: 10,
+                display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 10, minWidth: 0,
                 padding: "8px 10px", borderRadius: 8,
                 background: "var(--md-sys-color-surface-variant)",
               }}
@@ -76,7 +76,7 @@ export default function ShortcutsSheet({ open, onClose }) {
               }}>
                 {isMac ? shortcut.macKeys : shortcut.keys}
               </kbd>
-              <div style={{ minWidth: 0 }}>
+              <div style={{ flex: "1 1 160px", minWidth: 0, overflowWrap: "anywhere" }}>
                 <b style={{ display: "block", fontSize: "0.8rem" }}>{tr(shortcut.label)}</b>
                 <span style={{ fontSize: "0.72rem", color: "var(--md-sys-color-on-surface-variant)" }}>{tr(shortcut.description)}</span>
               </div>
