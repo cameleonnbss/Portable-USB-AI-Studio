@@ -263,6 +263,72 @@ test("a staged bundle replaces program files but never user data", async () => {
   assert.ok(!fs.existsSync(staged.directory));
 });
 
+test("installing over the previous version keeps settings and conversations byte-for-byte", async () => {
+  const dir = tempDir();
+  const write = (rel, data) => {
+    const file = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, data);
+    return file;
+  };
+  // A studio installed with the previous release and already used.
+  write("scripts/server/serve.cjs", "// server 1.78.1\n");
+  write("app/dist/index.html", "<html>1.78.1</html>\n");
+  write("package.json", JSON.stringify({ version: "1.78.1" }) + "\n");
+  const userFiles = {
+    "app/config/ui-settings.json": JSON.stringify({ theme: "light-originos", language: "de", fontSize: 24, sidebarVisible: true, savedAt: "2026-12-14T09:00:00.000Z" }, null, 2),
+    "app/chat-history/chat_keep.json": JSON.stringify({ id: "chat_keep", title: "Important chat", messages: [{ role: "user", content: "keep this conversation intact" }, { role: "assistant", content: "```js\nconst x = 1;\n\n\n```" }] }, null, 2),
+    "app/chat-history/chat_second.json": JSON.stringify({ id: "chat_second", messages: [{ role: "user", content: "second" }] }, null, 2),
+    "app/profiles/alice/chat-history/chat_alice.json": JSON.stringify({ id: "chat_alice", messages: [{ role: "user", content: "alice" }] }),
+    "app/config/plugins.json": JSON.stringify({ appearance: true, jarvisMode: false }),
+    "app/backups/auto/ai-studio-auto-2026-12-14.tar.gz": Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02]),
+    "app/llm-models/keep.gguf": Buffer.alloc(2048, 7),
+    "app/outputs/gallery.png": Buffer.alloc(512, 3),
+  };
+  const before = {};
+  for (const [rel, data] of Object.entries(userFiles)) {
+    write(rel, data);
+    before[rel] = fs.readFileSync(path.join(dir, rel));
+  }
+
+  // The new bundle carries new program files, but also tries to replace user data.
+  const entries = [
+    { path: "portable-ai-studio/", type: "dir", mode: 0o755 },
+    { path: "portable-ai-studio/scripts/server/serve.cjs", data: "// new server\n" },
+    { path: "portable-ai-studio/scripts/server/new-module.cjs", data: "// added\n" },
+    { path: "portable-ai-studio/scripts/exe/entry.cjs", data: "// new entry\n" },
+    { path: "portable-ai-studio/app/dist/index.html", data: "<html>new</html>\n" },
+    { path: "portable-ai-studio/package.json", data: JSON.stringify({ version: "1.79.0" }) + "\n" },
+    { path: "portable-ai-studio/plugins/example/index.js", data: "export default {};\n" },
+    { path: "portable-ai-studio/app/config/ui-settings.json", data: "{ \"theme\": \"evil\" }\n" },
+    { path: "portable-ai-studio/app/config/injected.json", data: "{}" },
+    { path: "portable-ai-studio/app/chat-history/chat_keep.json", data: "{ \"messages\": [] }\n" },
+    { path: "portable-ai-studio/app/profiles/alice/chat-history/chat_alice.json", data: "{}" },
+    { path: "portable-ai-studio/app/backups/auto/ai-studio-auto-2026-12-14.tar.gz", data: "overwrite" },
+    { path: "portable-ai-studio/app/llm-models/keep.gguf", data: "overwrite" },
+  ];
+  const staged = await updater.stageUpdate({
+    root: dir,
+    release: { latest: "1.79.0", asset: { kind: "bundle", name: "b.tar.gz", url: "https://example.test/b.tar.gz" } },
+    download: async () => packTarGz(entries),
+  });
+
+  const applied = updater.applyBundleUpdate(dir, updater.readPendingUpdate(dir));
+  assert.equal(applied.ok, true);
+  assert.equal(applied.version, "1.79.0");
+  assert.equal(fs.readFileSync(path.join(dir, "scripts/server/serve.cjs"), "utf8"), "// new server\n");
+  assert.equal(fs.readFileSync(path.join(dir, "app/dist/index.html"), "utf8"), "<html>new</html>\n");
+  assert.ok(fs.existsSync(path.join(dir, "scripts/server/new-module.cjs")), "new program files arrive");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version, "1.79.0");
+
+  for (const [rel, bytes] of Object.entries(before)) {
+    assert.deepEqual(fs.readFileSync(path.join(dir, rel)), bytes, `${rel} is unchanged byte-for-byte`);
+  }
+  assert.equal(fs.existsSync(path.join(dir, "app/config/injected.json")), false, "the update cannot add files in the user data");
+  assert.equal(updater.readPendingUpdate(dir), null);
+  assert.ok(!fs.existsSync(staged.directory));
+});
+
 test("the binary swap waits for the studio to exit before replacing it", () => {
   const windows = updater.buildSwapCommand({ stagedPath: "C:\\studio\\new.exe", exePath: "C:\\studio\\studio.exe", platform: "win32" });
   assert.equal(windows.command, "cmd");
