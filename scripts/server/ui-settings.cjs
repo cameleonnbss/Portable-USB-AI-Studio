@@ -100,7 +100,7 @@ function sanitizeUiSettings(value = {}) {
   const saved = {};
   if (THEMES.includes(source.theme)) saved.theme = source.theme;
   if (LANGUAGES.includes(source.language)) saved.language = source.language;
-  if (source.fontSize !== undefined) saved.fontSize = clampNumber(source.fontSize, 12, 22, 16);
+  if (source.fontSize !== undefined) saved.fontSize = clampNumber(source.fontSize, 12, 24, 16);
   if (typeof source.modelsFolder === "string") saved.modelsFolder = cleanFolder(source.modelsFolder);
   if (typeof source.exportFolder === "string") saved.exportFolder = cleanFolder(source.exportFolder);
   if (typeof source.sidebarVisible === "boolean") saved.sidebarVisible = source.sidebarVisible;

@@ -4879,6 +4879,7 @@ html[data-theme="dark-originos"] .nav-item.active {
   height: auto;
 }
 
+
 /* ─── Conversation drawer ─────────────────────────────────────── */
 .chat-conversations-overlay {
   position: fixed;
@@ -6646,4 +6647,115 @@ html[data-theme="dark-originos"] .nav-item.active {
   .chat-compare-text { max-height: 30vh; }
   .chat-answer-history-row { flex-direction: column; }
   .chat-compare-open { align-self: flex-start; }
+}
+
+/* Large text safety: at the 24 px setting and with long translations, rows
+   grow or wrap instead of painting over their neighbour. */
+.text-chat-header {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.text-chat-header-left,
+.text-chat-header-right {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.text-chat-header-left {
+  flex: 1 1 320px;
+}
+
+.text-chat-header-right {
+  flex: 1 1 auto;
+  flex-shrink: 1;
+  justify-content: flex-end;
+}
+
+.chat-model-picker {
+  min-width: 0;
+}
+
+.app-container > .sidebar .nav-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.app-container > .sidebar .nav-item {
+  height: auto;
+  min-height: 42px;
+}
+
+.app-container > .sidebar .nav-item > span,
+.app-container > .sidebar .nav-item > div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.sidebar-footer,
+.sidebar-specs-header,
+.sidebar-specs-item,
+.sidebar-specs-os {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.m3-btn {
+  height: auto;
+  min-height: var(--ui-control-h);
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.settings-tabs-container {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.settings-tabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.settings-section-title,
+.settings-subsection-title,
+.workspace-title,
+.settings-workspace .workspace-title,
+.chat-start-main h4,
+.chat-start-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-section-title {
+  flex: 1 1 160px;
+}
+
+.settings-subsection-title {
+  flex-wrap: wrap;
+}
+
+.settings-workspace .settings-section-header {
+  flex-wrap: wrap;
+}
+
+.settings-option-desc,
+.settings-option-label,
+.chat-settings-summary {
+  overflow-wrap: anywhere;
+}
+
+.model-type-tabs {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  row-gap: 8px;
+}
+
+.model-type-tabs .m3-btn {
+  height: auto !important;
+  min-height: 38px;
+  white-space: normal;
 }

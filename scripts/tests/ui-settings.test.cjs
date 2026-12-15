@@ -118,7 +118,7 @@ test("unknown keys are dropped and out-of-range values are clamped", () => {
     });
     assert.equal(saved.theme, undefined);
     assert.equal(saved.language, undefined);
-    assert.equal(saved.fontSize, 22);
+    assert.equal(saved.fontSize, 24, "the largest font size offered by the slider is kept");
     assert.equal(saved.sidebarVisible, undefined);
     assert.equal(saved.admin, undefined);
     assert.equal(saved.textSettings.temperature, 2);

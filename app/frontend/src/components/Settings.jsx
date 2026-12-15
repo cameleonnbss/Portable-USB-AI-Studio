@@ -2754,7 +2754,7 @@ function Settings({
             </div>
             <div style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))",
               gap: "14px",
               marginTop: "14px"
             }}>
@@ -2781,8 +2781,8 @@ function Settings({
                       transition: "all 0.25s ease",
                     }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                      <span style={{ fontWeight: 700, fontSize: "0.88rem", letterSpacing: "-0.01em" }}>{t.name}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", width: "100%", minWidth: 0 }}>
+                      <span style={{ fontWeight: 700, fontSize: "0.88rem", letterSpacing: "-0.01em", minWidth: 0, overflowWrap: "anywhere" }}>{t.name}</span>
                       {isActive && (
                         <div style={{
                           background: "linear-gradient(135deg, var(--md-sys-color-primary), var(--md-sys-color-secondary))",
