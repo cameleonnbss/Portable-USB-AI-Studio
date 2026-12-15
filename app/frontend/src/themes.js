@@ -7,7 +7,9 @@ export const THEMES = [
   { id: "dark-cyberpunk", name: "Cyberpunk Neon", type: "dark", primary: "#ff007f", secondary: "#00f0ff", bg: "#0d0714" },
   { id: "dark-forest", name: "Emerald Forest", type: "dark", primary: "#10b981", secondary: "#34d399", bg: "#060f0e" },
   { id: "dark-oled", name: "OLED Pitch Black", type: "dark", primary: "#3b82f6", secondary: "#60a5fa", bg: "#000000" },
-  { id: "dark-liquid-glass", name: "Liquid Glass", type: "dark", primary: "#8ab4ff", secondary: "#b9a7ff", bg: "#060814" },
-  { id: "light-liquid-glass", name: "Liquid Glass Light", type: "light", primary: "#3f5dd9", secondary: "#7c6cf0", bg: "#eef2fb" },
-  { id: "material-expressive", name: "Material Expressive", type: "light", primary: "#7a4dff", secondary: "#ff5c8a", bg: "#fff7fb" }
+  { id: "dark-liquid-glass", name: "Liquid Glass Dark (Apple)", type: "dark", primary: "#8ab4ff", secondary: "#b9a7ff", bg: "#060814" },
+  { id: "light-liquid-glass", name: "Liquid Glass (Apple)", type: "light", primary: "#3f5dd9", secondary: "#7c6cf0", bg: "#eef2fb" },
+  { id: "light-originos", name: "OriginOS (vivo)", type: "light", primary: "#2f4fd8", secondary: "#0b7f6b", bg: "#f1f4f9" },
+  { id: "dark-originos", name: "OriginOS Dark (vivo)", type: "dark", primary: "#8fb0ff", secondary: "#6fd8c0", bg: "#0a0d14" },
+  { id: "material-expressive", name: "Material 3 Expressive (Google)", type: "light", primary: "#6d3df5", secondary: "#e84372", bg: "#fff7fb" }
 ];

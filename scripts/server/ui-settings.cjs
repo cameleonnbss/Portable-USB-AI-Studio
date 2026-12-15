@@ -19,7 +19,8 @@ const MAX_SETTINGS_BYTES = 512 * 1024;
 const THEMES = [
   "light", "light-nord", "light-sakura",
   "dark", "dark-dracula", "dark-cyberpunk", "dark-forest", "dark-oled",
-  "dark-liquid-glass", "light-liquid-glass", "material-expressive",
+  "dark-liquid-glass", "light-liquid-glass",
+  "light-originos", "dark-originos", "material-expressive",
 ];
 const LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "ar", "zh", "ja"];
 

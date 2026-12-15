@@ -4598,6 +4598,37 @@ html[data-theme="light-liquid-glass"] {
   --glass-blur: blur(26px) saturate(180%);
 }
 
+/* Liquid Glass Dark — the complete version of the dark glass: a deep blue
+   gradient behind translucent cards with a bright top edge. */
+html[data-theme="dark-liquid-glass"] body {
+  background:
+    radial-gradient(circle at 10% 6%, rgba(104, 143, 255, 0.26) 0, transparent 40%),
+    radial-gradient(circle at 90% 10%, rgba(185, 167, 255, 0.20) 0, transparent 42%),
+    radial-gradient(circle at 55% 100%, rgba(125, 227, 208, 0.14) 0, transparent 44%),
+    #060814;
+  background-attachment: fixed;
+}
+
+html[data-theme="dark-liquid-glass"] .app-container,
+html[data-theme="dark-liquid-glass"] .main-content {
+  background: transparent;
+}
+
+html[data-theme="dark-liquid-glass"] .sidebar,
+html[data-theme="dark-liquid-glass"] .m3-card,
+html[data-theme="dark-liquid-glass"] .chat-composer-inner,
+html[data-theme="dark-liquid-glass"] .settings-subsection {
+  background: rgba(24, 30, 54, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+html[data-theme="dark-liquid-glass"] .m3-card:hover {
+  border-color: rgba(185, 167, 255, 0.42);
+}
+
 /* Liquid Glass Light — the same translucent layers as the dark version, but
    over a soft daylight gradient so cards read as glass, not as grey panels. */
 html[data-theme="light-liquid-glass"] body {
@@ -4684,6 +4715,168 @@ html[data-theme="material-expressive"] .chat-composer-send-btn {
 html[data-theme="material-expressive"] .m3-card:hover {
   border-color: color-mix(in srgb, #6d3df5 30%, transparent);
   transform: translateY(-1px);
+}
+
+html[data-theme="material-expressive"] .settings-subsection,
+html[data-theme="material-expressive"] .settings-section-header {
+  border-radius: 26px;
+  border-color: #efdff5;
+}
+
+html[data-theme="material-expressive"] .m3-btn-outlined,
+html[data-theme="material-expressive"] .m3-btn-tonal {
+  border-radius: 999px;
+}
+
+html[data-theme="material-expressive"] .nav-item.active {
+  background: linear-gradient(135deg, #ede4ff, #ffe0e9);
+  color: #3c168f;
+}
+
+/* OriginOS (vivo) — clean, airy cards on a cool canvas, vivid blue and jade
+   accents, larger corners and pill actions. Both light and dark variants share
+   the same shapes so every screen follows the chosen look. */
+html[data-theme="light-originos"] {
+  --md-sys-color-primary: #2f4fd8;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e3e9ff;
+  --md-sys-color-on-primary-container: #172a78;
+  --md-sys-color-secondary: #0b7f6b;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #d6f4ec;
+  --md-sys-color-on-secondary-container: #063d34;
+  --md-sys-color-tertiary: #a63d00;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-background: #f1f4f9;
+  --md-sys-color-on-background: #161b25;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-on-surface: #161b25;
+  --md-sys-color-surface-variant: #e9eef6;
+  --md-sys-color-on-surface-variant: #434b5b;
+  --md-sys-color-outline: #545e70;
+  --md-sys-color-outline-variant: #5c6678;
+  --border-color: #d9e0ec;
+  --border-color-muted: #e6ebf3;
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-success: #0b6b4f;
+  --md-sys-color-on-success: #ffffff;
+  --md-sys-color-card-border: #e1e6ef;
+  --glass-shadow: 0 10px 30px rgba(24, 39, 75, 0.08);
+  --glass-blur: blur(18px);
+  --md-shape-corner-large: 24px;
+  --md-shape-corner-extra-large: 28px;
+}
+
+html[data-theme="dark-originos"] {
+  --md-sys-color-primary: #8fb0ff;
+  --md-sys-color-on-primary: #06163f;
+  --md-sys-color-primary-container: rgba(143, 176, 255, 0.16);
+  --md-sys-color-on-primary-container: #dbe6ff;
+  --md-sys-color-secondary: #6fd8c0;
+  --md-sys-color-on-secondary: #03261e;
+  --md-sys-color-secondary-container: rgba(111, 216, 192, 0.14);
+  --md-sys-color-on-secondary-container: #d2f7ee;
+  --md-sys-color-tertiary: #ffb77d;
+  --md-sys-color-on-tertiary: #331200;
+  --md-sys-color-background: #0a0d14;
+  --md-sys-color-on-background: #eef2fb;
+  --md-sys-color-surface: rgba(24, 29, 42, 0.78);
+  --md-sys-color-on-surface: #eef2fb;
+  --md-sys-color-surface-variant: rgba(255, 255, 255, 0.07);
+  --md-sys-color-on-surface-variant: #c3cbdb;
+  --md-sys-color-outline: #a3aec2;
+  --md-sys-color-outline-variant: #96a1b6;
+  --border-color: rgba(255, 255, 255, 0.14);
+  --border-color-muted: rgba(255, 255, 255, 0.08);
+  --md-sys-color-error: #ff9aa2;
+  --md-sys-color-on-error: #3b0609;
+  --md-sys-color-success: #7ce0b8;
+  --md-sys-color-on-success: #04261b;
+  --md-sys-color-card-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+  --glass-blur: blur(22px) saturate(150%);
+  --md-shape-corner-large: 24px;
+  --md-shape-corner-extra-large: 28px;
+}
+
+html[data-theme="light-originos"] body {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(47, 79, 216, 0.10), transparent 36%),
+    radial-gradient(circle at 96% 12%, rgba(11, 127, 107, 0.10), transparent 38%),
+    #f1f4f9;
+  background-attachment: fixed;
+}
+
+html[data-theme="dark-originos"] body {
+  background:
+    radial-gradient(circle at 10% 0%, rgba(143, 176, 255, 0.14), transparent 38%),
+    radial-gradient(circle at 94% 14%, rgba(111, 216, 192, 0.10), transparent 40%),
+    #0a0d14;
+  background-attachment: fixed;
+}
+
+html[data-theme="light-originos"] .m3-card,
+html[data-theme="light-originos"] .sidebar,
+html[data-theme="light-originos"] .settings-subsection,
+html[data-theme="light-originos"] .settings-section-header,
+html[data-theme="light-originos"] .chat-composer-inner {
+  border-radius: 24px;
+  border: 1px solid #e1e6ef;
+  box-shadow: 0 10px 30px rgba(24, 39, 75, 0.07);
+}
+
+html[data-theme="dark-originos"] .m3-card,
+html[data-theme="dark-originos"] .sidebar,
+html[data-theme="dark-originos"] .settings-subsection,
+html[data-theme="dark-originos"] .settings-section-header,
+html[data-theme="dark-originos"] .chat-composer-inner {
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
+}
+
+html[data-theme="light-originos"] .m3-btn-filled,
+html[data-theme="light-originos"] .chat-composer-send-btn,
+html[data-theme="light-originos"] .m3-btn-tonal {
+  border-radius: 999px;
+}
+
+html[data-theme="light-originos"] .m3-btn-filled {
+  background: linear-gradient(135deg, #2f4fd8, #4f7dff);
+}
+
+html[data-theme="dark-originos"] .m3-btn-filled,
+html[data-theme="dark-originos"] .m3-btn-tonal {
+  border-radius: 999px;
+}
+
+html[data-theme="light-originos"] .nav-item.active,
+html[data-theme="dark-originos"] .nav-item.active {
+  border-radius: 999px;
+}
+
+/* Long labels and the largest font size (24 px) must stay readable on every
+   theme: cards wrap their titles, menus can grow, and buttons never push text
+   out of its own box. */
+.theme-dropdown-menu {
+  width: min(290px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+
+.theme-name-text,
+.theme-card-btn {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.theme-card-btn {
+  height: auto;
 }
 
 /* ─── Conversation drawer ─────────────────────────────────────── */
