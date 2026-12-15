@@ -8,6 +8,7 @@
     "build:exe": "node scripts/build-exe.cjs",
     "build:release": "node scripts/build-release.cjs",
     "cli": "node scripts/exe/entry.cjs",
+    "lint": "node scripts/lint.cjs",
     "test": "node --test scripts/tests/*.test.cjs",
     "test:agent-e2e": "node scripts/dev/agent-e2e.cjs",
     "test:plugins-e2e": "node scripts/dev/plugins-e2e.cjs",
