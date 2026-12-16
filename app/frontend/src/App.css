@@ -1492,6 +1492,14 @@ body {
   align-items: center;
 }
 
+@media (min-width: 821px) {
+  /* The floating Jarvis button sits in the bottom-right corner. Keep the
+     composer Send and Stop buttons clear of it. */
+  .chat-composer-toolbar-right {
+    padding-right: 52px;
+  }
+}
+
 .chat-composer-send-btn {
   width: 32px;
   height: 32px;
