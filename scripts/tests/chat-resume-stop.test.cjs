@@ -43,6 +43,24 @@ test("Stop during a resumed job freezes the answer as stopped and saves it", () 
   assert.match(CHAT, /const handleStopGeneration = \(\) => \{[\s\S]*?cancelChatJob\(jobId\)[\s\S]*?abortControllerRef\.current\.abort\(\)/);
 });
 
+test("a reopened tab gets the completed server answer even when the browser copy looked stopped", () => {
+  const resumeStart = CHAT.indexOf("getChatJobForConversation(activeConversationId)");
+  const resumeBlock = CHAT.slice(resumeStart, resumeStart + 9000);
+  const doneStart = resumeBlock.indexOf('if (job.status === "done")');
+  const cancelledStart = resumeBlock.indexOf('if (job.status === "cancelled")');
+  assert.ok(doneStart > 0 && cancelledStart > doneStart, "the resume path handles a finished job before a cancelled one");
+  const doneBranch = resumeBlock.slice(doneStart, cancelledStart);
+  assert.match(doneBranch, /const processed = processMessageContent\(job\.content \|\| "", job\.reasoning \|\| "", deepThinkEnabled\)/);
+  assert.match(doneBranch, /recoveredJobRef\.current = \{ id: convId, content: processed\.content \}/);
+  assert.match(doneBranch, /alreadySaved/);
+  assert.match(doneBranch, /generationStats: \{ \.\.\.\(job\.generationStats \|\| \{\}\), status: "complete" \}/);
+  assert.match(doneBranch, /setMessages\(finalMessages\)/);
+  assert.match(doneBranch, /saveChatState\(convId, finalMessages, conversationModel\)/);
+  assert.match(resumeBlock, /const baseMessages = withoutStreamingTail\(stored\)/, "the stopped local tail is replaced, not duplicated");
+  assert.match(CHAT, /const flushedMessages = last\?\.role === "assistant"[\s\S]{0,250}status: "stopped"/, "closing the tab freezes only the browser copy");
+  assert.match(CHAT, /window\.addEventListener\("pagehide", flush\)/);
+});
+
 test("the header context gauge uses the live estimate and the last request count", () => {
   assert.match(
     CHAT,
