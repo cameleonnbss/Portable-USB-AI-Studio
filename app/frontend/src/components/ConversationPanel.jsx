@@ -16,6 +16,7 @@ import {
   ArchiveRestore,
   Check,
   ChevronDown,
+  FileText,
   LoaderCircle,
   MessageSquare,
   MoreHorizontal,
@@ -75,6 +76,7 @@ export default function ConversationPanel({
   onNew,
   onOpen,
   onRename,
+  onExport,
   onPin,
   onArchive,
   onTag,
@@ -404,6 +406,20 @@ export default function ConversationPanel({
                   <button
                     type="button"
                     role="menuitem"
+                    onClick={() => { setMenuId(null); onExport?.(row.id, "md"); }}
+                  >
+                    <FileText size={13} /> {tr("Export Markdown")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setMenuId(null); onExport?.(row.id, "txt"); }}
+                  >
+                    <FileText size={13} /> {tr("Export plain text")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => { setMenuId(null); onPin?.(row.id, !row.pinned); }}
                   >
                     {row.pinned ? <PinOff size={13} /> : <Pin size={13} />}
@@ -627,7 +643,16 @@ export default function ConversationPanel({
         )}
 
         <div className="chat-conversations-list">
-          {tagFilter && visibleRows.length === 0 ? (
+          {conversations.length === 0 && !query.trim() ? (
+            <div className="chat-conversations-empty chat-conversations-empty-state">
+              <MessageSquare size={26} />
+              <b>{tr("No conversations yet")}</b>
+              <span>{tr("Start a new conversation to see it here.")}</span>
+              <button type="button" className="m3-btn m3-btn-filled" onClick={onNew} disabled={busy}>
+                <Plus size={14} /> {tr("New conversation")}
+              </button>
+            </div>
+          ) : tagFilter && visibleRows.length === 0 ? (
             <div className="chat-conversations-empty">
               <Tag size={24} />
               <b>{tr("No conversation with this tag")}</b>

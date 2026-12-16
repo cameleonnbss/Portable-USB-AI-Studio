@@ -82,6 +82,43 @@ function safeSourceUrl(value) {
   }
 }
 
+function formatNumber(value, digits = 1) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "";
+  return number.toFixed(digits).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+/** One readable line with the model stats saved on an answer. */
+function answerStatsSummary(message = {}) {
+  const stats = message && typeof message.generationStats === "object" ? message.generationStats : null;
+  if (!stats) return "";
+  const parts = [];
+  const status = String(stats.status || "").toLowerCase();
+  if (status === "stopped") parts.push("Stopped");
+  else if (status === "error") parts.push("Incomplete");
+  else if (status === "interrupted") parts.push("Interrupted");
+  else if (status === "complete") parts.push("Completed");
+  const tokens = Number(stats.tokens);
+  if (Number.isFinite(tokens) && tokens > 0) parts.push(`${Math.round(tokens)} tokens`);
+  const speed = Number(stats.tokensPerSecond);
+  if (Number.isFinite(speed) && speed > 0) parts.push(`${formatNumber(speed, 2)} tok/s`);
+  const firstToken = Number(stats.firstTokenMs);
+  if (stats.firstTokenMs !== null && stats.firstTokenMs !== undefined && Number.isFinite(firstToken) && firstToken >= 0) {
+    parts.push(`First token ${Math.round(firstToken)} ms`);
+  }
+  const seconds = Number(stats.seconds);
+  if (Number.isFinite(seconds) && seconds > 0) parts.push(`Duration ${formatNumber(seconds, 2)} s`);
+  if (stats.truncated || stats.finishReason === "length") parts.push("Truncated (length)");
+  return parts.join(" · ");
+}
+
+function exportedModelFor(message, conversation) {
+  const own = String(message?.model || "").trim();
+  if (own) return own;
+  if (message?.role === "assistant") return conversationModel(conversation);
+  return "";
+}
+
 function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() } = {}) {
   const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
@@ -105,6 +142,8 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() 
     if (date) lines.push(`_Date: ${date}_`, "");
     const model = String(message?.model || "").trim();
     if (model) lines.push(`_Model: ${model}_`, "");
+    const statsSummary = exportStatsSummary(message, conversation);
+    if (statsSummary) lines.push(`_Stats: ${statsSummary}_`, "");
     const attachments = attachmentSummary(message);
     if (attachments.length > 0) {
       lines.push("**Attachments:**", "");
@@ -133,6 +172,61 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() 
       lines.push("", "### Sources", "", ...sourceLines);
     }
     lines.push("");
+  }
+  return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
+}
+
+function exportStatsSummary(message, conversation) {
+  const base = answerStatsSummary(message);
+  if (!base) return "";
+  const model = exportedModelFor(message, conversation);
+  if (model && !String(message?.model || "").trim()) return `Model ${model} · ${base}`;
+  return base;
+}
+
+/** Plain text export: every message with its model and answer statistics. */
+function buildConversationText(conversation = {}, { exportedAt = new Date() } = {}) {
+  const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
+  const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+  const lines = [
+    title,
+    "=".repeat(Math.min(72, Math.max(3, title.length))),
+    "",
+    `Date: ${conversationDate(conversation)}`,
+    `Model used: ${conversationModel(conversation)}`,
+    `Messages: ${messages.length}`,
+    `Exported: ${exportTimestamp(exportedAt)}`,
+    "",
+    "----------------------------------------",
+    "",
+  ];
+  for (const message of messages) {
+    const text = messageBody(message).replace(/^\n+|\n+$/g, "");
+    const role = roleLabel(message?.role).toUpperCase();
+    const date = isoTimestamp(message?.timestamp ?? message?.createdAt);
+    const model = exportedModelFor(message, conversation);
+    lines.push(date ? `${role} — ${date}` : role);
+    if (model) lines.push(`Model: ${model}`);
+    const stats = answerStatsSummary(message);
+    if (stats) lines.push(`Stats: ${stats}`);
+    const attachments = attachmentSummary(message);
+    if (attachments.length > 0) lines.push(`Attachments: ${attachments.join(", ")}`);
+    const reasoning = String(message?.reasoning || "").trim();
+    if (reasoning) lines.push("", "Thinking:", reasoning);
+    if (text) lines.push("", text);
+    if (message?.error) lines.push("", `Error: ${String(message.error)}`);
+    if (!text && !message?.error) lines.push("", "No text.");
+    const sources = Array.isArray(message?.webSources) ? message.webSources : [];
+    if (sources.length > 0) {
+      lines.push("", "Sources:");
+      for (const source of sources) {
+        const label = String(source?.title || source?.url || "").replace(/\s+/g, " ").trim();
+        const href = safeSourceUrl(source?.url);
+        if (label && href) lines.push(`- ${label}: ${href}`);
+        else if (label) lines.push(`- ${label}`);
+      }
+    }
+    lines.push("", "----------------------------------------", "");
   }
   return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
@@ -175,10 +269,12 @@ function uniquePath(dir, filename) {
  */
 function saveConversationExport(dir, conversation, format = "md", { exportedAt = new Date() } = {}) {
   const normalized = String(format || "md").toLowerCase();
-  const extension = normalized === "json" ? "json" : "md";
+  const extension = normalized === "json" ? "json" : (normalized === "txt" || normalized === "text") ? "txt" : "md";
   const content = extension === "json"
     ? buildConversationJson(conversation, { exportedAt })
-    : buildConversationMarkdown(conversation, { exportedAt });
+    : extension === "txt"
+      ? buildConversationText(conversation, { exportedAt })
+      : buildConversationMarkdown(conversation, { exportedAt });
   fs.mkdirSync(dir, { recursive: true });
   const file = uniquePath(dir, conversationFilename(conversation?.title, exportedAt, extension));
   writeFileAtomic(file, content, { backup: false });
@@ -236,6 +332,7 @@ function saveAllConversationsExport(dir, conversations = [], { exportedAt = new 
 module.exports = {
   buildConversationJson,
   buildConversationMarkdown,
+  buildConversationText,
   conversationDate,
   conversationFilename,
   conversationModel,

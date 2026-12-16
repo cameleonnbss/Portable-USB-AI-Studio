@@ -987,7 +987,33 @@ function TextChat({
         setMessages(finalMessages);
         saveChatState(convId, finalMessages, conversationModel);
       } catch (err) {
-        if (err.name !== "AbortError") {
+        if (err.name === "AbortError") {
+          // Stop was clicked while following a job after a tab reopen. Freeze
+          // the partial answer as stopped and save it, like a normal send.
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = updated[updated.length - 1];
+            if (last?.role === "assistant") {
+              updated[updated.length - 1] = {
+                ...last,
+                content: String(last.content || "").trim() || "Stopped before the model sent any text.",
+                stopped: true,
+                generationStats: finalizeGenerationStats({
+                  serverStats: {
+                    ...(last.generationStats || {}),
+                    status: "stopped",
+                    seconds: Math.max(0.05, Number(last.generationStats?.seconds) || 0),
+                  },
+                  fallbackTokens: last.generationStats?.tokens,
+                  fallbackFirstTokenMs: last.generationStats?.firstTokenMs,
+                  elapsedSeconds: Number(last.generationStats?.seconds) || 0,
+                }),
+              };
+              saveChatState(convId, updated, conversationModel);
+            }
+            return updated;
+          });
+        } else {
           showAlert?.({ title: "Answer not finished", message: err.message || String(err), danger: true });
         }
       } finally {
@@ -2217,18 +2243,31 @@ function TextChat({
     };
     try {
       const exported = await exportLlmConversation({ conversation, format });
-      downloadTextFile(
-        exported.content,
-        exported.filename,
-        format === "json" ? "application/json;charset=utf-8" : "text/markdown;charset=utf-8"
-      );
+      const mime = format === "json" ? "application/json;charset=utf-8"
+        : format === "txt" ? "text/plain;charset=utf-8"
+        : "text/markdown;charset=utf-8";
+      downloadTextFile(exported.content, exported.filename, mime);
       showAlert?.({ title: tr("Conversation exported"), message: `${exported.path} · ${exported.bytes} B` });
     } catch (err) {
       showAlert?.({ title: tr("Export failed"), message: err.message || String(err), danger: true });
     }
   }, [messages, conversations, activeConversationId, showAlert]);
 
+  // Export a saved conversation straight from the list, without opening it.
+  const exportSavedConversation = useCallback(async (id, format = "md") => {
+    const saved = conversations.find((conversation) => conversation.id === id);
+    try {
+      const exported = await exportLlmConversation({ conversation: saved, id, format });
+      const mime = format === "txt" ? "text/plain;charset=utf-8" : "text/markdown;charset=utf-8";
+      downloadTextFile(exported.content, exported.filename, mime);
+      showAlert?.({ title: tr("Conversation exported"), message: `${exported.path} · ${exported.bytes} B` });
+    } catch (err) {
+      showAlert?.({ title: tr("Export failed"), message: err.message || String(err), danger: true });
+    }
+  }, [conversations, showAlert]);
+
   const exportMarkdown = useCallback(() => { exportConversation("md"); }, [exportConversation]);
+  const exportText = useCallback(() => { exportConversation("txt"); }, [exportConversation]);
 
   const exportAllMarkdown = useCallback(async () => {
     setShowExportMenu(false);
@@ -2531,13 +2570,14 @@ function TextChat({
           </div>
 
           <div className="text-chat-header-right">
-            {/* Context gauge */}
+            {/* Context gauge: shows the larger of the last request count and the
+                live estimate so it stays accurate after reopening a chat. */}
             {(() => {
               const maxTokens = status.settings?.contextSize || 4096;
-              const used = tokenUsage.total_tokens || 0;
+              const used = status.ready ? Math.max(Number(tokenUsage.total_tokens) || 0, draftTotalTokens) : 0;
               const percent = Math.min(100, Math.round((used / maxTokens) * 100));
               return (
-                <div className="chat-context-gauge" style={{ display: "flex", alignItems: "center", gap: "7px", flexShrink: 0 }} title={`Context Used: ${used} / ${maxTokens} tokens`}>
+                <div className="chat-context-gauge" style={{ display: "flex", alignItems: "center", gap: "7px", flexShrink: 0 }} title={`${tr("Context used")}: ${used} / ${maxTokens} tokens`} aria-label={`${tr("Context used")}: ${used} / ${maxTokens} tokens`}>
                   <div style={{ position: "relative", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     <svg width="32" height="32" viewBox="0 0 40 40">
                       <circle cx="20" cy="20" r="16" stroke="var(--border-color)" strokeWidth="3" fill="transparent" />
@@ -2642,6 +2682,13 @@ function TextChat({
                     onClick={() => { setShowExportMenu(false); exportMarkdown(); }}
                   >
                     {tr("Markdown (.md)")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setShowExportMenu(false); exportText(); }}
+                  >
+                    {tr("Plain text (.txt)")}
                   </button>
                   <button
                     type="button"
@@ -3532,6 +3579,7 @@ function TextChat({
             }
           }}
           onRename={onRenameConversation}
+          onExport={exportSavedConversation}
           onArchive={onArchiveConversation}
           onTag={onTagConversation}
           onDelete={onDeleteConversation}

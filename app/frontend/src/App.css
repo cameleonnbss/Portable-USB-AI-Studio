@@ -5452,6 +5452,16 @@ html[data-theme="dark-originos"] .nav-item.active {
   font-size: 0.76rem;
 }
 
+.chat-conversations-empty-state .m3-btn {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 0.8rem;
+}
+
 .chat-conversations-footer {
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border-color);
