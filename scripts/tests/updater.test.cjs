@@ -112,6 +112,9 @@ test("CI builds and attaches the artifacts the updater looks for", () => {
   assert.match(releaseWorkflow, /PortableAIStudio-win-x64\.exe/);
   assert.match(releaseWorkflow, /PortableAIStudio-linux-x64/);
   assert.match(releaseWorkflow, /SHA256SUMS\.txt/);
+  assert.match(releaseWorkflow, /sha256sum "dist-release\/PortableAIStudio-\$VERSION\.tar\.gz"/, "the bundle has a checksum");
+  assert.match(releaseWorkflow, /sha256sum PortableAIStudio-win-x64\.exe PortableAIStudio-linux-x64/, "the Windows and Linux binaries have checksums");
+  assert.match(releaseWorkflow, /PortableAIStudio-macos-arm64 PortableAIStudio-macos-x64/, "the macOS binaries have checksums");
   assert.match(releaseWorkflow, /node --test scripts\/tests\/\*\.test\.cjs/);
   assert.match(releaseWorkflow, /VERSION="\$\{TAG#v\}"/, "the upload must use the tag version, not a wildcard");
   assert.match(releaseWorkflow, /PortableAIStudio-\$VERSION\.tar\.gz/);
