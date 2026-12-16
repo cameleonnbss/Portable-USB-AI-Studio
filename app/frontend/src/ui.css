@@ -1394,6 +1394,84 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   color: var(--md-sys-color-on-surface-variant);
 }
 
+/* A full disk must never hide the answer: the text stays on screen and this
+   banner says what failed and how to try again. */
+.chat-save-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 14px 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 42%, transparent);
+  border-radius: var(--md-shape-corner-medium);
+  background: color-mix(in srgb, var(--md-sys-color-error) 8%, var(--md-sys-color-surface));
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.chat-save-error-banner > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--md-sys-color-error);
+}
+
+.chat-save-error-banner > div:not(.chat-save-error-actions) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-save-error-banner strong {
+  color: var(--md-sys-color-error);
+  font-size: 0.82rem;
+}
+
+.chat-save-error-banner span {
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.chat-save-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chat-save-error-actions .m3-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.74rem;
+}
+
+.chat-save-error-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .chat-save-error-banner {
+    flex-wrap: wrap;
+    margin: 6px 8px 0;
+  }
+
+  .chat-save-error-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 /* ── Sidebar: liquid glass raíl ──────────────────────────────────────────────
  * One surface only: the conversation sidebar. A floating translucent rail,
  * an expressive active pill (Material 3 Expressive), a light inner edge and a

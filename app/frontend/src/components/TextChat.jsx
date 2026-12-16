@@ -283,6 +283,9 @@ function TextChat({
   activeConversationId,
   setActiveConversationId,
   saveConversationState,
+  saveError = null,
+  onRetrySave = null,
+  onDismissSaveError = null,
   onRenameConversation,
   onPinConversation,
   onArchiveConversation,
@@ -2841,6 +2844,25 @@ function TextChat({
               <span>
                 {status.modelsError || "The app/llm-models folder is not available. Reconnect the USB key. Your conversations are safe."}
               </span>
+            </div>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="chat-save-error-banner" role="alert" aria-live="assertive">
+            <AlertTriangle size={17} />
+            <div>
+              <strong>{tr("The answer is not saved on the key")}</strong>
+              <span>{saveError.message || tr("The disk is full. Free space on the USB key, then try again.")}</span>
+              <span>{tr("Your text stays on screen. Nothing already written is lost.")}</span>
+            </div>
+            <div className="chat-save-error-actions">
+              <button type="button" className="m3-btn m3-btn-outlined" onClick={onRetrySave} disabled={!onRetrySave}>
+                <RotateCcw size={13} /> {tr("Try again")}
+              </button>
+              <button type="button" className="chat-save-error-dismiss" onClick={onDismissSaveError} aria-label={tr("Dismiss")} title={tr("Dismiss")}>
+                <X size={14} />
+              </button>
             </div>
           </div>
         )}

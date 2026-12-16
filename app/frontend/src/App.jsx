@@ -384,6 +384,7 @@ function App() {
   });
   const [conversations, setConversations] = useState(initialChat.conversations);
   const [activeConversationId, setActiveConversationId] = useState(initialChat.activeId);
+  const [chatSaveError, setChatSaveError] = useState(null);
   const [chatHydrated, setChatHydrated] = useState(false);
   const [showHistory, setShowHistory] = useState(false); // Default hide
   const [sidebarVisible, setSidebarVisible] = useState(() => {
@@ -581,11 +582,22 @@ function App() {
   const persistConversation = (conversation) => {
     const compactConversation = sanitizeConversationForStorage(conversation);
     try {
-      saveLlmConversation(compactConversation).catch((err) => {
-        console.warn("Could not save chat history to app folder:", err);
-      });
+      return saveLlmConversation(compactConversation)
+        .then(() => {
+          setChatSaveError((current) => (current?.id === conversation.id ? null : current));
+        })
+        .catch((err) => {
+          console.warn("Could not save chat history to app folder:", err);
+          setChatSaveError({
+            id: conversation.id,
+            message: err.message || String(err),
+            code: err.code || "",
+          });
+        });
     } catch (err) {
       console.warn("Could not save chat history:", err);
+      setChatSaveError({ id: conversation.id, message: err.message || String(err), code: err.code || "" });
+      return Promise.resolve();
     }
   };
 
@@ -683,6 +695,11 @@ function App() {
       return limited;
     });
   }, []);
+
+  const retryChatSave = useCallback(() => {
+    const conversation = conversations.find((item) => item.id === chatSaveError?.id);
+    if (conversation) persistConversation(conversation);
+  }, [conversations, chatSaveError]);
 
   const handleRenameConversation = useCallback((id, title) => {
     const clean = String(title || "").trim().slice(0, 160);
@@ -1387,6 +1404,9 @@ function App() {
             newChatSignal={newChatSignal}
             exportSignal={exportSignal}
             saveConversationState={saveConversationState}
+            saveError={chatSaveError}
+            onRetrySave={retryChatSave}
+            onDismissSaveError={() => setChatSaveError(null)}
             onRenameConversation={handleRenameConversation}
             onPinConversation={handlePinConversation}
             onArchiveConversation={handleArchiveConversation}
