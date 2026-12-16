@@ -4,6 +4,62 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.82.0] — 2026-12-16
+
+### Live tab resume, long context, model hash checks, list exports and chat polish
+
+- **Reopening a tab during a generation follows the job live and can stop it.**
+  In a real browser with Qwen2.5 0.5B, a second tab opened while the answer was
+  streaming showed the growing text (501 → 815 characters in 1.8 s). Clicking
+  Stop in that new tab froze the answer as **Arrêtée** (341 tokens, 50.4 tok/s,
+  first token 235 ms), the server job became `cancelled`, and Send came back.
+  The resume effect now handles `AbortError` like a normal send: it marks the
+  partial answer `stopped` and saves it to the conversation. New tests in
+  `chat-resume-stop.test.cjs` keep the resume, Stop and saved-state paths.
+- **Long conversations stay complete at 16K context.** Qwen2.5 0.5B loaded on
+  the CPU backend with `contextSize` 16384. A 69-message conversation of
+  **8,098 estimated tokens** kept its very first message (hidden behind the
+  initial 60-message window) behind **Load earlier messages**; the first click
+  restored it, including the secret marker `TOURNESOL-4721`. The model read the
+  whole thread and answered exactly `TOURNESOL-4721` in 10 tokens (27.8 tok/s,
+  first token after a 103.9 s prefill, 104.3 s total). The header context gauge
+  now uses the larger of the last request count and the live full-thread
+  estimate, so it shows **50 % — 8,139 / 16,384 tokens** even after reopening.
+- **Model page: full size and SHA-256, on-demand verification, deletion and
+  resumable downloads.** Text model cards show the complete 64-character
+  SHA-256 (wrapped, never truncated), the file size, a **Verify hash** button
+  and its visible result. The new `POST /api/llm/verify-model` endpoint hashes
+  the file again, records a baseline for an imported file and returns `409
+  MODEL_CORRUPTED` when the bytes changed. Real checks: the endpoint matched
+  the Qwen (`74a4da8c…a9db`) and SmolLM2 (`48ab3034…0201`) hashes; a test
+  upload refused after a byte changed; the UI verify dialog and the UI delete
+  of an imported 1.5 MB test model succeeded. A real throttled 6 MB download
+  paused at 1,769,472 bytes, kept a 1,835,008-byte `.part`, resumed with a
+  Range request from **byte 1,835,008**, finished at 100 %, verified SHA-256
+  after download, and matched the source byte for byte.
+- **Export any conversation from the list as Markdown or plain text.** The
+  row menu now offers **Export Markdown** and **Export plain text**, without
+  opening the conversation; the header export menu also offers plain text.
+  Markdown and `.txt` exports include the model used and a per-answer stats
+  line (`Completed`/`Stopped`, tokens, tok/s, first token, duration,
+  truncated). A real export from the list wrote
+  `Contexte-long-8000-jetons-2026-12-16.txt` (41,414 B) and `.md` (39,166 B)
+  with the model and `Completed · 10 tokens · 27.76 tok/s · First token
+  103912 ms · Duration 104.27 s` beside the last answer. Four new export tests
+  cover both formats, filenames, stats and the list UI.
+- **Copy, rename and a clear empty state.** Copying the last real answer put
+  `TOURNESOL-4721` in the clipboard and switched the button to **Copied**.
+  Renaming from the list changed the row to **Contexte long vérifié 1.82**.
+  An empty conversation list now shows **Aucune conversation · Démarrez une
+  nouvelle conversation pour la voir ici.** with a **Nouvelle conversation**
+  button; verified in the browser.
+- **Captures.** Seven new screenshots in `shots/`: `182-resume-live.png`,
+  `182-long-context-start.png`, `182-long-context-answer.png`,
+  `182-models-list.png`, `182-models.png`, `182-export-menu.png` and
+  `182-empty-state.png`.
+- **Lint and tests.** `npm run lint` checks 266 script files and 12 JSON files
+  (OK). **719 tests pass**, 9 more than 1.81.0.
+
 ## [1.81.0] — 2026-12-16
 
 ### Real model proof, answers kept after tab close and hashed release binaries
