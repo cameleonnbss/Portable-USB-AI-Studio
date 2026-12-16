@@ -4,6 +4,81 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.87.0] — 2026-12-16
+
+### Real Firefox runs, third-party Markdown import, permanent instruction, tab-close recovery and composer tools
+
+- **Real chat paths replayed in Firefox 132 headless with Qwen2.5 0.5B loaded.**
+  Playwright drove Firefox through the real UI and `llama-server` with
+  `qwen2.5-0.5b-instruct-q4_k_m.gguf`: **Maj+Entrée** kept two draft lines
+  (`Première ligne\nDeuxième ligne`) without sending; **Entrée** showed the stop
+  button and the model answered **« Bonjour! »**; **Échap** stopped a streaming
+  answer, kept its partial text and showed **Arrêtée · 26 tokens**; **Ctrl+K**
+  focused the search, found *Recette raccourcis* and highlighted **clavier**;
+  the health chip was green with the response time and RAM
+  (`7 ms RAM 1.3/7.8 GB`), turned red **Modèle déchargé** after unloading the
+  model and came back green **En marche** after reloading it; stopping the server
+  process showed red **Serveur muet · Aucune réponse** and the offline banner
+  (`187-firefox-health-red-server-muted-1280x800.png`). **0 page error**. The
+  same new flow also passed in HeadlessChrome 131 (`187-chromium-*`). Captures:
+  `187-firefox-health-ok-1280x800.png`,
+  `187-firefox-enter-send-1280x800.png`,
+  `187-firefox-escape-stop-1280x800.png`,
+  `187-firefox-ctrl-k-search-1280x800.png`,
+  `187-firefox-health-red-unloaded-1280x800.png`.
+- **Third-party Markdown import with preview and clear error reasons.** Any
+  Markdown file can be imported, not only a studio export: role headings in
+  English or French (`## Utilisateur`, `## Assistant`, `**User:**`, `User:`) split
+  the conversation, and a file with no speaker labels becomes one user message
+  with a warning. Headings `#`, lists, fenced code blocks (including blank lines
+  inside code) and quotes are kept. The preview keeps line breaks, shows the
+  title, model, message count and roles. Real Firefox import of
+  *Étapes de déploiement* (no metadata, French roles): preview showed 2 messages
+  `UTILISATEUR` / `ASSISTANT`, confirmed **Conversation importée**, the thread
+  opened with both messages and the server kept the list, code and quote
+  (`187-firefox-import-third-party-preview-1280x800.png`,
+  `187-firefox-import-third-party-loaded-1280x800.png`). Plain Markdown *Guide
+  rapide* previewed as one user message with its warning
+  (`187-firefox-import-plain-preview-1280x800.png`). A binary file showed
+  **Import impossible** and « Le fichier n’est pas du texte lisible. Choisissez
+  un fichier Markdown UTF-8. » with no Import button
+  (`187-firefox-import-unreadable-1280x800.png`).
+- **Permanent instruction field, saved, sent to the model and visible in exports.**
+  The conversation settings field is labelled **Consigne permanente**, states
+  that it is saved with the conversation, sent with every message and visible in
+  exports, and shows an **Instruction active** badge. With
+  `Réponds uniquement par le mot BANANE.` set, real Qwen answered **« Banane. »**;
+  the server saved `chatSettings.systemPrompt`, the Markdown export contained
+  `**Permanent instruction:**` followed by the quoted instruction, and
+  re-importing that export showed **CONSIGNE PERMANENTE** in the preview without
+  turning it into a message, then restored the field. Captures:
+  `187-firefox-system-prompt-settings-1280x800.png`,
+  `187-firefox-system-prompt-answer-1280x800.png`,
+  `187-firefox-system-prompt-export-preview-1280x800.png`,
+  `187-firefox-system-prompt-imported-1280x800.png`. Markdown, HTML, clipboard,
+  server Markdown and server text exports include the instruction.
+- **Closing the tab during a generation and reopening it.** Real Firefox run with
+  Qwen: closing the tab while an answer streamed and reopening it showed the
+  stop button, restored both rows and the answer kept growing until **Terminée**,
+  saved with `status: complete` (`187-tab-close-running-1280x800.png`). Closing
+  the tab, waiting until the server job reached `done` (1,024 tokens), then
+  reopening: no stop button, no **Arrêtée**, the full answer ending with the
+  text produced while the tab was closed, **Terminée** and `status: complete`
+  (`187-tab-close-finished-1280x800.png`). A new regression test locks the
+  finished-job branch.
+- **Draft token counter and clear button with Escape.** A line under the text
+  box shows `≈ N jetons` for the current draft and its attachments. When the
+  draft is not empty and no generation is running, an **Effacer Esc** button is
+  shown; **Esc** clears the field without touching the conversation and the
+  button disappears. While a generation runs, **Esc** still stops it. Real
+  Firefox: `Première ligne\nDeuxième ligne` showed `≈ 8 jetons` and the clear
+  button (`187-firefox-shift-enter-token-clear-1280x800.png`), then Esc cleared
+  the field. Shortcut sheet, Help guide and README describe the new Escape
+  behaviour.
+- **Import preview readability.** Preview excerpts keep Markdown line breaks
+  and paragraphs wrap with `white-space: pre-wrap`, so lists, quotes and code
+  blocks are readable before import.
+
 ## [1.86.0] — 2026-12-16
 
 ### Real-model shortcut checks, threaded replies, Markdown import, health chip and conversation sort/filter
