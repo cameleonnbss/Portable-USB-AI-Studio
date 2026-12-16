@@ -86,7 +86,11 @@ function previewExcerpt(message) {
   const raw = Array.isArray(message?.content)
     ? message.content.map((item) => (item?.type === "text" ? String(item.text || "") : "")).filter(Boolean).join(" ")
     : String(message?.content || "");
-  const clean = raw.replace(/\s+/g, " ").trim();
+  const clean = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   if (!clean) return tr("No text.");
   return clean.length > 200 ? `${clean.slice(0, 199)}…` : clean;
 }

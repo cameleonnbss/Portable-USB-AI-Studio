@@ -128,6 +128,9 @@ test("the import preview shows the permanent instruction and the read error in F
   assert.match(panel, /importPreview\.conversation\.chatSettings\?\.systemPrompt/);
   assert.match(panel, /detail: err\.message \|\| String\(err\)/);
   assert.match(panel, /importPreview\.detail/);
+  assert.match(panel, /raw\s*\n\s*\.replace\(\/\\r\\n\?\/g, "\\n"\)/, "the preview keeps Markdown line breaks");
+  const css = read("app", "frontend", "src", "App.css");
+  assert.match(css, /\.chat-import-message p \{[\s\S]{0,220}white-space: pre-wrap;/, "import preview paragraphs show lists, quotes and code on separate lines");
   assert.match(catalog, /"The file is not readable text\. Choose a UTF-8 Markdown file\.": "Le fichier n’est pas du texte lisible\. Choisissez un fichier Markdown UTF-8\."/);
   assert.match(catalog, /"The file could not be read\.": "Le fichier n’a pas pu être lu\."/);
   assert.match(catalog, /"The file has no text to import\.": "Le fichier ne contient aucun texte à importer\."/);
