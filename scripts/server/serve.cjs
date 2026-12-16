@@ -12358,9 +12358,10 @@ async function handleRequest(req, res) {
     const maxAgeDays = Number.isFinite(requested) && requested >= 1
       ? Math.min(3650, Math.round(requested))
       : conversationCleanup.MAX_AGE_DAYS;
-    const candidates = conversationCleanup.findConversationCandidates(requestProfile.chatHistory, { maxAgeDays });
+    const includeEmpty = parsed.searchParams.get("oldOnly") !== "1";
+    const candidates = conversationCleanup.findConversationCandidates(requestProfile.chatHistory, { maxAgeDays, includeEmpty });
     const summary = conversationCleanup.summarizeConversationCandidates(candidates, { maxAgeDays });
-    return json(res, 200, { ok: true, count: candidates.length, candidates, summary, maxAgeDays });
+    return json(res, 200, { ok: true, count: candidates.length, candidates, summary, maxAgeDays, oldOnly: !includeEmpty });
   }
 
   if (req.url === "/api/chat/cleanup/delete" && req.method === "POST") {
@@ -12368,10 +12369,15 @@ async function handleRequest(req, res) {
     if (!body) return;
     try {
       const cleanupTrash = path.join(path.dirname(requestProfile.chatHistory), "cleanup-trash");
+      const requested = Number(body.days);
+      const maxAgeDays = Number.isFinite(requested) && requested >= 1
+        ? Math.min(3650, Math.round(requested))
+        : conversationCleanup.MAX_AGE_DAYS;
       const result = conversationCleanup.deleteConversationsWithUndo(
         requestProfile.chatHistory,
         cleanupTrash,
-        Array.isArray(body.ids) ? body.ids : []
+        Array.isArray(body.ids) ? body.ids : [],
+        { maxAgeDays, includeEmpty: body.oldOnly !== true }
       );
       return json(res, 200, result);
     } catch (err) {

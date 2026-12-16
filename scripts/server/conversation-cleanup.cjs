@@ -40,7 +40,7 @@ function conversationTimestamp(conversation) {
 }
 
 /** @returns {Array<object>} candidates with a plain-language reason. */
-function findConversationCandidates(dir, { now = Date.now(), maxAgeDays = MAX_AGE_DAYS } = {}) {
+function findConversationCandidates(dir, { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, includeEmpty = true } = {}) {
   const cutoff = Number(now) - Math.max(1, Number(maxAgeDays) || MAX_AGE_DAYS) * 86400000;
   let files = [];
   try {
@@ -56,7 +56,7 @@ function findConversationCandidates(dir, { now = Date.now(), maxAgeDays = MAX_AG
       if (!path.resolve(filePath).startsWith(path.resolve(dir) + path.sep)) continue;
       const conversation = JSON.parse(fs.readFileSync(filePath, "utf8"));
       const id = String(conversation?.id || filename.replace(/\.json$/i, ""));
-      const empty = conversationIsEmpty(conversation);
+      const empty = includeEmpty && conversationIsEmpty(conversation);
       const timestamp = conversationTimestamp(conversation);
       const old = timestamp > 0 && timestamp < cutoff;
       if (!empty && !old) continue;
@@ -67,7 +67,7 @@ function findConversationCandidates(dir, { now = Date.now(), maxAgeDays = MAX_AG
         empty,
         old,
         ageDays: timestamp > 0 ? Math.max(0, Math.floor((Number(now) - timestamp) / 86400000)) : null,
-        reason: empty ? "empty" : `older than ${maxAgeDays} days`,
+        reason: old ? `older than ${maxAgeDays} days` : "empty",
       });
     } catch (_) {
       // A broken JSON file is not a conversation to delete automatically.
@@ -105,9 +105,9 @@ function moveFile(from, to) {
   }
 }
 
-function deleteConversationsWithUndo(dir, trashRoot, ids = [], { now = Date.now() } = {}) {
+function deleteConversationsWithUndo(dir, trashRoot, ids = [], { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, includeEmpty = true } = {}) {
   const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id)));
-  const candidates = findConversationCandidates(dir, { now }).filter((item) => wanted.has(item.id));
+  const candidates = findConversationCandidates(dir, { now, maxAgeDays, includeEmpty }).filter((item) => wanted.has(item.id));
   if (candidates.length === 0) {
     return { ok: true, count: 0, token: null, deleted: [] };
   }

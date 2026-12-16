@@ -272,21 +272,27 @@ export default function ConversationPanel({
       : undefined);
   };
 
-  const handleCleanup = async () => {
+  const handleCleanup = async ({ days = cleanupDays, oldOnly = false } = {}) => {
     if (cleanupBusy) return;
     setCleanupBusy(true);
     try {
-      const payload = await getConversationCleanupCandidates(cleanupDays);
+      const targetDays = Math.max(1, Math.min(3650, Math.round(Number(days) || cleanupDays)));
+      const payload = await getConversationCleanupCandidates(targetDays, { oldOnly });
       const count = Number(payload.count) || 0;
       const summary = payload.summary || {};
+      const maxAgeDays = payload.maxAgeDays || targetDays;
       if (count === 0) {
         await showAlert({
           title: tr("Nothing to clean up"),
-          message: `${tr("No empty conversation and nothing older than")} ${payload.maxAgeDays || cleanupDays} ${tr("days.")}`,
+          message: oldOnly
+            ? `${tr("No conversation older than")} ${maxAgeDays} ${tr("days.")}`
+            : `${tr("No empty conversation and nothing older than")} ${maxAgeDays} ${tr("days.")}`,
         });
         return;
       }
-      const detail = `${summary.empty || 0} ${tr("empty")}, ${summary.old || 0} ${tr("older than")} ${payload.maxAgeDays || cleanupDays} ${tr("days")}. ${tr("You can undo right after.")}`;
+      const detail = oldOnly
+        ? `${summary.old || count} ${tr("older than")} ${maxAgeDays} ${tr("days")}. ${tr("You can undo right after.")}`
+        : `${summary.empty || 0} ${tr("empty")}, ${summary.old || 0} ${tr("older than")} ${maxAgeDays} ${tr("days")}. ${tr("You can undo right after.")}`;
       const ok = await showConfirm({
         title: tr("Clean up conversations"),
         message: `${count} ${count === 1 ? tr("conversation will be deleted.") : tr("conversations will be deleted.")} ${detail}`,
@@ -295,7 +301,10 @@ export default function ConversationPanel({
         danger: true,
       });
       if (!ok) return;
-      const result = await deleteConversationCleanup(payload.candidates.map((candidate) => candidate.id));
+      const result = await deleteConversationCleanup(
+        payload.candidates.map((candidate) => candidate.id),
+        { days: targetDays, oldOnly }
+      );
       if (result.count > 0) {
         setUndoToken(result.token || "");
         setLastDeleted(result.count);
@@ -608,7 +617,16 @@ export default function ConversationPanel({
           <button
             type="button"
             className="m3-btn m3-btn-outlined"
-            onClick={handleCleanup}
+            onClick={() => handleCleanup({ days: 30, oldOnly: true })}
+            disabled={cleanupBusy || busy || conversations.length === 0}
+            title={tr("Delete conversations older than 30 days, with confirmation")}
+          >
+            {cleanupBusy ? <LoaderCircle size={14} className="progress-spinner" /> : <Trash2 size={14} />} {tr("Delete > 30 days")}
+          </button>
+          <button
+            type="button"
+            className="m3-btn m3-btn-outlined"
+            onClick={() => handleCleanup()}
             disabled={cleanupBusy || busy || conversations.length === 0}
             title={tr("Delete empty chats and chats older than the chosen number of days, with undo")}
           >

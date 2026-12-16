@@ -94,3 +94,37 @@ test("an invalid undo token is refused", () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the 30-day old-only cleanup removes old chats and skips empty recent chats", () => {
+  const { root, dir, trash } = makeStudio();
+  try {
+    const candidates = findConversationCandidates(dir, { now: NOW, maxAgeDays: 30, includeEmpty: false });
+    assert.deepEqual(candidates.map((item) => item.id), ["chat_old"]);
+    assert.equal(candidates[0].empty, false);
+    assert.match(candidates[0].reason, /older than 30 days/);
+    const result = deleteConversationsWithUndo(dir, trash, ["chat_empty", "chat_old"], {
+      now: NOW,
+      maxAgeDays: 30,
+      includeEmpty: false,
+    });
+    assert.equal(result.count, 1);
+    assert.equal(fs.existsSync(path.join(dir, "chat_empty.json")), true, "an empty recent chat is not removed");
+    assert.equal(fs.existsSync(path.join(dir, "chat_old.json")), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the panel has a 30-day button wired to the old-only cleanup with confirmation", () => {
+  const panel = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "components", "ConversationPanel.jsx"), "utf8");
+  const api = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "services", "api.js"), "utf8");
+  const serve = fs.readFileSync(path.resolve(__dirname, "..", "server", "serve.cjs"), "utf8");
+  assert.match(panel, /handleCleanup\(\{ days: 30, oldOnly: true \}\)/);
+  assert.match(panel, /Delete > 30 days/);
+  assert.match(panel, /showConfirm\(\{/);
+  assert.match(panel, /setLastDeleted\(result\.count\)/);
+  assert.match(panel, /oldOnly/);
+  assert.match(api, /oldOnly=1/);
+  assert.match(api, /deleteConversationCleanup\(ids, \{ days, oldOnly = false \} = \{\}\)/);
+  assert.match(serve, /oldOnly/);
+});
