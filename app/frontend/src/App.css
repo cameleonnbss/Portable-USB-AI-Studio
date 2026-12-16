@@ -1288,6 +1288,10 @@ body {
 }
 
 /* ─── Streaming caret and mid-stream errors ───────────────────── */
+.chat-generation-stats.interrupted {
+  color: var(--md-sys-color-error);
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
+}
 .chat-stream-cursor {
   display: inline-block;
   width: 7px;
@@ -6231,6 +6235,11 @@ html[data-theme="dark-originos"] .nav-item.active {
   padding: 0 11px;
   font-size: 0.74rem;
   flex: 0 0 auto;
+}
+.chat-interrupted-actions {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .chat-edit-history {

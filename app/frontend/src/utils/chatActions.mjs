@@ -18,6 +18,13 @@ export function messageText(message) {
   return String(message.content || message.error || "").trim();
 }
 
+/** True when the local server or its model process stopped mid-answer. */
+export function isServerStoppedError(error) {
+  if (Number(error?.status) >= 500) return true;
+  const text = String(error?.message || error || "");
+  return /lost this answer|failed to fetch|fetch failed|networkerror|network error|econnrefused|econnreset|epipe|socket hang up|backend is not ready|llama\.cpp exited|local model server stopped|server stopped|invalid answer state/i.test(text);
+}
+
 /** Only plain text from the user can be edited and sent again. */
 export function canEditMessage(message) {
   return Boolean(

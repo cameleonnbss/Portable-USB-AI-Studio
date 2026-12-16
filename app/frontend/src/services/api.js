@@ -101,7 +101,9 @@ async function readJsonResponse(res, fallbackMessage = "The local server returne
     data = JSON.parse(text || "{}");
   } catch (_) {
     const looksLikeHtml = text.trim().startsWith("<!doctype") || text.trim().startsWith("<html");
-    throw new Error(looksLikeHtml ? "The local server is serving an older frontend/API. Restart the image generator." : fallbackMessage);
+    const parseError = new Error(looksLikeHtml ? "The local server is serving an older frontend/API. Restart the image generator." : fallbackMessage);
+    parseError.status = res.status;
+    throw parseError;
   }
 
   if (!res.ok || data.ok === false) {

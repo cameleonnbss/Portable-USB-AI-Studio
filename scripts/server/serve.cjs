@@ -10977,6 +10977,12 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
       clearInterval(cancelTimer);
       reject(err);
     };
+    const backendStoppedError = (cause) => {
+      const error = new Error("The local model server stopped while it was answering.");
+      error.code = "LLM_BACKEND_STOPPED";
+      error.cause = cause;
+      return error;
+    };
 
     const request = http.request({
       hostname: "127.0.0.1",
@@ -11036,10 +11042,14 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
         runStartedAt, firstTokenAt, runFinishedAt: Date.now(),
         webSources: webAugmentation.webSources,
       }));
-      clientRes.on("error", fail);
+      clientRes.on("aborted", () => fail(backendStoppedError(new Error("response aborted"))));
+      clientRes.on("error", (err) => fail(backendStoppedError(err)));
+      clientRes.on("close", () => {
+        if (!finished && !clientRes.complete) fail(backendStoppedError(new Error("connection closed")));
+      });
     });
 
-    request.on("error", fail);
+    request.on("error", (err) => fail(backendStoppedError(err)));
     request.write(requestData);
     request.end();
 

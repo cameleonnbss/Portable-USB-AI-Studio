@@ -71,7 +71,7 @@ import {
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
 
-import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail } from "../utils/chatActions.mjs";
+import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail, isServerStoppedError } from "../utils/chatActions.mjs";
 import { GENERATION_PRESETS, activePresetId, applyGenerationPreset, presetPreview } from "../utils/generationPresets.mjs";
 import {
   earlierWindowStart,
@@ -1014,7 +1014,35 @@ function TextChat({
             return updated;
           });
         } else {
-          showAlert?.({ title: "Answer not finished", message: err.message || String(err), danger: true });
+          const serverStopped = isServerStoppedError(err);
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = updated[updated.length - 1];
+            if (last?.role === "assistant") {
+              const stats = last.generationStats || {};
+              updated[updated.length - 1] = serverStopped
+                ? {
+                    ...last,
+                    interrupted: true,
+                    interruptedAt: new Date().toISOString(),
+                    generationStats: { ...stats, status: "interrupted", tokens: Number(stats.tokens) || 0 },
+                  }
+                : {
+                    ...last,
+                    streamError: err.message || String(err),
+                    generationStats: { ...stats, status: "error", tokens: Number(stats.tokens) || 0 },
+                  };
+              saveChatState(convId, updated, conversationModel);
+            }
+            return updated;
+          });
+          showAlert?.({
+            title: serverStopped ? tr("Local model stopped") : tr("Answer not finished"),
+            message: serverStopped
+              ? tr("The local model server stopped while it was answering. Your text is kept. Retry or continue when the server is back.")
+              : (err.message || String(err)),
+            danger: true,
+          });
         }
       } finally {
         activeJobRef.current = null;
@@ -1291,8 +1319,8 @@ function TextChat({
 
   const handleContinueInterrupted = (index) => {
     if (isBusy) return;
-    if (!cloudActive && !status.ready) {
-      showAlert({ title: "No Model Loaded", message: "Load the text model before continuing this answer.", danger: true });
+    if (!cloudActive && !status.ready && !status.canAutoReload) {
+      showAlert({ title: "No Model Loaded", message: tr("Load the text model before continuing this answer."), danger: true });
       return;
     }
     const plan = interruptedPlan(messages, index);
@@ -1301,6 +1329,28 @@ function TextChat({
       baseMessages: plan.baseMessages,
       continuation: { prefix: plan.prefix },
     });
+  };
+
+  const handleRetryInterrupted = (index) => {
+    if (isBusy) return;
+    if (!cloudActive && !status.ready && !status.canAutoReload) {
+      showAlert({ title: "No Model Loaded", message: tr("Load the text model before retrying this answer."), danger: true });
+      return;
+    }
+    const userMessage = messages[index - 1];
+    if (!canEditMessage(userMessage)) {
+      handleContinueInterrupted(index);
+      return;
+    }
+    const baseMessages = messages.slice(0, index - 1);
+    const prompt = String(userMessage.content).trim();
+    setEditingIndex(null);
+    setInput("");
+    if (cloudActive) {
+      sendCloudMessage(prompt, { baseMessages });
+    } else {
+      sendMessage(prompt, { baseMessages, seed: Math.floor(Math.random() * 2147483647) });
+    }
   };
 
   const restoreEditVersion = (index, revisionIndex) => {
@@ -1964,6 +2014,14 @@ function TextChat({
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    let assistantText = "";
+    let rawAssistantText = "";
+    let assistantReasoning = "";
+    let streamedTokens = 0;
+    let firstTokenAt = null;
+    let thinkingStartedAt = null;
+    let thinkingEndedAt = null;
+    let thinkingDuration = 0;
 
     try {
       const systemPrompt = resolveSystemPrompt(chatSettings, textSettings?.systemPrompt);
@@ -1986,15 +2044,6 @@ function TextChat({
         completion_tokens: 0,
         total_tokens: promptTokenEstimate,
       });
-
-      let assistantText = "";
-      let rawAssistantText = "";
-      let assistantReasoning = "";
-      let streamedTokens = 0;
-      let firstTokenAt = null;
-      let thinkingStartedAt = null;
-      let thinkingEndedAt = null;
-      let thinkingDuration = 0;
 
       const thinkingEnabled = deepThinkEnabled;
       const availableForReply = Math.max(16, modelContextLimit - promptTokenEstimate - 64);
@@ -2188,17 +2237,45 @@ function TextChat({
           }
           return updated;
         });
-      } else if (/lost this answer|Failed to fetch|fetch failed|ECONNREFUSED|NetworkError/i.test(err.message || "")) {
+      } else if (isServerStoppedError(err)) {
         // The server stopped while this tab was waiting. Keep the words that
-        // arrived and offer Continue instead of an error bubble.
-        const interrupted = nextMessages.map((message, index) => index === nextMessages.length - 1 && message.role === "assistant"
-          ? { ...message, interrupted: true, interruptedAt: new Date().toISOString(), generationStats: { ...(message.generationStats || {}), status: "interrupted" }, ...answerMeta }
-          : message);
+        // arrived and offer Retry and Continue instead of a stuck bubble.
+        const buffered = tokenBufferRef.current;
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        tokenBufferRef.current = null;
+        const partialContent = buffered?.content || assistantText || "";
+        const partialReasoning = buffered?.reasoning || assistantReasoning || "";
+        const partialTokens = Number(buffered?.stats?.tokens) || Number(streamedTokens) || estimateTokens(partialContent);
+        const elapsedSeconds = Math.max(0.05, (performance.now() - requestStartedAt) / 1000);
+        const interruptedAnswer = {
+          role: "assistant",
+          content: isContinuation ? `${continuationResume}${partialContent}` : partialContent,
+          reasoning: partialReasoning,
+          thinkingDuration: buffered?.thinkingDuration ?? thinkingDuration,
+          interrupted: true,
+          interruptedAt: new Date().toISOString(),
+          generationStats: {
+            status: "interrupted",
+            tokens: partialTokens,
+            tokensPerSecond: 0,
+            seconds: elapsedSeconds,
+            firstTokenMs: firstTokenAt ? firstTokenAt - requestStartedAt : null,
+            vision: requestHasImage,
+            web: useWebSearch,
+          },
+          ...answerMeta,
+        };
+        const interrupted = isContinuation
+          ? [...baseMessages, interruptedAnswer]
+          : [...nextMessages, interruptedAnswer];
         setMessages(interrupted);
         saveChatState(convId, interrupted, conversationModel);
         showAlert({
           title: tr("Local model stopped"),
-          message: tr("The model server stopped while it was answering. Your text is kept. Send the next message to try one automatic reload."),
+          message: tr("The local model server stopped while it was answering. Your text is kept. Retry or continue when the server is back."),
           danger: true,
         });
       } else {
@@ -2209,6 +2286,11 @@ function TextChat({
         saveChatState(convId, finalMessages, conversationModel);
       }
     } finally {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      tokenBufferRef.current = null;
       setIsBusy(false);
       abortControllerRef.current = null;
       activeJobRef.current = null;
@@ -3145,12 +3227,35 @@ function TextChat({
                       {message.role === "assistant" && (message.interrupted === true || message.generationStats?.status === "interrupted") && (
                         <div className="chat-interrupted" role="status">
                           <div>
-                            <strong>{tr("Interrupted here")}</strong>
-                            <span>{tr("The server stopped. The last full sentence is kept.")}</span>
+                            <strong>{(!cloudActive && !status.ready && !status.canAutoReload) ? tr("Local server stopped") : tr("Interrupted here")}</strong>
+                            <span>{
+                              (!cloudActive && !status.ready && !status.canAutoReload)
+                                ? tr("The local server is stopped. Start it again, then retry this answer.")
+                                : (hasDisplayContent
+                                  ? tr("The server stopped. Your text is kept. Retry or continue when the server is back.")
+                                  : tr("The server stopped before any text arrived. Retry this answer."))
+                            }</span>
                           </div>
-                          <button type="button" className="m3-btn m3-btn-filled" onClick={() => handleContinueInterrupted(index)} disabled={isBusy || (!cloudActive && !status.ready)}>
-                            <RotateCcw size={13} /> {tr("Continue")}
-                          </button>
+                          <div className="chat-interrupted-actions">
+                            <button
+                              type="button"
+                              className="m3-btn m3-btn-filled"
+                              onClick={() => handleRetryInterrupted(index)}
+                              disabled={isBusy || (!cloudActive && !status.ready && !status.canAutoReload)}
+                            >
+                              <RotateCcw size={13} /> {tr("Retry")}
+                            </button>
+                            {hasDisplayContent && (
+                              <button
+                                type="button"
+                                className="m3-btn m3-btn-outlined"
+                                onClick={() => handleContinueInterrupted(index)}
+                                disabled={isBusy || (!cloudActive && !status.ready && !status.canAutoReload)}
+                              >
+                                {tr("Continue")}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                       {message.role === "assistant" && Array.isArray(message.webSources) && message.webSources.length > 0 && (
@@ -3197,6 +3302,8 @@ function TextChat({
                             <><span style={{ opacity: 0.7 }}>⚡</span> {Number(message.generationStats.tokensPerSecond || 0).toFixed(1)} tok/s{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}{Number(message.generationStats.seconds) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>}</>
                           ) : message.generationStats.status === "stopped" ? (
                             <>{tr("Stopped")} <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}</>
+                          ) : message.generationStats.status === "interrupted" ? (
+                            <>{tr("Interrupted")} <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens{Number(message.generationStats.seconds) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>}</>
                           ) : message.generationStats.status === "error" ? (
                             <>Incomplete <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens</>
                           ) : (
