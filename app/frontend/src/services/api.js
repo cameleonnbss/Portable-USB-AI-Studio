@@ -66,6 +66,16 @@ export function normalizeModel(model) {
     resolution: model?.resolution || "",
     isProjector: Boolean(model?.isProjector),
     sha256: String(model?.sha256 || ""),
+    maxContext: Number(model?.maxContext) || null,
+    contextLength: Number(model?.contextLength) || null,
+    architecture: String(model?.architecture || ""),
+    memoryEstimates: Array.isArray(model?.memoryEstimates)
+      ? model.memoryEstimates.map((item) => ({
+        contextSize: Number(item.contextSize) || 0,
+        requiredBytes: Number(item.requiredBytes) || 0,
+        requiredLabel: String(item.requiredLabel || ""),
+      }))
+      : [],
     addedAt: model?.addedAt || null,
     usedBy: Array.isArray(model?.usedBy) ? model.usedBy : [],
     measured: model?.measured && typeof model.measured === "object"

@@ -68,6 +68,8 @@ const MODEL_FILTERS = [
   { id: "uncensored", label: "Uncensored" },
 ];
 
+const LLM_CONTEXT_CHOICES = [2048, 4096, 8192, 16384, 32768];
+
 const MODEL_LIBRARY = [
   {
     group: "SDXL - Best Quality",
@@ -786,6 +788,7 @@ function ModelManager({
   const [spaceReport, setSpaceReport] = useState(null);
   const [loadingModelId, setLoadingModelId] = useState(null);
   const [modelLoadProgress, setModelLoadProgress] = useState(null);
+  const [contextChoiceByModel, setContextChoiceByModel] = useState({});
   const [importProgress, setImportProgress] = useState(null); // null when not importing
   const [importInfo, setImportInfo] = useState({ filename: "", speed: "0.0", eta: 0, status: "" });
   const [downloadUrl, setDownloadUrl] = useState("");
@@ -1025,6 +1028,27 @@ function ModelManager({
   };
   
   const getLocalModelInfo = (modelId) => localModels.map(normalizeModel).find((model) => model.filename === modelId);
+
+  const contextForModel = (model) => {
+    const filename = model?.filename || "";
+    const explicit = Number(contextChoiceByModel[filename] || 0);
+    if (LLM_CONTEXT_CHOICES.includes(explicit)) return explicit;
+    const maxContext = Number(model?.maxContext) || 32768;
+    const preferred = Number(textSettings?.contextSize);
+    const base = LLM_CONTEXT_CHOICES.includes(preferred) ? preferred : 4096;
+    if (base <= maxContext) return base;
+    return [...LLM_CONTEXT_CHOICES].reverse().find((value) => value <= maxContext) || LLM_CONTEXT_CHOICES[0];
+  };
+
+  const estimateMemoryLabel = (model, contextSize) => {
+    const estimate = (model?.memoryEstimates || []).find((item) => Number(item.contextSize) === Number(contextSize));
+    if (estimate?.requiredLabel) return estimate.requiredLabel;
+    const bytes = Number(model?.sizeBytes) || 0;
+    if (!bytes) return "";
+    const factor = Math.max(0.18, Math.min(0.45, Number(contextSize) / 16384));
+    const mib = 1024 * 1024;
+    return formatBytes(Math.ceil((bytes * (1 + factor)) / mib) * mib);
+  };
 
   const fetchModels = useCallback(async () => {
     setIsLoadingModels(true);
@@ -1884,6 +1908,17 @@ function ModelManager({
   };
 
   const loadTextModel = async (modelId) => {
+    const modelInfo = getLocalModelInfo(modelId) || { filename: modelId };
+    const context = contextForModel(modelInfo);
+    const maxContext = Number(modelInfo.maxContext) || 0;
+    if (maxContext > 0 && context > maxContext) {
+      showAlert({
+        title: tr("Context window not supported"),
+        message: `${modelId} ${tr("supports at most")} ${maxContext} ${tr("tokens of context.")} ${tr("Choose")} ${maxContext} ${tr("or less.")}`,
+        danger: true,
+      });
+      return;
+    }
     setLoadingModelId(modelId);
     setLocalTestResult(null);
     setModelLoadProgress({
@@ -1899,7 +1934,6 @@ function ModelManager({
     });
     try {
       const cores = textSettings?.threads || specs?.cpu_cores_physical || 4;
-      const context = textSettings?.contextSize ?? 0;
       await startLlm(modelId, {
         threads: cores,
         contextSize: context,
@@ -2919,6 +2953,10 @@ function ModelManager({
             {displayedLocalModels.map((model) => {
               const filename = model.filename;
               const isActive = activeModelType === "image" ? activeModel === filename : activeModelType === "text" ? activeLlmModel === filename : activeModelType === "speech" ? activeSpeechModel === filename : activeTtsModel === filename;
+              const selectedContext = activeModelType === "text" ? contextForModel(model) : 0;
+              const maxContext = Number(model.maxContext) || 0;
+              const contextUnsupported = activeModelType === "text" && maxContext > 0 && selectedContext > maxContext;
+              const memoryEstimate = activeModelType === "text" ? estimateMemoryLabel(model, selectedContext) : "";
               
               return (
                 <div 
@@ -2961,7 +2999,8 @@ function ModelManager({
                             className="m3-btn m3-btn-filled"
                             style={{ height: "36px", padding: "0 16px" }}
                             onClick={() => handleLoadModel(filename)}
-                            disabled={isBusy}
+                            disabled={isBusy || contextUnsupported}
+                            title={contextUnsupported ? `${tr("This model supports at most")} ${maxContext} ${tr("tokens.")}` : ""}
                           >
                             {loadingModelId === filename ? (
                               <RefreshCw className="progress-spinner" size={14} />
@@ -2985,6 +3024,34 @@ function ModelManager({
                   </div>
                   {activeModelType === "text" && (
                     <div className="local-model-facts">
+                      <div className="model-context-row">
+                        <label className="model-context-choice">
+                          <span>{tr("Context window")}</span>
+                          <select
+                            className="chat-settings-select model-context-select"
+                            value={selectedContext}
+                            disabled={isBusy || isActive}
+                            onChange={(event) => setContextChoiceByModel((previous) => ({
+                              ...previous,
+                              [filename]: Number(event.target.value),
+                            }))}
+                            aria-label={`${tr("Context window")} — ${filename}`}
+                          >
+                            {LLM_CONTEXT_CHOICES.map((value) => (
+                              <option key={value} value={value}>{value.toLocaleString("fr-FR")} {tr("tokens")}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <span className="model-context-memory"><b>{tr("Estimated memory")}</b> {memoryEstimate || "—"}</span>
+                        {maxContext > 0 && (
+                          <span className="model-context-max"><b>{tr("Supported maximum")}</b> {maxContext.toLocaleString("fr-FR")} {tr("tokens")}</span>
+                        )}
+                        {contextUnsupported && (
+                          <span className="model-context-warning" role="alert">
+                            {tr("This model supports at most")} {maxContext.toLocaleString("fr-FR")} {tr("tokens.")} {tr("Choose a smaller window.")}
+                          </span>
+                        )}
+                      </div>
                       <span><b>{tr("Size")}</b> {formatBytes(model.sizeBytes)}</span>
                       <span className="model-fact-hash" title={model.sha256 || tr("No SHA-256 record yet")}>
                         <b>SHA-256</b>{" "}

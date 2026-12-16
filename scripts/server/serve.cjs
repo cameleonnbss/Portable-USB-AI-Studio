@@ -59,6 +59,7 @@ const guidedModelsLib = require("./guided-models.cjs");
 const modelPathImport = require("./model-path-import.cjs");
 const benchmarkAll = require("./benchmark-all.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
+const { readGgufContextLength } = require("./gguf-metadata.cjs");
 const conversationCleanup = require("./conversation-cleanup.cjs");
 const chatInterruptions = require("./chat-interruptions.cjs");
 const modelMetrics = require("./model-metrics.cjs");
@@ -4060,6 +4061,41 @@ function modelUsageFor(filename) {
   return buildModelUsageIndex().get(String(filename || "")) || [];
 }
 
+const LLM_CONTEXT_CHOICES = [2048, 4096, 8192, 16384, 32768];
+const ggufContextCache = new Map();
+
+function getModelContextInfo(filePath) {
+  try {
+    const stats = fs.statSync(filePath);
+    const key = `${filePath}:${stats.size}:${stats.mtimeMs}`;
+    if (ggufContextCache.has(key)) return ggufContextCache.get(key);
+    const info = readGgufContextLength(filePath) || { architecture: "", contextLength: null, maxContext: null };
+    ggufContextCache.set(key, info);
+    if (ggufContextCache.size > 200) {
+      const first = ggufContextCache.keys().next().value;
+      ggufContextCache.delete(first);
+    }
+    return info;
+  } catch (_) {
+    return { architecture: "", contextLength: null, maxContext: null };
+  }
+}
+
+function validateRequestedContextSize(filePath, filename, requestedContextSize) {
+  const requested = Number(requestedContextSize);
+  if (!Number.isFinite(requested) || requested <= 0) return;
+  const info = getModelContextInfo(filePath);
+  if (!info.maxContext || requested <= info.maxContext) return;
+  const err = new Error(
+    `This model supports at most ${info.maxContext} tokens of context. ` +
+    `${Math.round(requested)} tokens were requested. Choose ${info.maxContext} tokens or less.`
+  );
+  err.code = "CONTEXT_NOT_SUPPORTED";
+  err.statusCode = 400;
+  err.details = { model: filename, maxContext: info.maxContext, requestedContextSize: Math.round(requested) };
+  throw err;
+}
+
 function getLlmModels() {
   try {
     const hardwareHash = modelHardwareHash();
@@ -4076,12 +4112,20 @@ function getLlmModels() {
           hardwareHash,
         });
         const checksum = readExpectedChecksum(fullPath);
+        const contextInfo = getModelContextInfo(fullPath);
         return {
           filename,
           name: filename,
           sizeBytes: stats.size,
           size: formatBytes(stats.size),
           sha256: checksum?.sha256 || "",
+          maxContext: contextInfo.maxContext,
+          contextLength: contextInfo.contextLength,
+          architecture: contextInfo.architecture,
+          memoryEstimates: LLM_CONTEXT_CHOICES.map((contextSize) => {
+            const requiredBytes = memoryPreflight.estimateRequiredMemoryBytes(stats.size, contextSize);
+            return { contextSize, requiredBytes, requiredLabel: memoryPreflight.formatMemory(requiredBytes) };
+          }),
           addedAt: modelInventory.addedAtFromStats(stats, checksum?.verifiedAt),
           usedBy: usage.get(filename) || [],
           format: "GGUF",
@@ -6351,6 +6395,7 @@ async function startLlm(settings = {}) {
   if (!filename.toLowerCase().endsWith(".gguf")) {
     throw new Error("Text generation requires a .gguf model.");
   }
+  validateRequestedContextSize(modelPath, filename, settings.contextSize);
 
   const candidates = getLlmBackendCandidates();
   if (candidates.length === 0) {
@@ -6418,6 +6463,7 @@ async function startLlmWithBackend(settings = {}, backend) {
   if (!filename.toLowerCase().endsWith(".gguf")) {
     throw new Error("Text generation requires a .gguf model.");
   }
+  validateRequestedContextSize(modelPath, filename, settings.__loadProfile?.contextSize ?? settings.contextSize);
 
   if (!backend) {
     throw missingTextBackendError();
@@ -11915,12 +11961,13 @@ async function handleRequest(req, res) {
       return json(res, 404, { ok: false, error: "Choose a downloaded model before checking memory." });
     }
     const stats = fs.statSync(modelPath);
+    const contextInfo = getModelContextInfo(modelPath);
     const result = memoryPreflight.checkGenerationMemory({
       modelBytes: stats.size,
       availableBytes: memoryPreflight.readAvailableMemoryBytes(),
       contextSize: Number(body.contextSize) || Number(llmSettings.contextSize) || 4096,
     });
-    return json(res, 200, { ...result, ok: true, fits: !result.warning, model: filename });
+    return json(res, 200, { ...result, ok: true, fits: !result.warning, model: filename, maxContext: contextInfo.maxContext });
   }
 
   if (req.url === "/api/llm/models" && req.method === "GET") {
@@ -11935,7 +11982,16 @@ async function handleRequest(req, res) {
         modelsFolder: LLM_MODELS_DISPLAY,
       });
     }
-    return json(res, 200, { ok: true, models: getLlmModels(), modelsAvailable: true, modelsFolder: LLM_MODELS_DISPLAY });
+    const availableBytes = memoryPreflight.readAvailableMemoryBytes();
+    return json(res, 200, {
+      ok: true,
+      models: getLlmModels(),
+      modelsAvailable: true,
+      modelsFolder: LLM_MODELS_DISPLAY,
+      contextChoices: LLM_CONTEXT_CHOICES,
+      availableMemoryBytes: availableBytes,
+      availableMemoryLabel: memoryPreflight.formatMemory(availableBytes),
+    });
   }
 
   if (req.url.startsWith("/api/huggingface/models") && req.method === "GET") {
@@ -11975,10 +12031,10 @@ async function handleRequest(req, res) {
       llmError = err.message || String(err);
       // A wrong model choice happens before anything is unloaded. Keep the
       // working model instead of turning that mistake into an outage.
-      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED", "MODELS_FOLDER_MISSING", "MODEL_NOT_FOUND", "TEXT_BACKEND_MISSING"].includes(err.code)) {
+      if (!["MODEL_ALREADY_ACTIVE", "MODEL_CORRUPTED", "MODELS_FOLDER_MISSING", "MODEL_NOT_FOUND", "TEXT_BACKEND_MISSING", "CONTEXT_NOT_SUPPORTED"].includes(err.code)) {
         await runExclusiveLlmOperation(() => killLlm());
       }
-      return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null });
+      return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null, details: err.details || null });
     }
   }
 

@@ -5297,6 +5297,44 @@ html[data-theme="dark-originos"] .nav-item.active {
   color: var(--md-sys-color-on-surface-variant);
 }
 
+.model-context-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+  font-size: 0.78rem;
+}
+.model-context-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.model-context-select {
+  height: 32px;
+  min-width: 132px;
+  padding: 0 8px;
+  font-size: 0.78rem;
+}
+.local-model-facts .model-context-row b {
+  display: inline;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+.model-context-warning {
+  flex-basis: 100%;
+  color: var(--md-sys-color-error);
+  font-weight: 600;
+}
+
 .local-model-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
