@@ -51,3 +51,12 @@ test("the local server strip wraps to its own phone row", () => {
   assert.match(mobile, /\.local-server-info\s*\{[\s\S]*?order: 3/);
   assert.match(mobile, /\.local-server-action span\s*\{\s*display: none/);
 });
+
+test("the tablet top bar hides secondary labels instead of overflowing", () => {
+  const mobile = read("app", "frontend", "src", "mobile.css");
+  const block = mobile.match(/@media \(min-width: 821px\) and \(max-width: 1180px\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(block, /\.local-server-title/);
+  assert.match(block, /\.telemetry-chip\s*\{[\s\S]*?display: none/);
+  assert.match(block, /\.local-server-info\s*\{[\s\S]*?overflow: hidden/);
+  assert.match(block, /\.local-server-action span\s*\{[\s\S]*?display: none/);
+});

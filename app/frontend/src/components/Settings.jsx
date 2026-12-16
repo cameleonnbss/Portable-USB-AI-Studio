@@ -3147,7 +3147,7 @@ function Settings({
               placeholder={tr("Studio folder (default)")}
               spellCheck={false}
             />
-            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere", wordBreak: "break-all" }}>
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere" }}>
               {tr("Folder the Code Agent reads and edits. Blank uses the studio folder.")}
             </span>
           </div>

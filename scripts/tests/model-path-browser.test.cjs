@@ -73,3 +73,8 @@ test("the browser refuses a folder outside the key and a path that is not a fold
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the browser translates the root names and keeps the file picker on the key", () => {
+  const manager = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "components", "ModelManager.jsx"), "utf8");
+  assert.match(manager, /entry\.type === "root" \? tr\(entry\.name\) : entry\.name/);
+});

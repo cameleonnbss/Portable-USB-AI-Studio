@@ -3729,7 +3729,7 @@ function ModelManager({
                     title={entry.path}
                   >
                     {entry.type === "file" ? <HardDrive size={15} /> : <FolderOpen size={15} />}
-                    <span className="path-browser-name">{entry.name}</span>
+                    <span className="path-browser-name">{entry.type === "root" ? tr(entry.name) : entry.name}</span>
                     {entry.type === "file" && <span className="path-browser-size">{formatBytes(entry.sizeBytes)}</span>}
                     {entry.type === "dir" && <span className="path-browser-size">→</span>}
                   </button>
