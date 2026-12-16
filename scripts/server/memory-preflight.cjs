@@ -43,8 +43,10 @@ function readAvailableMemoryBytes() {
 
 function estimateRequiredMemoryBytes(modelBytes, contextSize = 4096) {
   const weights = Math.max(0, Number(modelBytes) || 0);
-  // q8 KV cache plus the compute graph. A 4096-token context is the default.
-  const contextFactor = Math.max(0.18, Math.min(0.45, (Number(contextSize) || 4096) / 16384));
+  // q8 KV cache plus the compute graph grows with the window: about 18% at
+  // 2K, 25% at 4K, 40% at 8K, 70% at 16K and 120% at 32K.
+  const tokens = Math.max(512, Number(contextSize) || 4096);
+  const contextFactor = Math.max(0.18, Math.min(1.2, 0.1 + (tokens / 16384) * 0.6));
   return Math.ceil((weights * (1 + contextFactor)) / MIB) * MIB;
 }
 

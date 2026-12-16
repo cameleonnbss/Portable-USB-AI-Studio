@@ -38,7 +38,10 @@ test("enough memory passes without a warning or steps", () => {
 
 test("a larger context needs more memory than a small one", () => {
   const model = 2 * 1024 ** 3;
-  assert.ok(estimateRequiredMemoryBytes(model, 8192) > estimateRequiredMemoryBytes(model, 2048));
+  const sizes = [2048, 4096, 8192, 16384, 32768].map((contextSize) => estimateRequiredMemoryBytes(model, contextSize));
+  for (let index = 1; index < sizes.length; index += 1) {
+    assert.ok(sizes[index] > sizes[index - 1], `context ${index} should need more memory: ${sizes.join(", ")}`);
+  }
 });
 
 test("the available memory probe returns a real positive number", () => {
