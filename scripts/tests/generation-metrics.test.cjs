@@ -81,3 +81,16 @@ test("the chat interface displays first-token time, rate and keeps Stop reliable
   assert.match(chat, /finalizeGenerationStats\(/, "finished messages keep the server measurements");
   assert.match(api, /keepalive: true/, "Stop still reaches the server when the tab closes");
 });
+
+test("a returning tab restores finished and stopped answers with their state", async () => {
+  const chat = fs.readFileSync(path.join(FRONTEND, "components", "TextChat.jsx"), "utf8");
+  const catalogUrl = pathToFileURL(path.join(FRONTEND, "i18n", "catalog.mjs")).href;
+  const { phraseFor } = await import(catalogUrl);
+  assert.equal(phraseFor("fr", "Completed"), "Terminée");
+  assert.equal(phraseFor("fr", "Stopped"), "Arrêtée");
+  assert.match(chat, /tr\("Completed"\)/, "a finished answer says so");
+  assert.match(chat, /tr\("Stopped"\)/, "a stopped answer says so in the chosen language");
+  assert.match(chat, /\["starting", "running", "done", "cancelled"\]\.includes\(job\.status\)/, "a stopped server job is checked on return");
+  assert.match(chat, /job\.status === "cancelled"/, "a stopped server job is restored");
+  assert.match(chat, /serverStats: \{\s*\.\.\.\(job\.generationStats \|\| \{\}\), status: "stopped" \}/, "the restored answer keeps the stopped state");
+});

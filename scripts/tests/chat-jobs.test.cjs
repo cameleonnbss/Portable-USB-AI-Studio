@@ -117,6 +117,41 @@ test("cancel stops the job and keeps the partial text", async () => {
   assert.equal(saved.length, 0, "a cancelled answer is not saved by the job");
 });
 
+test("a returning tab finds a stopped job with its frozen text and stopped state", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const saved = [];
+  let clock = 1000;
+  const manager = createChatJobManager({
+    generate: async (_payload, callbacks) => {
+      callbacks.onDelta("Frozen", "Frozen");
+      await gate;
+      callbacks.onDelta(" late", "Frozen late");
+      return { content: "Frozen late" };
+    },
+    saveConversation: (item) => item,
+    savePartial: (item) => { saved.push(JSON.parse(JSON.stringify(item))); return item; },
+    now: () => clock,
+    partialIntervalMs: 10000,
+  });
+  const started = manager.start({ conversationId: "chat_return", conversation: { id: "chat_return", messages: [{ role: "user", content: "Go" }] }, messages: [{ role: "user", content: "Go" }] });
+  await waitFor(() => manager.get(started.id)?.content === "Frozen");
+  clock += 400;
+  manager.cancel(started.id);
+  const restored = manager.findByConversation("chat_return");
+  assert.equal(restored.id, started.id);
+  assert.equal(restored.status, "cancelled");
+  assert.equal(restored.content, "Frozen");
+  assert.equal(restored.generationStats.status, "stopped");
+  assert.equal(restored.generationStats.tokens, 1);
+  assert.equal(restored.firstTokenMs, 0);
+  assert.equal(saved.length, 1, "the frozen partial is on disk before the tab returns");
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(manager.findByConversation("chat_return").content, "Frozen");
+  assert.equal(saved.length, 1, "later tokens never change the stopped answer");
+});
+
 test("Stop freezes the text already received on disk before it returns", async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });

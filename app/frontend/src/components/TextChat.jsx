@@ -873,7 +873,7 @@ function TextChat({
       } catch (_) {
         return;
       }
-      if (cancelled || !job || !["starting", "running", "done"].includes(job.status)) return;
+      if (cancelled || !job || !["starting", "running", "done", "cancelled"].includes(job.status)) return;
 
       const convId = activeConversationId;
       const stored = conversations.find((conversation) => conversation.id === convId)?.messages || messages;
@@ -892,6 +892,30 @@ function TextChat({
           content: processed.content,
           reasoning: processed.reasoning,
           generationStats: { ...(job.generationStats || {}), status: "complete" },
+          webSources: job.webSources || [],
+        }];
+        setMessages(finalMessages);
+        saveChatState(convId, finalMessages, conversationModel);
+        return;
+      }
+
+      if (job.status === "cancelled") {
+        // The answer was stopped on the server while this tab was closed.
+        // Restore the frozen text with its stopped state instead of dropping it.
+        const processed = processMessageContent(job.content || "", job.reasoning || "", deepThinkEnabled);
+        recoveredJobRef.current = { id: convId, content: processed.content };
+        const generationStats = finalizeGenerationStats({
+          serverStats: { ...(job.generationStats || {}), status: "stopped" },
+          fallbackTokens: job.tokens,
+          fallbackFirstTokenMs: job.firstTokenMs,
+          elapsedSeconds: job.generationStats?.seconds || 0,
+        });
+        const finalMessages = [...baseMessages, {
+          role: "assistant",
+          content: processed.content || "Stopped before the model sent any text.",
+          reasoning: processed.reasoning,
+          stopped: true,
+          generationStats,
           webSources: job.webSources || [],
         }];
         setMessages(finalMessages);
@@ -3125,11 +3149,11 @@ function TextChat({
                           ) : message.generationStats.status === "streaming" ? (
                             <><span style={{ opacity: 0.7 }}>⚡</span> {Number(message.generationStats.tokensPerSecond || 0).toFixed(1)} tok/s{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}{Number(message.generationStats.seconds) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>}</>
                           ) : message.generationStats.status === "stopped" ? (
-                            <>Stopped <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}</>
+                            <>{tr("Stopped")} <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}</>
                           ) : message.generationStats.status === "error" ? (
                             <>Incomplete <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens</>
                           ) : (
-                            <>{message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>} <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>
+                            <>{tr("Completed")} <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>} <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>
                           )}
                           </div>
                         </>

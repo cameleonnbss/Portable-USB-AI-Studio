@@ -1503,6 +1503,8 @@ const PHRASES = {
     "Benchmarking…": "Test en cours…",
     "Run benchmark": "Lancer le banc d’essai",
     "First token": "Premier token",
+    "Completed": "Terminée",
+    "Stopped": "Arrêtée",
     "Status": "État",
     "Done": "Terminé",
     "Failed": "Échec",
