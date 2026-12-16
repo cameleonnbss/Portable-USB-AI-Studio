@@ -1475,6 +1475,52 @@ body {
   resize: none;
 }
 
+.chat-composer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  padding: 1px 4px 0;
+  font-size: 0.68rem;
+  color: var(--md-sys-color-outline);
+}
+
+.chat-composer-token-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chat-composer-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 45%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-sys-color-outline);
+  font: inherit;
+  font-size: 0.66rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.chat-composer-clear-btn:hover {
+  color: var(--md-sys-color-primary);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+}
+
+.chat-composer-clear-btn kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 0.6rem;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.8;
+}
+
 .chat-composer-toolbar {
   display: flex;
   align-items: center;

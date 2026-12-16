@@ -27,8 +27,8 @@ export const SHORTCUTS = [
     id: "stop",
     keys: "Escape",
     macKeys: "Escape",
-    label: "Stop the generation",
-    description: "Stops the running answer and keeps the text already written.",
+    label: "Stop the generation or clear the field",
+    description: "Stops the running answer and keeps the text already written. When nothing is running, clears the text box.",
   },
   {
     id: "search",

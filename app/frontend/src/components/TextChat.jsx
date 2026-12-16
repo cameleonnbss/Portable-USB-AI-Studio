@@ -36,6 +36,7 @@ import { buildStreamingStats, finalizeGenerationStats, formatDurationMs, formatG
 import { buildConversationClipboard, buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
+import { composerClearVisible, composerEscapeAction } from "../utils/composerInput.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
 import { messageWindowStart } from "../utils/conversationSearch.mjs";
 import { buildReplyContext, buildReplyPromptContext } from "../utils/conversationReply.mjs";
@@ -1275,11 +1276,12 @@ function TextChat({
       else if (showModelMenu) { setShowModelMenu(false); closed = true; }
       else if (showStats) { setShowStats(false); closed = true; }
       else if (editingIndex !== null) { cancelEditMessage(); closed = true; }
+      else if (composerEscapeAction({ draft: input, busy: isBusy, editing: editingIndex !== null }) === "clear") { setInput(""); closed = true; }
       if (closed) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [compareState, showModelCompare, guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex]);
+  }, [compareState, showModelCompare, guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex, input, isBusy]);
 
   // The comparison dialog owns Escape and starts with focus inside it.
   useEffect(() => {
@@ -1351,6 +1353,13 @@ function TextChat({
   const cancelEditMessage = () => {
     setEditingIndex(null);
     setInput("");
+  };
+
+  const clearComposer = () => {
+    if (isBusy) return;
+    if (editingIndex !== null) cancelEditMessage();
+    else setInput("");
+    setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
   const handleContinueInterrupted = (index) => {
@@ -3640,6 +3649,15 @@ function TextChat({
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.nativeEvent?.isComposing) return;
+                  if (event.key === "Escape") {
+                    const action = composerEscapeAction({ draft: input, busy: isBusy, editing: editingIndex !== null });
+                    if (action === "clear" || action === "edit-cancel") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      clearComposer();
+                    }
+                    return;
+                  }
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     handleSend();
@@ -3649,6 +3667,23 @@ function TextChat({
                 disabled={isBusy}
                 rows={1}
               />
+            </div>
+
+            <div className="chat-composer-meta">
+              <span className="chat-composer-token-count" title={tr("Estimated from the current draft and its files. About 4 characters per token.")}>
+                ≈ {draftMessageTokens.toLocaleString()} {tr("tokens")}
+              </span>
+              {composerClearVisible({ draft: input, busy: isBusy }) && (
+                <button
+                  type="button"
+                  className="chat-composer-clear-btn"
+                  onClick={clearComposer}
+                  title={tr("Clear the field (Esc)")}
+                  aria-label={tr("Clear the field")}
+                >
+                  <X size={12} /> <span>{tr("Clear")}</span> <kbd>Esc</kbd>
+                </button>
+              )}
             </div>
 
             <div className="chat-composer-toolbar">
@@ -3766,7 +3801,7 @@ function TextChat({
             </div>
           </div>
           <div className="chat-composer-hint" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "6px", fontSize: "0.67rem", color: "var(--md-sys-color-outline)", paddingTop: "5px" }}>
-            <span>Enter sends · Shift+Enter new line · Ctrl+K search · Esc stops · Files: max {ATTACHMENT_LIMITS.maxFiles} · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} each · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total</span>
+            <span>Enter sends · Shift+Enter new line · Ctrl+K search · Esc stops or clears the draft · Files: max {ATTACHMENT_LIMITS.maxFiles} · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxFileBytes)} each · {formatAttachmentBytes(ATTACHMENT_LIMITS.maxTotalBytes)} total</span>
             {status.ready && (
               <span
                 style={{ fontWeight: 700, color: draftOverContext ? "var(--md-sys-color-error)" : contextNearlyFull ? "#b26a00" : "var(--md-sys-color-outline)" }}
