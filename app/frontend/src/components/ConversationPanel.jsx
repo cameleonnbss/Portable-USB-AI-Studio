@@ -334,6 +334,7 @@ export default function ConversationPanel({
     if (!importPreview || !importPreview.ok) return;
     const conversation = importPreview.conversation;
     setImportPreview(null);
+    onClose?.();
     onImport?.(conversation);
   };
 

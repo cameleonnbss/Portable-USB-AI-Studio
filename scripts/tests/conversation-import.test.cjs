@@ -169,6 +169,7 @@ test("the conversation drawer previews an imported Markdown file before validati
   assert.match(panel, /Preview before import/);
   assert.match(panel, /Import the conversation/);
   assert.match(panel, /onImport\?\.\(/);
+  assert.match(panel, /setImportPreview\(null\);\s*onClose\?\.\(\);\s*onImport\?\.\(conversation\);/);
   assert.match(chat, /onImport=\{/);
   assert.match(chat, /saveConversationState\(id,/, "the imported conversation is saved as a new thread");
   assert.match(catalog, /"Preview before import":/);
