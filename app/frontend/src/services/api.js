@@ -323,6 +323,12 @@ export async function saveUiSettings(settings) {
   return data.settings || {};
 }
 
+export async function resetUiSettings() {
+  const res = await fetch("/api/settings/reset", { method: "POST" });
+  const data = await readJsonResponse(res, "The local server returned invalid settings data.");
+  return data.settings || {};
+}
+
 export async function getStudioFolders() {
   const res = await fetch("/api/settings/folders");
   return await readJsonResponse(res, "The local server returned invalid folder settings.");

@@ -42,7 +42,7 @@ import {
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, stopLlm, startLlm, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
 import { runShortcut, themeShortcutTarget } from "./utils/shortcuts.mjs";
 import { nextRetryDelay } from "./utils/serverWatch.mjs";
-import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
+import { collectUiSettings, applyUiSettings, PREFERRED_MODEL_KEY, WORK_FOLDER_KEY } from "./utils/uiSettings.mjs";
 import { consumeProfileReset, isProfileSwitchPending } from "./utils/profileStorage.mjs";
 import {
   loadChatStore,
@@ -437,6 +437,28 @@ function App() {
     return saved ? Number(saved) : 16;
   });
 
+  // Saved choices restored on the next opening in this browser or another one.
+  const [preferredModel, setPreferredModel] = useState(() => {
+    try { return localStorage.getItem(PREFERRED_MODEL_KEY) || ""; } catch (_) { return ""; }
+  });
+  const [workFolder, setWorkFolder] = useState(() => {
+    try { return localStorage.getItem(WORK_FOLDER_KEY) || ""; } catch (_) { return ""; }
+  });
+
+  useEffect(() => {
+    try {
+      if (preferredModel) localStorage.setItem(PREFERRED_MODEL_KEY, preferredModel);
+      else localStorage.removeItem(PREFERRED_MODEL_KEY);
+    } catch (_) {}
+  }, [preferredModel]);
+
+  useEffect(() => {
+    try {
+      if (workFolder) localStorage.setItem(WORK_FOLDER_KEY, workFolder);
+      else localStorage.removeItem(WORK_FOLDER_KEY);
+    } catch (_) {}
+  }, [workFolder]);
+
   useEffect(() => {
     document.documentElement.style.setProperty("--app-font-size", `${fontSize}px`);
     localStorage.setItem("fontSize", String(fontSize));
@@ -455,6 +477,8 @@ function App() {
         if (settings.sidebarVisible !== undefined) setSidebarVisible(settings.sidebarVisible === true);
         if (settings.language) setLanguage(settings.language);
         if (settings.textSettings) setTextSettings((prev) => ({ ...prev, ...settings.textSettings }));
+        if (typeof settings.preferredModel === "string") setPreferredModel(settings.preferredModel);
+        if (typeof settings.workFolder === "string") setWorkFolder(settings.workFolder);
         if (settings.speechSettings) setSpeechSettings((prev) => ({ ...prev, ...settings.speechSettings }));
         if (settings.ttsSettings) setTtsSettings((prev) => ({ ...prev, ...settings.ttsSettings }));
         setFirstStepsDismissed(settings.firstStepsDismissed === true);
@@ -472,11 +496,11 @@ function App() {
       // The server already serves the new profile: an old debounced write
       // must not put this user's settings into it.
       if (isProfileSwitchPending()) return;
-      saveUiSettings({ ...collectUiSettings(), firstStepsDismissed })
+      saveUiSettings({ ...collectUiSettings(), preferredModel, workFolder, firstStepsDismissed })
         .catch((err) => console.warn("Could not save interface settings:", err));
     }, 900);
     return () => clearTimeout(timer);
-  }, [uiSettingsReady, theme, fontSize, sidebarVisible, language, textSettings, speechSettings, ttsSettings, firstStepsDismissed]);
+  }, [uiSettingsReady, theme, fontSize, sidebarVisible, language, textSettings, speechSettings, ttsSettings, preferredModel, workFolder, firstStepsDismissed]);
 
   const dismissFirstSteps = useCallback(() => {
     setFirstStepsDismissed(true);
@@ -1400,6 +1424,8 @@ function App() {
             setConversations={setConversations}
             activeConversationId={activeConversationId}
             setActiveConversationId={setActiveConversationId}
+            preferredModel={preferredModel}
+            onPreferredModelChange={setPreferredModel}
             searchSignal={chatSearchSignal}
             newChatSignal={newChatSignal}
             exportSignal={exportSignal}
@@ -1495,7 +1521,7 @@ function App() {
         )}
 
         <div style={{ display: activeTab === "code" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
-          <CodeAgent showAlert={showAlert} setActiveTab={setActiveTab} />
+          <CodeAgent showAlert={showAlert} setActiveTab={setActiveTab} workFolder={workFolder} onWorkFolderChange={setWorkFolder} />
         </div>
 
         {plugins?.studioControl?.enabled !== false && (
@@ -1538,6 +1564,10 @@ function App() {
             setTheme={setTheme}
             fontSize={fontSize}
             setFontSize={setFontSize}
+            preferredModel={preferredModel}
+            setPreferredModel={setPreferredModel}
+            workFolder={workFolder}
+            setWorkFolder={setWorkFolder}
             language={language}
           />
         </div>

@@ -16,6 +16,8 @@ export const TEXT_SETTINGS_KEY = "textSettings";
 export const SPEECH_SETTINGS_KEY = "speechSettings";
 export const TTS_SETTINGS_KEY = "ttsSettings";
 export const FIRST_STEPS_KEY = "studio.firstSteps.dismissed";
+export const PREFERRED_MODEL_KEY = "selectedLlmModel";
+export const WORK_FOLDER_KEY = "codeAgentWorkspace";
 
 function storageOf(storage) {
   if (storage) return storage;
@@ -57,6 +59,10 @@ export function collectUiSettings(storage = null) {
   if (Number.isFinite(fontSize) && fontSize > 0) snapshot.fontSize = fontSize;
   const sidebarVisible = readText(store, SIDEBAR_KEY);
   if (sidebarVisible === "true" || sidebarVisible === "false") snapshot.sidebarVisible = sidebarVisible === "true";
+  const preferredModel = readText(store, PREFERRED_MODEL_KEY);
+  if (preferredModel) snapshot.preferredModel = preferredModel;
+  const workFolder = readText(store, WORK_FOLDER_KEY);
+  if (workFolder) snapshot.workFolder = workFolder;
   const textSettings = readJson(store, TEXT_SETTINGS_KEY);
   if (textSettings && typeof textSettings === "object") snapshot.textSettings = textSettings;
   const speechSettings = readJson(store, SPEECH_SETTINGS_KEY);
@@ -98,6 +104,8 @@ export function applyUiSettings(settings = {}, storage = null) {
   if (typeof settings.language === "string") writeText(LANGUAGE_KEY, settings.language);
   if (settings.fontSize !== undefined) writeText(FONT_SIZE_KEY, settings.fontSize);
   if (typeof settings.sidebarVisible === "boolean") writeText(SIDEBAR_KEY, settings.sidebarVisible);
+  if (typeof settings.preferredModel === "string") writeText(PREFERRED_MODEL_KEY, settings.preferredModel);
+  if (typeof settings.workFolder === "string") writeText(WORK_FOLDER_KEY, settings.workFolder);
   writeJson(TEXT_SETTINGS_KEY, settings.textSettings);
   writeJson(SPEECH_SETTINGS_KEY, settings.speechSettings);
   writeJson(TTS_SETTINGS_KEY, settings.ttsSettings);

@@ -11,7 +11,7 @@ import {
   Monitor, HardDrive, MemoryStick, Thermometer, Hash, Layers,
   ChevronRight, Box, Wand2, Lightbulb, RotateCcw, Check, Palette, Volume2,
   DownloadCloud, RefreshCw, Archive, Upload, FileArchive, DatabaseBackup, ShieldCheck, Globe, Wifi,
-  Users, UserPlus, Pencil, Trash2, UserCheck
+  Users, UserPlus, Pencil, Trash2, UserCheck, FolderOpen
 } from "lucide-react";
 import {
   stopServer,
@@ -49,6 +49,7 @@ import {
   saveStudioFolders,
   getMeasurementHistory,
   saveUiSettings,
+  resetUiSettings,
 } from "../services/api";
 import { THEMES } from "../themes";
 import { applyUiSettings, collectUiSettings } from "../utils/uiSettings.mjs";
@@ -278,6 +279,10 @@ function Settings({
   setTheme,
   fontSize,
   setFontSize,
+  preferredModel = "",
+  setPreferredModel,
+  workFolder = "",
+  setWorkFolder,
   language = "en",
 }) {
   const [llmStatus, setLlmStatus] = useState({ ready: false, settings: {} });
@@ -339,6 +344,49 @@ function Settings({
       setCentralBusy(false);
     }
   };
+  const handleResetSavedSettings = async () => {
+    if (centralBusy) return;
+    const ok = await showConfirm({
+      title: tr("Reset all settings?"),
+      message: tr("Theme, preferred model, context size and work folder go back to their defaults. Other settings are kept."),
+      confirmLabel: tr("Reset"),
+      cancelLabel: tr("Cancel"),
+      danger: true,
+    });
+    if (!ok) return;
+    setCentralBusy(true);
+    try {
+      await resetUiSettings();
+      const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light";
+      try {
+        localStorage.removeItem("theme");
+        localStorage.removeItem("selectedLlmModel");
+        localStorage.removeItem("codeAgentWorkspace");
+      } catch (_) {}
+      setTheme?.(systemTheme);
+      setPreferredModel?.("");
+      setWorkFolder?.("");
+      const nextTextSettings = { ...(textSettings || {}), contextSize: 0 };
+      setTextSettings?.(nextTextSettings);
+      window.dispatchEvent(new CustomEvent("studio:settings-reset"));
+      await saveUiSettings({
+        ...collectUiSettings(),
+        theme: systemTheme,
+        preferredModel: "",
+        workFolder: "",
+        textSettings: nextTextSettings,
+      });
+      await showAlert({
+        title: tr("Settings reset"),
+        message: tr("Theme, preferred model, context size and work folder are back to their defaults."),
+      });
+    } catch (err) {
+      await showAlert({ title: tr("Reset failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setCentralBusy(false);
+    }
+  };
+
   const [backendDownload, setBackendDownload] = useState({
     active: false,
     backendId: "",
@@ -3046,7 +3094,7 @@ function Settings({
         id="central-settings"
         icon={HardDrive}
         title={tr("Central settings")}
-        subtitle={tr("Models folder, export folder, language and theme — saved in app/config/ui-settings.json")}
+        subtitle={tr("Models folder, export folder, work folder, language and theme — saved in app/config/ui-settings.json")}
         defaultExpanded
       >
         <div className="settings-subsection" style={{ display: "grid", gap: "18px", minWidth: 0 }}>
@@ -3086,6 +3134,29 @@ function Settings({
             </span>
           </div>
 
+          <div style={{ minWidth: 0 }}>
+            <label className="settings-subsection-title" htmlFor="central-work-folder" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <FolderOpen size={16} /> {tr("Work folder")}
+            </label>
+            <input
+              id="central-work-folder"
+              className="chat-settings-input"
+              style={{ width: "100%", minWidth: 0, marginTop: "8px", boxSizing: "border-box" }}
+              value={workFolder || ""}
+              onChange={(event) => setWorkFolder?.(event.target.value)}
+              placeholder={tr("Studio folder (default)")}
+              spellCheck={false}
+            />
+            <span className="settings-option-desc" style={{ display: "block", marginTop: "6px", overflowWrap: "anywhere", wordBreak: "break-all" }}>
+              {tr("Folder the Code Agent reads and edits. Blank uses the studio folder.")}
+            </span>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "center" }}>
+            <span className="settings-option-desc"><b>{tr("Preferred model")}:</b> {preferredModel || tr("None (first model)")}</span>
+            <span className="settings-option-desc"><b>{tr("Context size")}:</b> {Number(textSettings?.contextSize) > 0 ? textSettings.contextSize : tr("Automatic")}</span>
+          </div>
+
           <div style={{ display: "flex", flexWrap: "wrap", gap: "14px" }}>
             <label style={{ display: "grid", gap: "6px", minWidth: "180px" }}>
               <span className="settings-option-label"><Globe size={14} /> {translate("settings.language")}</span>
@@ -3115,6 +3186,15 @@ function Settings({
               disabled={centralBusy}
             >
               <RotateCcw size={14} /> {tr("Use defaults")}
+            </button>
+            <button
+              type="button"
+              className="m3-btn m3-btn-outlined"
+              onClick={handleResetSavedSettings}
+              disabled={centralBusy}
+              title={tr("Theme, preferred model, context size and work folder go back to their defaults.")}
+            >
+              <RotateCcw size={14} /> {tr("Reset all settings")}
             </button>
             <span className="settings-option-desc">{tr("A relative path moves with the USB folder.")}</span>
           </div>

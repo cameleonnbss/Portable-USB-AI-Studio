@@ -14503,6 +14503,15 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       return json(res, 500, { ok: false, error: `Could not save your settings. ${err.message || err}` });
     }
   }
+  if (req.url === "/api/settings/reset" && req.method === "POST") {
+    try {
+      const settings = uiSettingsStore.resetUiSettingsAt(requestProfile.configDir);
+      return json(res, 200, { ok: true, settings });
+    } catch (err) {
+      console.error("  [api] Failed to reset UI settings:", err);
+      return json(res, 500, { ok: false, error: `Could not reset your settings. ${err.message || err}` });
+    }
+  }
 
   // GET /api/backup/info — what a backup would contain, per scope
   if (req.url === "/api/backup/info" && req.method === "GET") {

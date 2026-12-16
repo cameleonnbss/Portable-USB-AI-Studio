@@ -297,6 +297,8 @@ function TextChat({
   searchSignal = 0,
   newChatSignal = 0,
   exportSignal = 0,
+  preferredModel = "",
+  onPreferredModelChange = null,
   plugins = null
 }) {
   // Subscribes to the interface language, so these labels switch instantly.
@@ -305,7 +307,10 @@ function TextChat({
 
   const [models, setModels] = useState([]);
   const [status, setStatus] = useState({ ready: false, running: false, settings: {} });
-  const [selectedModel, setSelectedModel] = useState("");
+  const [selectedModel, setSelectedModel] = useState(() => {
+    if (preferredModel) return preferredModel;
+    try { return localStorage.getItem("selectedLlmModel") || ""; } catch (_) { return ""; }
+  });
   const [cloud, setCloud] = useState(readCloudConfig);
   const [cloudKey, setCloudKey] = useState(() => {
     try { return sessionStorage.getItem("studio.cloud.key") || ""; } catch (_) { return ""; }
@@ -1149,6 +1154,26 @@ function TextChat({
     }
   }, [status.modelsAvailable, refresh]);
 
+  // A preferred model restored from app/config/ui-settings.json becomes the
+  // selected choice as soon as the model list is known.
+  useEffect(() => {
+    if (!preferredModel || status.ready) return;
+    if (models.some((model) => model.filename === preferredModel)) {
+      setSelectedModel((current) => (current === preferredModel ? current : preferredModel));
+    }
+  }, [preferredModel, models, status.ready]);
+
+  // The reset button clears the saved model choice. Keep a loaded model
+  // active, otherwise go back to no selection until the next model pick.
+  useEffect(() => {
+    const onReset = () => {
+      try { localStorage.removeItem("selectedLlmModel"); } catch (_) {}
+      setSelectedModel(status.ready && status.settings?.model ? status.settings.model : "");
+    };
+    window.addEventListener("studio:settings-reset", onReset);
+    return () => window.removeEventListener("studio:settings-reset", onReset);
+  }, [status.ready, status.settings?.model]);
+
   useEffect(() => {
     refresh().catch(() => {});
     const timer = setInterval(() => {
@@ -1539,6 +1564,7 @@ function TextChat({
 
     setSelectedModel(filename);
     localStorage.setItem("selectedLlmModel", filename);
+    onPreferredModelChange?.(filename);
     // The model belongs to this conversation now, so the next answer names it.
     applyChatSettings({ model: filename }, { persist: Boolean(activeConversationId) });
     setIsBusy(true);
@@ -1582,7 +1608,10 @@ function TextChat({
           // choice is refused.
           const keepModel = status.settings?.model || "";
           setSelectedModel(keepModel);
-          if (keepModel) localStorage.setItem("selectedLlmModel", keepModel);
+          if (keepModel) {
+            localStorage.setItem("selectedLlmModel", keepModel);
+            onPreferredModelChange?.(keepModel);
+          }
           const openModels = await showConfirm({
             title: "Model File Damaged",
             message: err.message,

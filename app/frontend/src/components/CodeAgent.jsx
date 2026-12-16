@@ -220,9 +220,14 @@ function ExecutionPanel({ messages, running }) {
   );
 }
 
-function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {} }) {
+function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {}, workFolder = null, onWorkFolderChange = null }) {
   const [info, setInfo] = useState(null);
-  const [workspace, setWorkspace] = useState("");
+  const [workspaceState, setWorkspaceState] = useState(() => workFolder || "");
+  const workspace = workFolder !== null && workFolder !== undefined ? workFolder : workspaceState;
+  const setWorkspace = useCallback((value) => {
+    if (typeof onWorkFolderChange === "function") onWorkFolderChange(value);
+    else setWorkspaceState(value);
+  }, [onWorkFolderChange]);
   const [autoApprove, setAutoApprove] = useState(false);
   const [reviewChanges, setReviewChanges] = useState(true);
   const [session, setSession] = useState(null);

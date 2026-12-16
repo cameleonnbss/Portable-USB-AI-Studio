@@ -103,6 +103,8 @@ function sanitizeUiSettings(value = {}) {
   if (source.fontSize !== undefined) saved.fontSize = clampNumber(source.fontSize, 12, 24, 16);
   if (typeof source.modelsFolder === "string") saved.modelsFolder = cleanFolder(source.modelsFolder);
   if (typeof source.exportFolder === "string") saved.exportFolder = cleanFolder(source.exportFolder);
+  if (typeof source.preferredModel === "string") saved.preferredModel = source.preferredModel.replace(/\0/g, "").trim().slice(0, 260);
+  if (typeof source.workFolder === "string") saved.workFolder = cleanFolder(source.workFolder);
   if (typeof source.sidebarVisible === "boolean") saved.sidebarVisible = source.sidebarVisible;
   if (source.firstStepsDismissed !== undefined) saved.firstStepsDismissed = source.firstStepsDismissed === true;
   const textSettings = sanitizeTextSettings(source.textSettings);
@@ -163,6 +165,34 @@ function writeUiSettings(projectRoot, patch = {}) {
   return writeUiSettingsAt(path.join(projectRoot, "app", "config"), patch);
 }
 
+/**
+ * Put the four saved choices back to their defaults: theme, preferred model,
+ * context size and work folder. Other settings stay as they are.
+ */
+function resetUiSettingsAt(configDir) {
+  const current = readUiSettingsAt(configDir);
+  const next = { ...current };
+  delete next.savedAt;
+  delete next.theme;
+  delete next.preferredModel;
+  delete next.workFolder;
+  if (next.textSettings) {
+    const textSettings = { ...next.textSettings };
+    delete textSettings.contextSize;
+    if (Object.keys(textSettings).length > 0) next.textSettings = textSettings;
+    else delete next.textSettings;
+  }
+  const previousStamp = Date.parse(current.savedAt || "") || 0;
+  next.savedAt = new Date(Math.max(Date.now(), previousStamp + 1)).toISOString();
+  const serialized = JSON.stringify(next, null, 2);
+  const filePath = settingsPathInConfigDir(configDir);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const temp = `${filePath}.save-tmp`;
+  fs.writeFileSync(temp, serialized, "utf8");
+  fs.renameSync(temp, filePath);
+  return readUiSettingsAt(configDir);
+}
+
 function applyUiSettingsFile(projectRoot, input, options = {}) {
   let parsed;
   try {
@@ -186,6 +216,7 @@ module.exports = {
   readUiSettingsAt,
   writeUiSettings,
   writeUiSettingsAt,
+  resetUiSettingsAt,
   applyUiSettingsFile,
   settingsPath,
 };
