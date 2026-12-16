@@ -8256,7 +8256,10 @@ function getChatConversationPath(id, chatHistoryDir = CHAT_HISTORY) {
 function storageWriteError(err, what) {
   if (!err) return err;
   if (["ENOSPC", "EROFS", "EIO", "ENODEV", "ENOENT", "EBUSY"].includes(err.code)) {
-    const next = new Error(`Could not save the ${what} on the USB key (${err.code}). The previous copy is still intact. Check that the key is plugged in and has free space, then try again.`);
+    const message = err.code === "ENOSPC"
+      ? `The disk is full. Could not save the ${what} on the USB key. The previous copy is still intact. Free space on the key, then try again.`
+      : `Could not save the ${what} on the USB key (${err.code}). The previous copy is still intact. Check that the key is plugged in and has free space, then try again.`;
+    const next = new Error(message);
     next.code = err.code;
     next.statusCode = err.code === "ENOSPC" ? 507 : 503;
     return next;

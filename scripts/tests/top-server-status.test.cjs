@@ -24,7 +24,7 @@ test("the top bar shows the local server state, port and loaded model", () => {
   assert.match(bar, /llmStatus\?\.model/);
   assert.match(bar, /tr\("Local server"\)/);
   assert.match(bar, /tr\("Running"\)/);
-  assert.match(bar, /tr\("Stopped"\)/);
+  assert.match(bar, /tr\("Server stopped"\)/);
   assert.match(bar, /local-server-port/);
   assert.match(bar, /local-server-state/);
 });

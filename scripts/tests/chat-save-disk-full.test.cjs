@@ -121,6 +121,7 @@ test("a full disk keeps the previous answer and returns a clear 507", async (t) 
     const second = await request("POST", "/api/llm/save-conversation", { conversation: large });
     assert.equal(second.status, 507, second.raw);
     assert.equal(second.data.code, "ENOSPC");
+    assert.match(second.data.error, /disk is full/i);
     assert.match(second.data.error, /free space/i);
     assert.match(second.data.error, /previous copy is still intact/i);
 

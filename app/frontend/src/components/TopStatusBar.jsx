@@ -75,7 +75,7 @@ function TopStatusBar({
         ? tr("Engine error")
         : llmReady
           ? tr("Running")
-          : tr("Stopped");
+          : tr("Server stopped");
 
   const getStatusClass = () => {
     if (engineState === "generating") return "status-indicator generating";

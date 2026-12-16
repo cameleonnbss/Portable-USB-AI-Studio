@@ -2853,7 +2853,9 @@ function TextChat({
             <AlertTriangle size={17} />
             <div>
               <strong>{tr("The answer is not saved on the key")}</strong>
-              <span>{saveError.message || tr("The disk is full. Free space on the USB key, then try again.")}</span>
+              <span>{saveError.code === "ENOSPC"
+                ? tr("The disk is full. The previous copy is intact. Free space on the USB key, then try again.")
+                : (saveError.message || tr("The disk is full. Free space on the USB key, then try again."))}</span>
               <span>{tr("Your text stays on screen. Nothing already written is lost.")}</span>
             </div>
             <div className="chat-save-error-actions">
