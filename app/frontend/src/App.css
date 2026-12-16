@@ -7406,3 +7406,24 @@ html[data-theme="dark-originos"] .nav-item.active {
 .chat-conversations-model-filter select {
   direction: ltr;
 }
+
+/* Keep the top bar chips whole: the health chip takes its room from the model name. */
+.telemetry-group .telemetry-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.top-status-bar .health-chip {
+  padding: 5px 9px;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 1360px) {
+  .top-status-bar {
+    padding: 0 16px;
+  }
+
+  .top-status-bar .engine-model-name {
+    max-width: 115px;
+  }
+}
