@@ -4,6 +4,68 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.85.0] — 2026-12-16
+
+### Tablet checks, messages search, shortcuts, GGUF from the key, saved choices and 30-day cleanup
+
+- **Tablet captures at 834×1112 and 1280×800 with automatic overflow checks.**
+  Twenty real captures in `shots/` (`185-chat-*`, `185-conversations-*`,
+  `185-search-*`, `185-jump-*`, `185-compare-*`, `185-interrupted-*`,
+  `185-settings-*`, `185-shortcuts-*`, `185-models-*`, `185-browse-*`)
+  cover 10 screens in each viewport, in French with Material 3 Expressive.
+  The script checks every visible box, the document width and clipped text
+  automatically: **0 overflow, 0 page error**. It found one real break: at
+  834 px the top bar server status was wider than its space and slid under
+  the telemetry chips. Tablet widths now hide the secondary labels so
+  **Arrêté** and its button stay whole.
+- **Search every message with the word highlighted and a direct jump.** The
+  conversation list searches all saved messages on the server, ignores case
+  and accents, shows the passage around the match with `<mark>`, and opens
+  the conversation at that message with a visible outline. A real browser run
+  pressed **Ctrl+K**, found **hash** in *Recette locale*, and landed on the
+  answer containing `hash SHA-256` with the message highlighted.
+- **Keyboard shortcuts and the small help sheet.** The help window lists all
+  11 keys: **Enter** sends, **Shift+Enter** adds a new line, **Escape** stops
+  the reply, **Ctrl+K** searches, **Ctrl+Shift+K** opens the palette, plus new
+  chat, export, sidebar, theme, Jarvis and the sheet itself. Real browser
+  checks: **Shift+Enter** kept `ligne une\nligne deux` in the draft without
+  sending, **Ctrl+K** focused the search field, **Ctrl+/** opened the sheet
+  with 11 rows and **Escape** closed it. The key handlers and the sheet read
+  the same list (11 tests in `shortcuts.test.cjs` and the UI tests).
+- **Pick a GGUF already on the key, without downloading it.** **Model Manager →
+  Import a GGUF already on this disk** has a **Browse this key** button. The
+  dialog lists only folders and `.gguf` files inside the key or its mounted
+  volumes, starts on the key, and refuses any path outside it. Picking a file
+  runs the real checks before any copy. A broken file gets the clear French
+  message **« Ce fichier n’est pas un modèle GGUF : son en-tête est absent. »**;
+  an unreadable file returns `IMPORT_PATH_UNREADABLE` **« This file cannot be
+  read. Check its permissions. »** (shown in French in the UI). A real browser
+  import copied a 368.5 MB file from the key, hashed the source before the
+  copy, hashed the written bytes again, matched both, and wrote
+  `hashVerified: true` with SHA-256
+  `48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201`.
+  A byte change during the copy is refused and the partial file is removed.
+- **Theme, preferred model, context size and work folder stay saved.**
+  `app/config/ui-settings.json` now keeps `preferredModel` and `workFolder`
+  with the theme and `textSettings.contextSize`. Settings has a **Work folder**
+  field for the Code Agent and a **Reset all settings** button with
+  confirmation. Real browser check: changed to dark theme, Qwen2.5 0.5B,
+  2,048-token context and a new work folder, stopped and restarted the server,
+  opened a fresh browser with empty `localStorage`: all four came back. After
+  **Tout remettre par défaut** the API showed an empty preferred model, an
+  empty work folder, context `0` and the system theme; the page showed
+  **Aucun (premier modèle)** and **Automatique**.
+- **Delete conversations older than 30 days.** The conversation list has a
+  **Delete > 30 days** button. It asks for confirmation with the exact count,
+  deletes only chats older than 30 days (recent empty chats stay), shows the
+  deleted count with **Undo**, and keeps the undo copy byte-identical. A real
+  browser run confirmed **« 2 conversations seront supprimées. 2 de plus de
+  30 jours. »**, deleted the 45-day and 120-day chats, kept the recent empty
+  chat, showed **2 conversations supprimées**, then restored both chats with
+  **Annuler**.
+- **Lint and tests.** `npm run lint` checks 280 script files and 12 JSON files
+  (OK). **758 tests pass**, 14 more than 1.84.0. The frontend build passes.
+
 ## [1.84.0] — 2026-12-16
 
 ### Phone and large-screen checks, one-file export, exact resume and local server control
