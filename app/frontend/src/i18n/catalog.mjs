@@ -1666,6 +1666,13 @@ const PHRASES = {
     "No messages were found in this Markdown file.": "Aucun message trouvé dans ce fichier Markdown.",
     "Attachments are listed in the file but their files are not imported.": "Des pièces jointes sont listées dans le fichier, mais leurs fichiers ne sont pas importés.",
     "The imported messages are empty.": "Les messages importés sont vides.",
+    "Health": "Santé",
+    "Healthy": "En santé",
+    "Model unloaded": "Modèle déchargé",
+    "Server not responding": "Serveur muet",
+    "No answer": "Aucune réponse",
+    "Response time": "Temps de réponse",
+    "Memory used": "Mémoire utilisée",
   },
   es: {
     "Offline motion renderer": "Renderizador sin modelo",

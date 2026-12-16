@@ -574,6 +574,20 @@
     display: none !important;
   }
 
+  .top-status-bar .telemetry-chip.health-chip {
+    display: inline-flex !important;
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+
+  .top-status-bar .health-chip .health-memory {
+    display: none;
+  }
+
+  .top-status-bar .health-chip.red .health-latency {
+    display: none;
+  }
+
   .top-status-bar .local-server-info {
     gap: 5px;
     overflow: hidden;

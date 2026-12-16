@@ -953,6 +953,7 @@ function App() {
     const check = async () => {
       const report = await getHealth();
       if (cancelled) return;
+      setHealth(report);
       // A report can be ok:false because an install check failed. The banner
       // is only for a server that does not answer at all.
       if (report.reachable) {
@@ -1340,6 +1341,8 @@ function App() {
           onOpenPalette={() => setPaletteOpen(true)}
           engine={engine}
           llmStatus={llmStatus}
+          health={health}
+          serverOffline={serverOffline}
           onStopLlm={handleStopLlm}
           onStartLlm={handleStartLlm}
           isLlmBusy={isLlmBusy}

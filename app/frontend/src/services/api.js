@@ -140,6 +140,9 @@ export async function createInstallReport() {
 }
 
 export async function getHealth() {
+  const now = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const startedAt = now();
+  const elapsedMs = () => Math.max(0, Math.round(now() - startedAt));
   try {
     // A dead port can leave a request pending for a long time. Give the health
     // check a deadline so the offline banner appears while the user waits.
@@ -150,12 +153,16 @@ export async function getHealth() {
     return {
       ...data,
       reachable: true,
+      latencyMs: elapsedMs(),
+      checkedAt: Date.now(),
       stale: data.build !== EXPECTED_SERVER_BUILD,
     };
   } catch (err) {
     return {
       ok: false,
       reachable: false,
+      latencyMs: null,
+      checkedAt: Date.now(),
       stale: true,
       build: "unknown",
       issues: [err.message || "Could not reach the local server."],

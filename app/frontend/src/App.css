@@ -7298,3 +7298,62 @@ html[data-theme="dark-originos"] .nav-item.active {
     padding: 12px;
   }
 }
+
+/* ─── 1.86.0 — health indicator in the top bar ────────────────── */
+.health-chip {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.health-chip.ok {
+  border-color: color-mix(in srgb, var(--md-sys-color-success) 28%, var(--border-color));
+}
+
+.health-chip.warn {
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 38%, var(--border-color));
+  color: var(--md-sys-color-primary);
+  font-weight: 700;
+}
+
+.health-chip.red {
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--md-sys-color-error) 11%, var(--md-sys-color-surface-variant));
+  color: var(--md-sys-color-error);
+  font-weight: 700;
+}
+
+.health-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--md-sys-color-success);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--md-sys-color-success) 70%, transparent);
+}
+
+.health-dot.warn {
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--md-sys-color-primary) 65%, transparent);
+}
+
+.health-dot.red {
+  width: 9px;
+  height: 9px;
+  background: var(--md-sys-color-error);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-error) 22%, transparent), 0 0 9px var(--md-sys-color-error);
+}
+
+.health-state {
+  font-weight: 750;
+}
+
+.health-latency,
+.health-memory {
+  font-variant-numeric: tabular-nums;
+}
+
+.health-chip.red .health-state {
+  color: var(--md-sys-color-error);
+}

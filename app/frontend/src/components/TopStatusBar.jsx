@@ -36,6 +36,8 @@ function TopStatusBar({
   onNavigate = null,
   engine = null,
   llmStatus = null,
+  health = null,
+  serverOffline = false,
   onStopLlm = null,
   onStartLlm = null,
   isLlmBusy = false,
@@ -64,6 +66,29 @@ function TopStatusBar({
 
   const llmReady = Boolean(llmStatus?.ready);
   const llmRunning = Boolean(llmStatus?.running || llmReady);
+  const serverMuted = Boolean(serverOffline || health?.reachable === false);
+  const healthLevel = serverMuted
+    ? "red"
+    : !llmReady
+      ? "red"
+      : engine?.state === "loading" || llmStatus?.running && !llmReady
+        ? "warn"
+        : "ok";
+  const healthLabel = serverMuted
+    ? tr("Server not responding")
+    : !llmReady
+      ? tr("Model unloaded")
+      : healthLevel === "warn"
+        ? tr("Starting")
+        : tr("Healthy");
+  const latencyMs = Number(health?.latencyMs);
+  const hasLatency = !serverMuted && health?.latencyMs !== null && health?.latencyMs !== undefined && Number.isFinite(latencyMs) && latencyMs >= 0;
+  const latencyLabel = hasLatency ? `${Math.round(latencyMs)} ms` : serverMuted ? tr("No answer") : "-- ms";
+  const ramUsed = Number(telemetry?.ram_used_gb);
+  const ramTotal = Number(telemetry?.ram_total_gb);
+  const hasRam = Number.isFinite(ramUsed) && ramUsed >= 0 && Number.isFinite(ramTotal) && ramTotal > 0;
+  const memoryLabel = hasRam ? `${ramUsed.toFixed(1)}/${ramTotal.toFixed(1)} GB` : "";
+  const healthTitle = `${tr("Health")}: ${healthLabel} · ${tr("Response time")}: ${latencyLabel}${memoryLabel ? ` · ${tr("Memory used")}: ${memoryLabel}` : ""}`;
   const llmPort = Number(llmStatus?.port) || null;
   const engineModelName = llmStatus?.model || engine?.model || activeModel || (typeof isLlmLoaded === "string" ? isLlmLoaded : "");
   const engineState = engine?.state || (llmReady ? "ready" : llmRunning ? "loading" : "idle");
@@ -223,9 +248,18 @@ function TopStatusBar({
           <span>CPU: {Number.isFinite(Number(telemetry.cpu_usage)) ? telemetry.cpu_usage : "--"}%</span>
         </div>
 
-        {/* RAM Telemetry Chip */}
-        <div className="telemetry-chip" title={tr("System Memory Usage")}>
-          <span>RAM: {formatGb(telemetry.ram_used_gb)} / {formatGb(telemetry.ram_total_gb)} GB</span>
+        {/* Health: response time, readable memory and a clear red light */}
+        <div
+          className={`telemetry-chip health-chip ${healthLevel}`}
+          role="status"
+          title={healthTitle}
+          aria-label={healthTitle}
+          data-health={healthLevel}
+        >
+          <span className={`health-dot ${healthLevel}`} aria-hidden="true" />
+          {healthLevel !== "ok" && <span className="health-state">{healthLabel}</span>}
+          <span className="health-latency">{latencyLabel}</span>
+          {hasRam && <span className="health-memory">RAM {memoryLabel}</span>}
         </div>
 
         {/* GPU VRAM Telemetry Chip */}
