@@ -790,6 +790,13 @@ export async function exportAllLlmConversations() {
   return data.export;
 }
 
+/** One Markdown file with every saved conversation, model and statistics. */
+export async function exportAllLlmConversationsMarkdown() {
+  const res = await fetch("/api/llm/export-all-markdown", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const data = await readJsonResponse(res, "The all-conversations Markdown export failed.");
+  return data.export;
+}
+
 export async function deleteLlmConversation(id) {
   const res = await fetch("/api/llm/delete-conversation", {
     method: "POST",

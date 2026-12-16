@@ -119,16 +119,19 @@ function exportedModelFor(message, conversation) {
   return "";
 }
 
-function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() } = {}) {
+function buildConversationMarkdown(conversation = {}, { exportedAt = new Date(), headingLevel = 1, includeExported = true } = {}) {
   const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+  const level = Math.max(1, Math.min(5, Number(headingLevel) || 1));
+  const heading = "#".repeat(level);
+  const roleHeading = "#".repeat(Math.min(6, level + 1));
   const lines = [
-    `# ${title}`,
+    `${heading} ${title}`,
     "",
     `- **Date:** ${conversationDate(conversation)}`,
     `- **Model used:** ${conversationModel(conversation)}`,
     `- **Messages:** ${messages.length}`,
-    `- **Exported:** ${exportTimestamp(exportedAt)}`,
+    ...(includeExported ? [`- **Exported:** ${exportTimestamp(exportedAt)}`] : []),
     "",
     "---",
     "",
@@ -137,7 +140,7 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() 
     // Keep the body exactly as stored. A global blank-line cleanup would edit
     // code blocks that intentionally contain empty lines.
     const text = messageBody(message).replace(/^\n+|\n+$/g, "");
-    lines.push(`## ${roleLabel(message?.role)}`, "");
+    lines.push(`${roleHeading} ${roleLabel(message?.role)}`, "");
     const date = isoTimestamp(message?.timestamp ?? message?.createdAt);
     if (date) lines.push(`_Date: ${date}_`, "");
     const model = String(message?.model || "").trim();
@@ -172,6 +175,28 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date() 
       lines.push("", "### Sources", "", ...sourceLines);
     }
     lines.push("");
+  }
+  return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
+}
+
+/** One Markdown file with every saved conversation, its model and its stats. */
+function buildAllConversationsMarkdown(conversations = [], { exportedAt = new Date() } = {}) {
+  const list = Array.isArray(conversations) ? conversations : [];
+  const models = [...new Set(list.map((conversation) => conversationModel(conversation)).filter((model) => model && model !== "Not recorded"))];
+  const messageCount = list.reduce((total, conversation) => total + (Array.isArray(conversation.messages) ? conversation.messages.length : 0), 0);
+  const lines = [
+    "# All conversations",
+    "",
+    `- **Exported:** ${exportTimestamp(exportedAt)}`,
+    `- **Conversations:** ${list.length}`,
+    `- **Messages:** ${messageCount}`,
+    `- **Models:** ${models.length > 0 ? models.join(", ") : "Not recorded"}`,
+    "",
+    "---",
+    "",
+  ];
+  for (const conversation of list) {
+    lines.push(buildConversationMarkdown(conversation, { exportedAt, headingLevel: 2, includeExported: false }).trimEnd(), "", "---", "");
   }
   return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
@@ -329,7 +354,25 @@ function saveAllConversationsExport(dir, conversations = [], { exportedAt = new 
   return { folder, zipPath, zipName, count: entries.length, files: entries.map((entry) => entry.name), bytes: zip.length };
 }
 
+/** Write every conversation in one Markdown file and return its bytes. */
+function saveAllConversationsMarkdownExport(dir, conversations = [], { exportedAt = new Date() } = {}) {
+  const date = exportedAt instanceof Date ? exportedAt : new Date(exportedAt);
+  const content = buildAllConversationsMarkdown(conversations, { exportedAt: date });
+  fs.mkdirSync(dir, { recursive: true });
+  const file = uniquePath(dir, conversationFilename("All conversations", date, "md"));
+  writeFileAtomic(file, content, { backup: false });
+  return {
+    format: "md",
+    filename: path.basename(file),
+    path: file,
+    bytes: Buffer.byteLength(content, "utf8"),
+    content,
+    count: Array.isArray(conversations) ? conversations.length : 0,
+  };
+}
+
 module.exports = {
+  buildAllConversationsMarkdown,
   buildConversationJson,
   buildConversationMarkdown,
   buildConversationText,
@@ -337,5 +380,6 @@ module.exports = {
   conversationFilename,
   conversationModel,
   saveAllConversationsExport,
+  saveAllConversationsMarkdownExport,
   saveConversationExport,
 };

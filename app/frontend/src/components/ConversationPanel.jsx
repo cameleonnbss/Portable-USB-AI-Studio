@@ -16,6 +16,8 @@ import {
   ArchiveRestore,
   Check,
   ChevronDown,
+  Copy,
+  Download,
   FileText,
   LoaderCircle,
   MessageSquare,
@@ -77,6 +79,8 @@ export default function ConversationPanel({
   onOpen,
   onRename,
   onExport,
+  onExportAll,
+  onCopy,
   onPin,
   onArchive,
   onTag,
@@ -420,6 +424,13 @@ export default function ConversationPanel({
                   <button
                     type="button"
                     role="menuitem"
+                    onClick={() => { setMenuId(null); onCopy?.(row.id); }}
+                  >
+                    <Copy size={13} /> {tr("Copy conversation")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => { setMenuId(null); onPin?.(row.id, !row.pinned); }}
                   >
                     {row.pinned ? <PinOff size={13} /> : <Pin size={13} />}
@@ -554,6 +565,15 @@ export default function ConversationPanel({
         <div className="chat-conversations-tools">
           <button type="button" className="m3-btn m3-btn-filled" onClick={onNew} disabled={busy}>
             <Plus size={15} /> {tr("New conversation")}
+          </button>
+          <button
+            type="button"
+            className="m3-btn m3-btn-outlined"
+            onClick={onExportAll}
+            disabled={busy || conversations.length === 0}
+            title={tr("Export every conversation in one Markdown file")}
+          >
+            <Download size={14} /> {tr("Export all (.md)")}
           </button>
           <button
             type="button"

@@ -25,6 +25,7 @@ import {
   getGenerationMemoryCheck,
   exportLlmConversation,
   exportAllLlmConversations,
+  exportAllLlmConversationsMarkdown,
   summarizeLlmContext,
 } from "../services/api";
 import ChatStart from "./ChatStart";
@@ -32,7 +33,7 @@ import ConversationPanel from "./ConversationPanel";
 import GuidedModels from "./GuidedModels";
 import ModelCompareDialog from "./ModelCompareDialog";
 import { buildStreamingStats, finalizeGenerationStats, formatDurationMs, formatGenerationTime, validFirstTokenMs } from "../utils/generationMetrics.mjs";
-import { buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
+import { buildConversationClipboard, buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
@@ -2351,6 +2352,30 @@ function TextChat({
   const exportMarkdown = useCallback(() => { exportConversation("md"); }, [exportConversation]);
   const exportText = useCallback(() => { exportConversation("txt"); }, [exportConversation]);
 
+  const exportAllMarkdownFile = useCallback(async () => {
+    try {
+      const exported = await exportAllLlmConversationsMarkdown();
+      downloadTextFile(exported.content, exported.filename, "text/markdown;charset=utf-8");
+      showAlert?.({
+        title: tr("All conversations exported"),
+        message: `${exported.count} ${exported.count === 1 ? tr("conversation") : tr("conversations")} · ${exported.path} · ${exported.bytes} B`,
+      });
+    } catch (err) {
+      showAlert?.({ title: tr("Export failed"), message: err.message || String(err), danger: true });
+    }
+  }, [showAlert]);
+
+  const copySavedConversation = useCallback(async (id) => {
+    const saved = conversations.find((conversation) => conversation.id === id);
+    if (!saved) return;
+    const ok = await copyText(buildConversationClipboard(saved));
+    showAlert?.({
+      title: ok ? tr("Conversation copied") : tr("Copy failed"),
+      message: ok ? tr("The whole conversation is in the clipboard.") : tr("The browser did not allow the copy. Select the text and copy it by hand."),
+      danger: !ok,
+    });
+  }, [conversations, showAlert]);
+
   const exportAllMarkdown = useCallback(async () => {
     setShowExportMenu(false);
     try {
@@ -3687,6 +3712,8 @@ function TextChat({
           }}
           onRename={onRenameConversation}
           onExport={exportSavedConversation}
+          onExportAll={exportAllMarkdownFile}
+          onCopy={copySavedConversation}
           onArchive={onArchiveConversation}
           onTag={onTagConversation}
           onDelete={onDeleteConversation}

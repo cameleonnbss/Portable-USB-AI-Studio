@@ -12230,6 +12230,25 @@ async function handleRequest(req, res) {
     return json(res, 200, { ok: true, query, count: results.length, results });
   }
 
+  if (req.url === "/api/llm/export-all-markdown" && req.method === "POST") {
+    try {
+      const conversations = listChatConversations(requestProfile.chatHistory);
+      const exportDir = profileExportsDir(requestProfile);
+      const exported = chatExport.saveAllConversationsMarkdownExport(exportDir, conversations);
+      const root = profileDisplayRoot(requestProfile);
+      return json(res, 200, {
+        ok: true,
+        export: {
+          ...exported,
+          path: path.relative(root, exported.path).split(path.sep).join("/"),
+        },
+      });
+    } catch (err) {
+      console.error("  [api] Failed to export all conversations as Markdown:", err);
+      return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
   if (req.url === "/api/llm/export-all" && req.method === "POST") {
     try {
       const conversations = listChatConversations(requestProfile.chatHistory);

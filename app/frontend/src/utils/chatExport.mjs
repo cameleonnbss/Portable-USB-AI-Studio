@@ -307,6 +307,51 @@ export function buildConversationMarkdown(messages, { title = "Conversation", pr
   return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
 
+function clipboardStats(message) {
+  const stats = message?.generationStats;
+  if (!stats || typeof stats !== "object") return "";
+  const parts = [];
+  if (stats.status) parts.push(String(stats.status));
+  if (Number(stats.tokens) > 0) parts.push(`${Math.round(Number(stats.tokens))} tokens`);
+  if (Number(stats.tokensPerSecond) > 0) parts.push(`${Number(stats.tokensPerSecond).toFixed(1)} tok/s`);
+  if (Number(stats.seconds) > 0) parts.push(`${Number(stats.seconds).toFixed(1)} s`);
+  return parts.join(" · ");
+}
+
+/** Plain text for the clipboard: the whole conversation, its model and stats. */
+export function buildConversationClipboard(conversation = {}) {
+  const title = String(conversation.title || "Conversation").trim() || "Conversation";
+  const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+  const models = [...new Set(messages.map((message) => String(message?.model || "").trim()).filter(Boolean))];
+  const model = String(conversation.model || "").trim() || models.join(", ") || "Not recorded";
+  const lines = [title, "", `Model: ${model}`, `Messages: ${messages.length}`, ""];
+  for (const message of messages) {
+    lines.push(`${roleLabel(message?.role)}:`);
+    const date = isoDate(message?.timestamp ?? message?.createdAt);
+    if (date) lines.push(`Date: ${date}`);
+    const stats = clipboardStats(message);
+    if (stats) lines.push(`Stats: ${stats}`);
+    const attachments = attachmentSummary(message);
+    if (attachments.length > 0) lines.push(`Attachments: ${attachments.join(", ")}`);
+    const reasoning = String(message?.reasoning || "").trim();
+    if (reasoning) lines.push("", "Thinking:", reasoning);
+    const content = messageContent(message).trim();
+    if (content) lines.push("", content);
+    if (message?.error) lines.push("", `Error: ${String(message.error)}`);
+    if (!content && !message?.error) lines.push("", "No text.");
+    const sources = Array.isArray(message?.webSources) ? message.webSources : [];
+    if (sources.length > 0) {
+      lines.push("", "Sources:");
+      for (const source of sources) {
+        const label = String(source?.title || source?.url || "").trim();
+        if (label) lines.push(`- ${label}`);
+      }
+    }
+    lines.push("");
+  }
+  return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
+}
+
 /** "My chat / 2026" → "My-chat-2026-2026-12-11.md" */
 export function conversationFilename(title, date = new Date(), extension = "md") {
   const base = String(title || "conversation")
