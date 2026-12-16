@@ -2538,7 +2538,8 @@ function ModelManager({
       setImportReport(result.model);
       setPathImport({ path: "", mode: "copy", busy: "", file: null, error: "" });
       await fetchModels();
-      showAlert({ title: tr("Model imported"), message: result.message });
+      const importDone = result.model?.linked ? tr("was linked into the models folder.") : tr("was copied into the models folder.");
+      showAlert({ title: tr("Model imported"), message: `${result.model?.filename || ""} ${importDone}`.trim() });
     } catch (err) {
       setPathImport((previous) => ({ ...previous, busy: "", error: err.message || String(err) }));
     }

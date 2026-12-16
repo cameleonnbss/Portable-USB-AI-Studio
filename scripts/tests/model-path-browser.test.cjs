@@ -77,4 +77,6 @@ test("the browser refuses a folder outside the key and a path that is not a fold
 test("the browser translates the root names and keeps the file picker on the key", () => {
   const manager = fs.readFileSync(path.resolve(__dirname, "..", "..", "app", "frontend", "src", "components", "ModelManager.jsx"), "utf8");
   assert.match(manager, /entry\.type === "root" \? tr\(entry\.name\) : entry\.name/);
+  assert.match(manager, /tr\("was copied into the models folder\."\)/);
+  assert.match(manager, /tr\("was linked into the models folder\."\)/);
 });
