@@ -2970,10 +2970,10 @@ function ModelManager({
                     color: isActive ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface-variant)"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+                  <div className="local-model-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
                     <ModelBadge filename={filename} kind={activeModelType} size={15} />
-                    <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0, flex: 1 }}>
-                      <span style={{ fontWeight: 600, fontSize: "0.95rem", overflowWrap: "anywhere" }}>{filename}</span>
+                    <div className="local-model-name-block" style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0, flex: 1 }}>
+                      <span className="local-model-name" style={{ fontWeight: 600, fontSize: "0.95rem", overflowWrap: "anywhere" }}>{filename}</span>
                       <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>
                         {activeModelType === "image"
                           ? (model.backendType === "openvino-npu" ? tr("OpenVINO NPU Model") : model.format || tr("Local Weights File"))
@@ -2987,7 +2987,7 @@ function ModelManager({
                       </span>
                     </div>
 
-                    <div style={{ display: "flex", gap: "8px" }}>
+                    <div className="local-model-actions" style={{ display: "flex", gap: "8px" }}>
                       {isActive ? (
                         <button className="m3-btn m3-btn-error" style={{ height: "36px", padding: "0 16px" }} onClick={() => handleUnloadModel()} disabled={isUnloading}>
                           {isUnloading ? <RefreshCw className="progress-spinner" size={14} /> : <Trash2 size={14} />}

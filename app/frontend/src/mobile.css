@@ -521,6 +521,23 @@
     max-width: 100vw;
   }
 
+  /* A long GGUF name keeps a full line; the load and delete buttons move
+     under it instead of squeezing the name into one letter per line. */
+  .local-model-head {
+    flex-wrap: wrap;
+    align-items: flex-start !important;
+  }
+
+  .local-model-name-block {
+    flex: 1 1 0 !important;
+    min-width: 0;
+  }
+
+  .local-model-actions {
+    flex: 0 0 100%;
+    justify-content: flex-end;
+  }
+
   .m3-btn {
     min-height: 44px;
   }
