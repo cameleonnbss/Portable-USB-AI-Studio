@@ -29,3 +29,11 @@ test("the model card offers the five context windows with memory estimate and re
   assert.match(api, /memoryEstimates: Array\.isArray\(model\?\.memoryEstimates\)/, "the API keeps the memory estimates");
   assert.match(css, /\.model-context-row/, "the context row has its own layout");
 });
+
+test("model card action labels wrap inside their button in every theme", () => {
+  const css = fs.readFileSync(path.join(root, "App.css"), "utf8");
+  const block = css.slice(css.indexOf(".local-model-facts .m3-btn {"), css.indexOf(".local-model-facts .m3-btn svg"));
+  assert.match(block, /white-space: normal/, "the action button wraps instead of overflowing its column");
+  assert.match(block, /max-width: 100%/, "the button cannot exceed its facts column");
+  assert.match(block, /min-height: 32px/, "a wrapped button keeps its touch height");
+});

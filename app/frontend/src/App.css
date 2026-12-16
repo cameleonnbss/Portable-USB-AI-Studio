@@ -5367,13 +5367,23 @@ html[data-theme="dark-originos"] .nav-item.active {
 }
 
 .local-model-facts .m3-btn {
-  height: 32px;
-  padding: 0 10px;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 10px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  max-width: 100%;
   font-size: 0.72rem;
-  white-space: nowrap;
+  line-height: 1.15;
+  text-align: center;
+  /* A narrow facts column must wrap the label, never paint it over the border. */
+  white-space: normal;
+}
+
+.local-model-facts .m3-btn svg {
+  flex-shrink: 0;
 }
 
 @media (max-width: 760px) {
