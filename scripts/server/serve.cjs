@@ -4863,9 +4863,9 @@ function transcribeWavBuffer(buffer, options = {}) {
   });
 }
 
-function pingLlmReady(expectedModel = "") {
+function pingLlmReady(expectedModel = "", port = PORT_LLM) {
   return new Promise((resolve) => {
-    const req = http.get(`http://127.0.0.1:${PORT_LLM}/v1/models`, (res) => {
+    const req = http.get(`http://127.0.0.1:${port}/v1/models`, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => { body += chunk; });
@@ -10934,6 +10934,8 @@ async function augmentMessagesWithWebSearch(messages, body) {
 // the finished answer into app/chat-history.
 async function generateChatJobAnswer(payload = {}, callbacks = {}) {
   const runStartedAt = Date.now();
+  const llmPort = Number(payload.__port) || PORT_LLM;
+  const requestModel = String(payload.__model || llmSettings.model || "local-model");
   const options = payload.options && typeof payload.options === "object" ? payload.options : {};
   const webAugmentation = await augmentMessagesWithWebSearch(payload.messages || [], {
     useWeb: options.useWeb === true,
@@ -10942,7 +10944,7 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
   if (webAugmentation.webSources.length) callbacks.onWebSources?.(webAugmentation.webSources);
 
   const requestData = JSON.stringify({
-    model: llmSettings.model || "local-model",
+    model: requestModel,
     messages: webAugmentation.messages,
     temperature: Number.isFinite(Number(options.temperature)) ? Number(options.temperature) : 0.7,
     max_tokens: Math.max(1, Math.min(8192, Number(options.maxTokens) || 1024)),
@@ -10986,7 +10988,7 @@ async function generateChatJobAnswer(payload = {}, callbacks = {}) {
 
     const request = http.request({
       hostname: "127.0.0.1",
-      port: PORT_LLM,
+      port: llmPort,
       path: "/v1/chat/completions",
       method: "POST",
       headers: {
@@ -11132,6 +11134,433 @@ async function compareLlmModels({ modelA, modelB, question, maxTokens = 512, tem
   };
 }
 
+// ── Parallel model comparison ────────────────────────────────────────────────
+// Two short-lived llama-server processes run side by side, each on its own
+// port. Both answers stream at the same time and the browser polls one job.
+const compareJobs = new Map();
+const activeCompareServers = new Set();
+let compareJobSeq = 0;
+let activeCompareJobId = null;
+
+function publicCompareJob(job) {
+  return {
+    id: job.id,
+    status: job.status,
+    question: job.question,
+    maxTokens: job.maxTokens,
+    startedAt: new Date(job.startedAt).toISOString(),
+    updatedAt: new Date(job.updatedAt).toISOString(),
+    restoredModel: job.restoredModel || "",
+    restoreError: job.restoreError || "",
+    error: job.error || "",
+    results: [job.sides.A, job.sides.B].map((side) => ({
+      model: side.model,
+      status: side.status,
+      content: side.content || "",
+      reasoning: side.reasoning || "",
+      tokens: Number(side.tokens) || 0,
+      tokensPerSecond: Number(side.tokensPerSecond) || 0,
+      ttftMs: side.ttftMs ?? null,
+      totalMs: Number(side.totalMs) || 0,
+      error: side.error || "",
+    })),
+  };
+}
+
+function touchCompareJob(job) {
+  job.updatedAt = Date.now();
+}
+
+async function findTwoAvailableLlmPorts() {
+  const ports = [];
+  const tryPort = async (port) => {
+    if (ports.includes(port)) return;
+    const status = await checkPort(port);
+    if (status.available) ports.push(port);
+  };
+  await tryPort(PREFERRED_LLM_PORT);
+  for (let port = 28121; port <= 28160 && ports.length < 2; port += 1) await tryPort(port);
+  if (ports.length < 2) throw new Error("No two free ports are available for the comparison.");
+  return ports;
+}
+
+function compareContextForModel(modelPath, requested) {
+  let contextSize = Math.max(512, Math.min(32768, Number(requested) || 4096));
+  const info = getModelContextInfo(modelPath);
+  if (info.maxContext) contextSize = Math.min(contextSize, info.maxContext);
+  return Math.max(512, contextSize);
+}
+
+async function waitForCompareServerReady(port, proc, expectedModel, state) {
+  for (let attempt = 0; attempt < 360; attempt += 1) {
+    if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
+      throw new Error(state.error || "llama.cpp exited during startup.");
+    }
+    if (await pingLlmReady(expectedModel, port)) return;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error("llama.cpp did not become ready within 3 minutes.");
+}
+
+async function stopCompareServer(serverInfo) {
+  if (!serverInfo) return;
+  activeCompareServers.delete(serverInfo);
+  const proc = serverInfo.proc;
+  if (proc && proc.exitCode === null && proc.signalCode === null) {
+    try { proc.kill("SIGTERM"); } catch (_) {}
+    const exited = await waitForChildExit(proc, 2500);
+    if (!exited) {
+      try { proc.kill("SIGKILL"); } catch (_) {}
+      await waitForChildExit(proc, 2500);
+    }
+  }
+  if (serverInfo.port) await waitForPortAvailable(serverInfo.port, 4000);
+}
+
+async function launchCompareServer({ model, port, contextSize, threads, settings }) {
+  const filename = path.basename(String(model || ""));
+  const modelPath = path.join(LLM_MODELS, filename);
+  const candidates = getLlmBackendCandidates();
+  if (candidates.length === 0) throw missingTextBackendError();
+  let lastError = null;
+  for (const backend of candidates) {
+    let proc = null;
+    const state = { error: "" };
+    const serverInfo = { port, proc: null, backend };
+    try {
+      await waitForPortAvailable(port, 3000);
+      const isSycl = backend.mode.includes("SYCL") || path.basename(path.dirname(backend.path)).toLowerCase() === "sycl";
+      const safeCache = applySafeKvCache({
+        cacheTypeK: settings.cacheTypeK || "q8_0",
+        cacheTypeV: settings.cacheTypeV || "q8_0",
+      });
+      const gpuLayers = Number.isFinite(Number(settings.gpuLayers)) ? Number(settings.gpuLayers) : -1;
+      const args = [
+        "--model", llmSpawnPath(modelPath),
+        "--host", "127.0.0.1",
+        "--port", String(port),
+        "-lv", "1",
+        "--ctx-size", String(contextSize),
+        "--threads", String(threads),
+        "--n-gpu-layers", String(gpuLayers),
+        "--parallel", "1",
+        "--cache-type-k", String(safeCache.cacheTypeK),
+        "--cache-type-v", String(safeCache.cacheTypeV),
+        "--cache-prompt",
+        "--ctx-checkpoints", "8",
+        "--poll", "30",
+        "--metrics",
+        "--batch-size", "256",
+        "--ubatch-size", "256",
+      ];
+      if (!isSycl && settings.flashAttn !== false) args.push("--flash-attn", "on");
+      if (isSycl) args.push("--no-warmup");
+      if (settings.mmap !== false) args.push("--mmap");
+      const isGpu = /GPU|CUDA|HIP|ROCm|Vulkan|Metal|SYCL/.test(backend.mode);
+      if (!isGpu && settings.mlock) args.push("--mlock");
+      if (settings.enableThinking !== true) args.push("--reasoning", "off");
+      const spawnEnv = { ...process.env };
+      const backendDir = path.dirname(backend.path);
+      if (osPlatform === "linux") {
+        spawnEnv.LD_LIBRARY_PATH = backendDir + (spawnEnv.LD_LIBRARY_PATH ? `:${spawnEnv.LD_LIBRARY_PATH}` : "");
+      } else if (osPlatform === "darwin") {
+        spawnEnv.DYLD_LIBRARY_PATH = backendDir + (spawnEnv.DYLD_LIBRARY_PATH ? `:${spawnEnv.DYLD_LIBRARY_PATH}` : "");
+      }
+      if (backend.mode.includes("CUDA") && osPlatform === "linux") {
+        spawnEnv.GGML_CUDA_ENABLE_UNIFIED_MEMORY = spawnEnv.GGML_CUDA_ENABLE_UNIFIED_MEMORY || "1";
+      }
+      if (backend.mode.includes("SYCL")) spawnEnv.ZES_ENABLE_SYSMAN = "1";
+      console.log(`  [compare] Starting ${filename} on port ${port}:`, backend.path, args.join(" "));
+      proc = spawn(backend.path, args, { stdio: "pipe", env: spawnEnv, cwd: LLM_MODELS, windowsHide: true });
+      serverInfo.proc = proc;
+      activeCompareServers.add(serverInfo);
+      proc.stdout.on("data", (data) => { process.stdout.write(`  [compare] ${filename}: ` + data.toString()); });
+      proc.stderr.on("data", (data) => {
+        const output = data.toString();
+        process.stderr.write(`  [compare-err] ${filename}: ` + output);
+        if (/error|failed/i.test(output) && !/no error/i.test(output)) state.error = output.trim().slice(-1200);
+      });
+      proc.on("exit", (code) => {
+        if (code !== 0 && code !== null && !state.error) state.error = `llama.cpp exited with code ${code}`;
+      });
+      await waitForCompareServerReady(port, proc, filename, state);
+      return serverInfo;
+    } catch (err) {
+      lastError = err;
+      await stopCompareServer(serverInfo);
+      console.warn(`  [compare] ${filename} failed on ${backend.mode}: ${err.message || err}`);
+    }
+  }
+  throw lastError || new Error(`Could not start a comparison server for ${filename}.`);
+}
+
+async function runCompareJob(job) {
+  const startedServers = [];
+  let restored = false;
+  let mainKilled = false;
+  const restorePrevious = async () => {
+    if (restored) return;
+    restored = true;
+    if (!mainKilled || !job.previous.ready || !job.previous.model) return;
+    try {
+      await startLlm({ ...job.previous.settings, model: job.previous.model });
+      job.restoredModel = job.previous.model;
+    } catch (err) {
+      job.restoreError = err.message || String(err);
+      console.warn("  [compare] Could not restore the previous model:", job.restoreError);
+    }
+  };
+  try {
+    if (job.cancelled) return;
+    if ((backendReady || backendProc || openvinoReady || openvinoProc) && currentSettings.model) {
+      throw new Error(`"${path.basename(currentSettings.model)}" is loaded as an Image model. Unload it before comparing two text models.`);
+    }
+    await killLlm();
+    mainKilled = true;
+    if (job.cancelled) return;
+    job.status = "loading";
+    touchCompareJob(job);
+    const [portA, portB] = await findTwoAvailableLlmPorts();
+    job.ports = [portA, portB];
+    const perThreads = Math.max(1, Math.floor((Number(job.previous.settings.threads) || os.cpus().length || 4) / 2));
+    const baseContext = Number(job.previous.settings.contextSize) || 4096;
+    const launch = (sideKey, model, port) => {
+      const side = job.sides[sideKey];
+      const modelPath = path.join(LLM_MODELS, model);
+      const contextSize = compareContextForModel(modelPath, baseContext);
+      return launchCompareServer({ model, port, contextSize, threads: perThreads, settings: job.previous.settings })
+        .then((serverInfo) => {
+          startedServers.push(serverInfo);
+          return { sideKey, serverInfo };
+        })
+        .catch((err) => {
+          side.status = "error";
+          side.error = err.message || String(err);
+          touchCompareJob(job);
+          return null;
+        });
+    };
+    const launched = (await Promise.all([
+      launch("A", job.sides.A.model, portA),
+      launch("B", job.sides.B.model, portB),
+    ])).filter(Boolean);
+    if (job.cancelled) return;
+    if (launched.length === 0) {
+      job.status = "error";
+      job.error = "Neither model could be started for the comparison.";
+      touchCompareJob(job);
+      return;
+    }
+    job.status = "generating";
+    touchCompareJob(job);
+    const streams = launched.map(({ sideKey, serverInfo }) => {
+      const side = job.sides[sideKey];
+      side.status = "generating";
+      side.startedAt = Date.now();
+      side.firstTokenAt = null;
+      side.ttftMs = null;
+      side.tokens = 0;
+      side.content = "";
+      side.reasoning = "";
+      side.tokensPerSecond = 0;
+      side.totalMs = 0;
+      touchCompareJob(job);
+      return generateChatJobAnswer({
+        messages: [{ role: "user", content: job.question }],
+        options: {
+          maxTokens: job.maxTokens,
+          temperature: job.temperature,
+          seed: 42,
+          enableThinking: false,
+        },
+        __port: serverInfo.port,
+        __model: side.model,
+      }, {
+        onDelta: (token, fullText) => {
+          if (job.cancelled) return;
+          if (!side.firstTokenAt) {
+            side.firstTokenAt = Date.now();
+            side.ttftMs = side.firstTokenAt - side.startedAt;
+          }
+          side.content = String(fullText || "");
+          side.tokens += 1;
+          const decodeSeconds = Math.max(0.05, (Date.now() - side.firstTokenAt) / 1000);
+          side.tokensPerSecond = Math.round((side.tokens / decodeSeconds) * 100) / 100;
+          side.totalMs = Date.now() - side.startedAt;
+          touchCompareJob(job);
+        },
+        onReasoning: (reasoning) => {
+          if (job.cancelled) return;
+          if (!side.firstTokenAt) {
+            side.firstTokenAt = Date.now();
+            side.ttftMs = side.firstTokenAt - side.startedAt;
+          }
+          side.reasoning = String(reasoning || "");
+          side.totalMs = Date.now() - side.startedAt;
+          touchCompareJob(job);
+        },
+        onCancel: (stop) => {
+          side.stop = stop;
+          if (job.cancelled) {
+            try { stop(); } catch (_) {}
+          }
+        },
+      }).then((result) => {
+        if (job.cancelled) {
+          side.status = "cancelled";
+          touchCompareJob(job);
+          return;
+        }
+        const measured = llmCompare.measureRun({
+          model: side.model,
+          content: result.content,
+          startedAt: side.startedAt,
+          firstTokenAt: result.firstTokenAt,
+          finishedAt: result.runFinishedAt,
+          timings: result.timings,
+          usage: result.usage,
+        });
+        side.content = measured.content;
+        side.tokens = measured.tokens || side.tokens;
+        side.ttftMs = measured.ttftMs ?? side.ttftMs;
+        side.totalMs = measured.totalMs || (Date.now() - side.startedAt);
+        // Some servers send no timings block: keep the live stream rate.
+        side.tokensPerSecond = measured.tokensPerSecond || side.tokensPerSecond;
+        side.status = "done";
+        touchCompareJob(job);
+      }).catch((err) => {
+        if (job.cancelled || err?.message === "Generation cancelled") {
+          side.status = "cancelled";
+        } else {
+          side.status = "error";
+          side.error = err?.message || String(err);
+          side.totalMs = Date.now() - side.startedAt;
+        }
+        touchCompareJob(job);
+      });
+    });
+    await Promise.all(streams);
+    await Promise.all(startedServers.map((serverInfo) => stopCompareServer(serverInfo)));
+    if (job.cancelled) {
+      job.status = "cancelled";
+      touchCompareJob(job);
+      return;
+    }
+    job.status = "restoring";
+    touchCompareJob(job);
+    await restorePrevious();
+    job.status = job.cancelled ? "cancelled" : "done";
+    touchCompareJob(job);
+  } catch (err) {
+    if (job.cancelled) {
+      job.status = "cancelled";
+    } else {
+      job.status = "error";
+      job.error = err.message || String(err);
+    }
+    touchCompareJob(job);
+    await restorePrevious();
+  } finally {
+    await Promise.all(startedServers.map((serverInfo) => stopCompareServer(serverInfo)));
+    try { await restorePrevious(); } catch (_) {}
+    if (activeCompareJobId === job.id) activeCompareJobId = null;
+    for (const side of Object.values(job.sides)) { delete side.stop; }
+    for (const [id, stored] of compareJobs) {
+      if (stored.status === "done" || stored.status === "error" || stored.status === "cancelled") {
+        if (Date.now() - stored.updatedAt > 30 * 60 * 1000) compareJobs.delete(id);
+      }
+    }
+  }
+}
+
+function startCompareJob({ modelA, modelB, question, maxTokens = 512, temperature = 0.7 } = {}, scope = "") {
+  const models = [modelA, modelB].map((item) => path.basename(String(item || "")));
+  const prompt = String(question || "").trim();
+  if (!prompt) throw Object.assign(new Error("A question is required."), { statusCode: 400 });
+  if (models.some((item) => !item || !item.toLowerCase().endsWith(".gguf"))) {
+    throw Object.assign(new Error("Choose two GGUF models to compare."), { statusCode: 400 });
+  }
+  for (const filename of models) {
+    const full = path.join(LLM_MODELS, filename);
+    if (!pathInside(full, LLM_MODELS) || !fs.existsSync(full)) {
+      throw Object.assign(new Error(`Model not found: ${filename}`), { statusCode: 404 });
+    }
+  }
+  if (activeCompareJobId) {
+    const existing = compareJobs.get(activeCompareJobId);
+    if (existing && ["queued", "loading", "generating", "restoring"].includes(existing.status)) {
+      throw Object.assign(new Error("A model comparison is already running. Wait for it to finish."), { statusCode: 409, code: "COMPARE_ACTIVE" });
+    }
+    activeCompareJobId = null;
+  }
+  const id = `cmp_${Date.now()}_${++compareJobSeq}`;
+  const side = (model) => ({ model, status: "queued", content: "", reasoning: "", tokens: 0, tokensPerSecond: 0, ttftMs: null, totalMs: 0, error: "" });
+  const job = {
+    id,
+    scope: String(scope || ""),
+    status: "queued",
+    question: prompt,
+    maxTokens: Math.max(16, Math.min(2048, Number(maxTokens) || 512)),
+    temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.7,
+    startedAt: Date.now(),
+    updatedAt: Date.now(),
+    sides: { A: side(models[0]), B: side(models[1]) },
+    previous: { ready: llmReady, model: llmSettings.model, settings: { ...llmSettings } },
+    cancelled: false,
+    restoredModel: "",
+    restoreError: "",
+    error: "",
+  };
+  activeCompareJobId = id;
+  compareJobs.set(id, job);
+  setTimeout(() => {
+    runExclusiveLlmOperation(() => runCompareJob(job)).catch((err) => {
+      job.status = job.cancelled ? "cancelled" : "error";
+      job.error = job.error || err?.message || String(err);
+      touchCompareJob(job);
+      if (activeCompareJobId === id) activeCompareJobId = null;
+    });
+  }, 0);
+  return publicCompareJob(job);
+}
+
+function getCompareJob(id, scope = "") {
+  const job = compareJobs.get(String(id || ""));
+  if (!job || job.scope !== String(scope || "")) return null;
+  return job;
+}
+
+function cancelCompareJob(id, scope = "") {
+  const job = getCompareJob(id, scope);
+  if (!job) return null;
+  if (["queued", "loading", "generating", "restoring"].includes(job.status)) {
+    job.cancelled = true;
+    job.status = "cancelled";
+    touchCompareJob(job);
+    for (const side of Object.values(job.sides)) {
+      try { side.stop?.(); } catch (_) {}
+    }
+    for (const serverInfo of [...activeCompareServers]) {
+      if (job.ports && (serverInfo.port === job.ports[0] || serverInfo.port === job.ports[1])) {
+        stopCompareServer(serverInfo).catch(() => {});
+      }
+    }
+  }
+  return publicCompareJob(job);
+}
+
+function cancelAllCompareJobs() {
+  for (const job of compareJobs.values()) {
+    if (["queued", "loading", "generating", "restoring"].includes(job.status)) {
+      job.cancelled = true;
+      job.status = "cancelled";
+      for (const side of Object.values(job.sides)) { try { side.stop?.(); } catch (_) {} }
+    }
+  }
+  for (const serverInfo of [...activeCompareServers]) stopCompareServer(serverInfo).catch(() => {});
+  activeCompareJobId = null;
+}
+
 const chatJobs = createChatJobManager({
   generate: generateChatJobAnswer,
   saveConversation: (conversation, context) => saveChatConversation(conversation, context?.chatHistory || CHAT_HISTORY),
@@ -11144,6 +11573,7 @@ const chatJobs = createChatJobManager({
 /** Stop everything that writes into the old profile before its paths move. */
 async function stopStudioForProfileChange() {
   try { chatJobs.cancelAll(); } catch (_) {}
+  try { cancelAllCompareJobs(); } catch (_) {}
   try { await killLlm(); } catch (err) { console.warn("  [profile] Could not stop the text model:", err.message || err); }
   try { await killBackend(); } catch (err) { console.warn("  [profile] Could not stop the image backend:", err.message || err); }
 }
@@ -12942,6 +13372,34 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
     }
+  }
+
+  // POST /api/llm/compare/start — run the same question on two models at the
+  // same time. The response returns a job id; the browser polls the job while
+  // both answers stream side by side.
+  if (requestPath === "/api/llm/compare/start" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const job = startCompareJob(body, sessionScope);
+      return json(res, 202, { ok: true, job });
+    } catch (err) {
+      return json(res, err.statusCode || 500, { ok: false, code: err.code || "", error: err.message || String(err) });
+    }
+  }
+
+  const compareCancelMatch = requestPath.match(/^\/api\/llm\/compare\/jobs\/([A-Za-z0-9_]+)\/cancel$/);
+  if (compareCancelMatch && req.method === "POST") {
+    const job = cancelCompareJob(compareCancelMatch[1], sessionScope);
+    if (!job) return json(res, 404, { ok: false, error: "This comparison is no longer on the server." });
+    return json(res, 200, { ok: true, job });
+  }
+
+  const compareJobMatch = requestPath.match(/^\/api\/llm\/compare\/jobs\/([A-Za-z0-9_]+)$/);
+  if (compareJobMatch && req.method === "GET") {
+    const job = getCompareJob(compareJobMatch[1], sessionScope);
+    if (!job) return json(res, 404, { ok: false, error: "This comparison is no longer on the server." });
+    return json(res, 200, { ok: true, job: publicCompareJob(job) });
   }
 
   // POST /api/llm/compare — the same question on two models, one after the other.
@@ -15994,5 +16452,5 @@ server.listen(PORT_FRONTEND, serverHost, () => {
 });
 
 // Graceful shutdown
-process.on("SIGINT",  async () => { await killBackend(); await killOpenVinoWorker(); await killLlm(); await stopSpeech(); await stopTts(); process.exit(0); });
-process.on("SIGTERM", async () => { await killBackend(); await killOpenVinoWorker(); await killLlm(); await stopSpeech(); await stopTts(); process.exit(0); });
+process.on("SIGINT",  async () => { try { cancelAllCompareJobs(); } catch (_) {} await killBackend(); await killOpenVinoWorker(); await killLlm(); await stopSpeech(); await stopTts(); process.exit(0); });
+process.on("SIGTERM", async () => { try { cancelAllCompareJobs(); } catch (_) {} await killBackend(); await killOpenVinoWorker(); await killLlm(); await stopSpeech(); await stopTts(); process.exit(0); });

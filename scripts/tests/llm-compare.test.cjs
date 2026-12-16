@@ -51,6 +51,19 @@ test("two simulated answers produce TTFT, total time and tokens per second", () 
   assert.equal(fallback.tokens, 36);
   assert.equal(fallback.ttftMs, 300);
   assert.equal(fallback.tokensPerSecond, 20);
+
+  const noTimings = measureRun({
+    model: "model-d.gguf",
+    content: "  hello  ",
+    startedAt: 0,
+    firstTokenAt: 100,
+    finishedAt: 1100,
+    timings: null,
+    usage: null,
+  });
+  assert.equal(noTimings.content, "hello");
+  assert.equal(noTimings.tokens, 0);
+  assert.equal(noTimings.totalMs, 1100);
 });
 
 test("keeping the best answer records the chosen model and its measurements", () => {

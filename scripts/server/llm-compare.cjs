@@ -16,7 +16,9 @@ function positive(value) {
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
 
-function measureRun({ model = "", content = "", startedAt, firstTokenAt, finishedAt, timings = {}, usage = {} } = {}) {
+function measureRun({ model = "", content = "", startedAt, firstTokenAt, finishedAt, timings: rawTimings, usage: rawUsage } = {}) {
+  const timings = rawTimings && typeof rawTimings === "object" ? rawTimings : {};
+  const usage = rawUsage && typeof rawUsage === "object" ? rawUsage : {};
   const start = Number.isFinite(Number(startedAt)) ? Math.max(0, Number(startedAt)) : 0;
   const end = Number.isFinite(Number(finishedAt)) ? Math.max(start, Number(finishedAt)) : start;
   const first = Number.isFinite(Number(firstTokenAt)) ? Math.max(start, Number(firstTokenAt)) : null;

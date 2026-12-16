@@ -6709,6 +6709,28 @@ html[data-theme="dark-originos"] .nav-item.active {
   color: var(--md-sys-color-on-surface);
 }
 .chat-compare-keep { margin-top: 10px; align-self: flex-start; height: 34px; }
+.chat-compare-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--md-sys-color-primary);
+}
+.chat-compare-column.is-error .chat-compare-status { color: var(--md-sys-color-error); }
+.chat-compare-column.is-done .chat-compare-status { color: var(--md-sys-color-outline); }
+.chat-compare-text.is-streaming { border-color: color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent); }
+.chat-compare-placeholder { opacity: 0.62; font-style: italic; }
+.chat-compare-restore,
+.chat-compare-note {
+  margin: 10px 0 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: var(--md-sys-color-outline);
+  overflow-wrap: anywhere;
+}
+.chat-compare-note.is-error { color: var(--md-sys-color-error); }
 
 @media (max-width: 760px) {
   .chat-compare-grid { grid-template-columns: 1fr; }

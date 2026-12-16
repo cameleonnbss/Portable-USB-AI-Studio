@@ -728,6 +728,29 @@ export async function compareLlmModels({ modelA, modelB, question, maxTokens = 5
   return await readJsonResponse(res, "The model comparison returned invalid data.");
 }
 
+/** Start two models at the same time and follow their live answers. */
+export async function startCompareJob({ modelA, modelB, question, maxTokens = 512, temperature = 0.7 }) {
+  const res = await fetch("/api/llm/compare/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ modelA, modelB, question, maxTokens, temperature }),
+  });
+  const data = await readJsonResponse(res, "The model comparison could not start.");
+  return data.job;
+}
+
+export async function getCompareJob(id) {
+  const res = await fetch(`/api/llm/compare/jobs/${encodeURIComponent(id)}`);
+  const data = await readJsonResponse(res, "The comparison state is unavailable.");
+  return data.job;
+}
+
+export async function cancelCompareJob(id) {
+  const res = await fetch(`/api/llm/compare/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  const data = await readJsonResponse(res, "The comparison could not be stopped.");
+  return data.job;
+}
+
 export async function listLlmConversations() {
   const res = await fetch("/api/llm/conversations");
   const data = await readJsonResponse(res, "The local server returned invalid chat history.");

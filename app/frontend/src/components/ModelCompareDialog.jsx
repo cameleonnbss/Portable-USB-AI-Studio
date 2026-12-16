@@ -3,20 +3,38 @@
  * Copyright (c) 2026 camzzz
  * Licensed under the MIT License — see the LICENSE file for details.
  *
- * One question, two models, one model in memory at a time. The server loads
- * each model, measures the real stream and restores the model that was active
- * before the comparison.
+ * One question, two models, both running at the same time on two short-lived
+ * llama-server processes. The dialog polls one server job and shows both
+ * answers and both token rates as they stream. The previous model is restored
+ * after the comparison.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Columns2, LoaderCircle, X } from "lucide-react";
-import { compareLlmModels } from "../services/api";
+import { Check, Columns2, LoaderCircle, Square, X } from "lucide-react";
+import { startCompareJob, getCompareJob, cancelCompareJob } from "../services/api";
 import { tr, useLanguage } from "../i18n";
 
 function formatTime(ms) {
   const value = Number(ms);
-  if (!Number.isFinite(value)) return "—";
+  if (!Number.isFinite(value) || value <= 0) return "—";
   return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`;
+}
+
+const ACTIVE_STATUSES = ["queued", "loading", "generating", "restoring"];
+
+function sideStatus(item, jobStatus) {
+  if (jobStatus === "cancelled" && ["queued", "loading", "generating"].includes(item.status)) return "cancelled";
+  return item.status;
+}
+
+function sideStatusLabel(status) {
+  if (status === "queued") return tr("Waiting to start…");
+  if (status === "loading") return tr("Loading model…");
+  if (status === "generating") return tr("Writing…");
+  if (status === "done") return tr("Finished");
+  if (status === "cancelled") return tr("Stopped");
+  if (status === "error") return tr("Failed");
+  return status || "";
 }
 
 export default function ModelCompareDialog({ models = [], currentModel = "", initialQuestion = "", onClose, onKeep }) {
@@ -25,22 +43,79 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
   const [modelA, setModelA] = useState(currentModel && names.includes(currentModel) ? currentModel : names[0] || "");
   const [modelB, setModelB] = useState(names.find((name) => name !== (currentModel || names[0])) || names[1] || "");
   const [question, setQuestion] = useState(initialQuestion || "");
-  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
+  const [job, setJob] = useState(null);
   const resultRef = useRef(null);
+  const activeJobRef = useRef("");
+  const pollTimerRef = useRef(null);
+  const pollErrorsRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  const running = starting || ACTIVE_STATUSES.includes(job?.status);
+  const generating = starting || ["queued", "loading", "generating"].includes(job?.status);
+  const restoring = job?.status === "restoring";
+  const busy = running;
+
+  const stopPolling = () => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopPolling();
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === "Escape" && !busy) onClose?.();
+      if (event.key === "Escape" && !generating) onClose?.();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [busy, onClose]);
+  }, [generating, onClose]);
 
   useEffect(() => {
-    if (result) resultRef.current?.scrollIntoView({ block: "start" });
-  }, [result]);
+    if (job?.id && resultRef.current) resultRef.current.scrollIntoView({ block: "start" });
+  }, [job?.id]);
+
+  const pollJob = async (id) => {
+    if (!mountedRef.current || activeJobRef.current !== id) return;
+    try {
+      const next = await getCompareJob(id);
+      if (!mountedRef.current || activeJobRef.current !== id) return;
+      pollErrorsRef.current = 0;
+      setJob(next);
+      if (["done", "error", "cancelled"].includes(next?.status)) {
+        setStarting(false);
+        return;
+      }
+    } catch (err) {
+      pollErrorsRef.current += 1;
+      if (pollErrorsRef.current >= 3) {
+        if (!mountedRef.current) return;
+        setJob((previous) => previous ? {
+          ...previous,
+          status: "error",
+          error: tr("The local server stopped. The comparison is interrupted."),
+          results: previous.results.map((item) => (
+            ["queued", "loading", "generating"].includes(item.status)
+              ? { ...item, status: "error", error: tr("The local server stopped.") }
+              : item
+          )),
+        } : previous);
+        setError(tr("The local server stopped. The comparison is interrupted."));
+        setStarting(false);
+        return;
+      }
+    }
+    pollTimerRef.current = setTimeout(() => { pollJob(id); }, 300);
+  };
 
   const runComparison = async () => {
     if (!modelA || !modelB) {
@@ -51,16 +126,34 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
       setError(tr("Write a question first."));
       return;
     }
-    setBusy(true);
+    stopPolling();
+    activeJobRef.current = "";
+    pollErrorsRef.current = 0;
+    setStarting(true);
     setError("");
-    setResult(null);
+    setJob(null);
     try {
-      const data = await compareLlmModels({ modelA, modelB, question });
-      setResult(data);
+      const started = await startCompareJob({ modelA, modelB, question });
+      if (!mountedRef.current) return;
+      activeJobRef.current = started.id;
+      setJob(started);
+      setStarting(false);
+      pollTimerRef.current = setTimeout(() => { pollJob(started.id); }, 280);
+    } catch (err) {
+      setStarting(false);
+      setError(err.message || String(err));
+    }
+  };
+
+  const stopComparison = async () => {
+    if (!job?.id) return;
+    try {
+      const next = await cancelCompareJob(job.id);
+      if (!mountedRef.current) return;
+      setJob(next);
+      if (next?.status !== "restoring") stopPolling();
     } catch (err) {
       setError(err.message || String(err));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -68,32 +161,32 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
     <div
       className="app-dialog-backdrop chat-compare-backdrop"
       role="presentation"
-      onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose?.(); }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget && !generating) onClose?.(); }}
     >
       <div className="app-dialog chat-compare-dialog model-compare-dialog" role="dialog" aria-modal="true" aria-labelledby="model-compare-title">
         <div className="chat-compare-head">
           <h3 id="model-compare-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Columns2 size={18} /> {tr("Compare two models")}
           </h3>
-          <button type="button" className="chat-compare-close" onClick={onClose} disabled={busy} aria-label={tr("Close comparison")}>
+          <button type="button" className="chat-compare-close" onClick={onClose} disabled={generating} aria-label={tr("Close comparison")}>
             <X size={16} />
           </button>
         </div>
 
         <p style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
-          {tr("The same question goes to both models. One model is loaded at a time, so the answers are generated one after the other.")}
+          {tr("The same question goes to both models at the same time. Both answers and both speeds appear live, side by side.")}
         </p>
 
         <div className="model-compare-controls" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10, marginBottom: 10 }}>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.74rem", fontWeight: 700 }}>
             {tr("Model A")}
-            <select value={modelA} onChange={(event) => setModelA(event.target.value)} disabled={busy} className="chat-settings-select">
+            <select value={modelA} onChange={(event) => setModelA(event.target.value)} disabled={generating} className="chat-settings-select">
               {names.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.74rem", fontWeight: 700 }}>
             {tr("Model B")}
-            <select value={modelB} onChange={(event) => setModelB(event.target.value)} disabled={busy} className="chat-settings-select">
+            <select value={modelB} onChange={(event) => setModelB(event.target.value)} disabled={generating} className="chat-settings-select">
               {names.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
@@ -104,7 +197,7 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
           <textarea
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            disabled={busy}
+            disabled={generating}
             rows={3}
             className="chat-composer-textarea"
             style={{ minHeight: 74 }}
@@ -115,45 +208,80 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
           <div role="alert" style={{ marginTop: 8, color: "var(--md-sys-color-error)", fontSize: "0.78rem" }}>{error}</div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
+          {generating && job?.id && (
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={stopComparison}>
+              <Square size={13} /> {tr("Stop comparison")}
+            </button>
+          )}
           <button type="button" className="m3-btn m3-btn-filled" onClick={runComparison} disabled={busy || names.length < 2}>
-            {busy ? <><LoaderCircle size={14} className="progress-spinner" /> {tr("Running one after the other…")}</> : tr("Run comparison")}
+            {starting || job?.status === "queued" || job?.status === "loading"
+              ? <><LoaderCircle size={14} className="progress-spinner" /> {job?.status === "loading" ? tr("Loading the two models…") : tr("Starting both models…")}</>
+              : tr("Run comparison")}
           </button>
         </div>
 
-        {result && (
+        {job && (
           <>
-            <div ref={resultRef} style={{ margin: "12px 0 6px", fontSize: "0.72rem", color: "var(--md-sys-color-outline)" }}>
-              {tr("One model is loaded at a time, so the two answers were generated one after the other.")}
-            </div>
-            <div className="chat-compare-grid">
-              {result.results.map((item) => (
-                <section className="chat-compare-column" key={item.model} aria-label={item.model}>
-                  <header>
-                    <h4 title={item.model}>{item.model}</h4>
-                    <div className="chat-compare-meta">
-                      <span className="chat-compare-rate">{item.tokensPerSecond ? `${Number(item.tokensPerSecond).toFixed(1)} tok/s` : tr("No rate")}</span>
-                      <span className="chat-compare-first-token">{tr("First token")}: {formatTime(item.ttftMs)}</span>
-                      <span className="chat-compare-duration">{tr("Duration")}: {formatTime(item.totalMs)}</span>
-                      <span className="chat-compare-tokens">{item.tokens} {tr("tokens")}</span>
-                    </div>
-                  </header>
-                  {item.error ? (
-                    <div className="chat-compare-text" style={{ color: "var(--md-sys-color-error)" }}>{item.error}</div>
-                  ) : (
-                    <div className="chat-compare-text">{item.content}</div>
-                  )}
-                  <button
-                    type="button"
-                    className="m3-btn m3-btn-filled chat-compare-keep"
-                    disabled={!item.content}
-                    title={tr("Keep this answer in the conversation")}
-                    onClick={() => onKeep?.({ selected: item, other: result.results.find((other) => other !== item) || null, question: result.question })}
-                  >
-                    <Check size={14} /> {tr("Keep this answer")}
-                  </button>
-                </section>
-              ))}
+            {restoring && (
+              <div className="chat-compare-restore" role="status">
+                <LoaderCircle size={13} className="progress-spinner" /> {tr("Restoring the previous model…")}
+              </div>
+            )}
+            {job.status === "done" && job.restoredModel && (
+              <div className="chat-compare-note">{tr("Previous model restored:")} {job.restoredModel}</div>
+            )}
+            {job.restoreError && (
+              <div className="chat-compare-note is-error">{tr("The previous model could not be restored:")} {job.restoreError}</div>
+            )}
+            {job.status === "cancelled" && (
+              <div className="chat-compare-note">{tr("Comparison stopped. What was written so far is kept below.")}</div>
+            )}
+            {job.error && job.status === "error" && (
+              <div className="chat-compare-note is-error" role="alert">{job.error}</div>
+            )}
+            <div className="chat-compare-grid" ref={resultRef}>
+              {job.results.map((item) => {
+                const status = sideStatus(item, job.status);
+                const active = status === "generating";
+                return (
+                  <section className={`chat-compare-column is-${status}`} key={item.model} aria-label={item.model}>
+                    <header>
+                      <h4 title={item.model}>{item.model}</h4>
+                      <div className="chat-compare-status">
+                        {active && <LoaderCircle size={12} className="progress-spinner" />}
+                        <span>{sideStatusLabel(status)}</span>
+                      </div>
+                      <div className="chat-compare-meta">
+                        <span className="chat-compare-rate">{item.tokensPerSecond ? `${Number(item.tokensPerSecond).toFixed(1)} tok/s` : tr("No rate")}</span>
+                        <span className="chat-compare-first-token">{tr("First token")}: {formatTime(item.ttftMs)}</span>
+                        <span className="chat-compare-duration">{tr("Duration")}: {formatTime(item.totalMs)}</span>
+                        <span className="chat-compare-tokens">{item.tokens} {tr("tokens")}</span>
+                      </div>
+                    </header>
+                    {item.error ? (
+                      <div className="chat-compare-text" style={{ color: "var(--md-sys-color-error)" }}>{item.error}</div>
+                    ) : (
+                      <div className={`chat-compare-text${active ? " is-streaming" : ""}`}>
+                        {item.content || (
+                          <span className="chat-compare-placeholder">
+                            {status === "loading" || status === "queued" ? tr("Loading model…") : active ? tr("Waiting for the first token…") : status === "cancelled" ? tr("Stopped before any text.") : ""}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="m3-btn m3-btn-filled chat-compare-keep"
+                      disabled={!item.content || generating}
+                      title={tr("Keep this answer in the conversation")}
+                      onClick={() => onKeep?.({ selected: item, other: job.results.find((other) => other.model !== item.model) || null, question: job.question })}
+                    >
+                      <Check size={14} /> {tr("Keep this answer")}
+                    </button>
+                  </section>
+                );
+              })}
             </div>
           </>
         )}
