@@ -4,6 +4,50 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.84.0] — 2026-12-16
+
+### Phone and large-screen checks, one-file export, exact resume and local server control
+
+- **The main screens now pass at 390×844 and 1920×1080.** Ten real captures in
+  `shots/` (`184-chat-*`, `184-conversations-*`, `184-compare-*`,
+  `184-interrupted-*`, `184-models-*`) use Material 3 Expressive and French.
+  The capture script checks every visible box, the document width and hidden
+  overflow automatically: **0 overflow, 0 page error**. It found one real
+  break: a long GGUF name was squeezed into a 51 px column on the phone. The
+  load and delete buttons now move under the name, so
+  `qwen2.5-0.5b-instruct-q4_k_m.gguf` keeps a readable line.
+- **Export every conversation in one Markdown file.** The conversation list
+  has **Tout exporter (.md)**. The file starts with the export date, the number
+  of conversations, the number of messages and every model, then keeps each
+  conversation with its model and per-answer statistics. A real browser export
+  of three conversations produced `All-conversations-2026-12-16.md` with all
+  three titles, both models, the interrupted answer and the completed answers.
+- **Copy one whole conversation.** Each row menu has **Copier la conversation**.
+  The clipboard text keeps the title, model, message count, every message and
+  its statistics. A real browser copy produced 954 bytes with the title, model,
+  both messages and `Stats: complete · 48 tokens`.
+- **Continue resumes from the exact saved text.** The old plan cut the partial
+  answer at its last full sentence. It now keeps the incomplete tail. A real
+  SmolLM2 continuation started with the exact saved text
+  **« Le petit robot posa sa lampe sur le bureau et commença à trier les câbles.
+  Il avait presque fini quand la »**, added new words, and kept one user message
+  and one assistant message.
+- **The top bar shows and controls the local model server.** It shows **Serveur
+  local**, **En marche** or **Arrêté**, the real port (`:10086` or `:28121`),
+  the loaded model and one **Arrêter** / **Démarrer** button. On a phone the
+  strip moves to its own row. A real browser stop changed the API to
+  `ready: false` and the bar to **Arrêté**; Start brought it back to
+  `ready: true` and **En marche**.
+- **A full disk is reported and the answer stays.** A real 64 KiB tmpfs test
+  fills the chat-history disk after the answer starts. The server returns
+  **507 ENOSPC** with **« The disk is full… The previous copy is still intact. »**,
+  and the old conversation file stays readable. In the real browser the answer
+  (1,800 characters) stayed on screen and the French banner **« La réponse
+  n’est pas enregistrée sur la clé »** appeared with **Réessayer**. The server
+  now names ENOSPC as a full disk instead of only showing the raw code.
+- **Lint and tests.** `npm run lint` checks 278 script files and 12 JSON files
+  (OK). **744 tests pass**, 10 more than 1.83.0. The frontend build passes.
+
 ## [1.83.0] — 2026-12-16
 
 ### Context window choice, real network cut resume, parallel compare and stopped-server recovery
