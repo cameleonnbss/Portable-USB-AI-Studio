@@ -1331,8 +1331,11 @@ body {
 
 .chat-generation-stats {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 2px 6px;
+  max-width: 100%;
   margin-top: 2px;
   padding: 4px 10px;
   border-radius: 99px;

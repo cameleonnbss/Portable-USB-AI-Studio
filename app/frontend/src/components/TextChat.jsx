@@ -31,6 +31,7 @@ import ChatStart from "./ChatStart";
 import ConversationPanel from "./ConversationPanel";
 import GuidedModels from "./GuidedModels";
 import ModelCompareDialog from "./ModelCompareDialog";
+import { buildStreamingStats, finalizeGenerationStats, formatDurationMs, formatGenerationTime, validFirstTokenMs } from "../utils/generationMetrics.mjs";
 import { buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
@@ -297,11 +298,6 @@ function TextChat({
   // Subscribes to the interface language, so these labels switch instantly.
   useLanguage();
   const pluginGate = (key) => (plugins ? plugins[key]?.enabled !== false : true);
-  const formatGenerationTime = (seconds) => {
-    const value = Number(seconds) || 0;
-    if (value < 1) return `${Math.round(value * 1000)} ms`;
-    return `${value.toFixed(value < 10 ? 2 : 1)} s`;
-  };
 
   const [models, setModels] = useState([]);
   const [status, setStatus] = useState({ ready: false, running: false, settings: {} });
@@ -926,12 +922,15 @@ function TextChat({
             setMessages((prev) => {
               const updated = [...prev];
               const last = updated[updated.length - 1];
-              const stats = {
-                status: "streaming",
+              const stats = buildStreamingStats({
                 tokens: snapshot.tokens || 0,
-                seconds: Math.max(0, (Date.now() - Number(snapshot.startedAt || Date.now())) / 1000),
+                firstTokenMs: snapshot.firstTokenMs ?? snapshot.generationStats?.firstTokenMs ?? null,
+                elapsedSeconds: Math.max(0, (Date.now() - Number(snapshot.startedAt || Date.now())) / 1000),
+                decodeSeconds: snapshot.firstTokenMs != null
+                  ? Math.max(0.05, (Date.now() - Number(snapshot.startedAt || Date.now()) - Number(snapshot.firstTokenMs)) / 1000)
+                  : 0,
                 resumed: true,
-              };
+              });
               if (last?.role === "assistant") {
                 updated[updated.length - 1] = {
                   ...last,
@@ -952,7 +951,13 @@ function TextChat({
           role: "assistant",
           content: processed.content,
           reasoning: processed.reasoning,
-          generationStats: { ...(final.generationStats || {}), status: "complete" },
+          generationStats: finalizeGenerationStats({
+            serverStats: final.generationStats,
+            fallbackTokens: final.tokens,
+            fallbackFirstTokenMs: final.firstTokenMs,
+            elapsedSeconds: final.generationStats?.seconds || 0,
+            finishReason: final.finishReason || final.generationStats?.finishReason,
+          }),
           webSources: final.webSources || [],
         }];
         setMessages(finalMessages);
@@ -1087,14 +1092,16 @@ function TextChat({
   }, [refresh]);
 
   const handleStopGeneration = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
     if (activeJobRef.current) {
       const jobId = activeJobRef.current;
       activeJobRef.current = null;
+      // Fire the stop first, with keepalive: the server freezes the text on
+      // disk even if this tab closes right after the click.
       cancelChatJob(jobId).catch(() => {});
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
   };
 
@@ -1299,9 +1306,11 @@ function TextChat({
           keptTokensPerSecond: selected.tokensPerSecond,
           keptTtftMs: selected.ttftMs,
           keptTotalMs: selected.totalMs,
+          keptTokens: selected.tokens || 0,
           otherTokensPerSecond: other?.tokensPerSecond || 0,
           otherTtftMs: other?.ttftMs ?? null,
           otherTotalMs: other?.totalMs || 0,
+          otherTokens: other?.tokens || 0,
         },
         generationStats: {
           status: "complete",
@@ -1988,9 +1997,14 @@ function TextChat({
           const now = performance.now();
           if (snapshot.content && firstTokenAt === null) firstTokenAt = now;
           streamedTokens = snapshot.tokens || streamedTokens;
+          const elapsedSeconds = (now - requestStartedAt) / 1000;
+          const serverFirstTokenMs = snapshot.firstTokenMs ?? snapshot.generationStats?.firstTokenMs ?? null;
+          const firstTokenMs = serverFirstTokenMs !== null && serverFirstTokenMs !== undefined
+            ? Number(serverFirstTokenMs)
+            : (firstTokenAt ? firstTokenAt - requestStartedAt : null);
           const generationSeconds = firstTokenAt
             ? Math.max(0.05, (now - firstTokenAt) / 1000)
-            : Math.max(0.05, (now - requestStartedAt) / 1000);
+            : Math.max(0.05, elapsedSeconds);
 
           rawAssistantText = snapshot.content || "";
           const processed = processMessageContent(rawAssistantText, snapshot.reasoning || "", deepThinkEnabled);
@@ -2010,12 +2024,14 @@ function TextChat({
             content: processed.content,
             reasoning: processed.reasoning,
             thinkingDuration: currentThinkingDuration,
-            stats: {
-              status: "streaming",
+            stats: buildStreamingStats({
               tokens: streamedTokens,
-              tokensPerSecond: streamedTokens / generationSeconds,
-              seconds: (now - requestStartedAt) / 1000,
-            },
+              firstTokenMs,
+              elapsedSeconds,
+              decodeSeconds: generationSeconds,
+              web: useWebSearch,
+              vision: requestHasImage,
+            }),
           };
 
           if (!rafRef.current) {
@@ -2052,17 +2068,14 @@ function TextChat({
       }
 
       const exactTokens = Number(response.generationStats?.tokens) || Number(response.tokens) || streamedTokens;
-      const exactSeconds = Math.max(0.05, (completedAt - requestStartedAt) / 1000);
-      const exactTokensPerSecond = exactTokens / exactSeconds;
-      const generationStats = {
-        ...(response.generationStats || {}),
-        status: "complete",
-        tokens: exactTokens,
-        tokensPerSecond: exactTokensPerSecond,
-        seconds: exactSeconds,
-        finishReason: response.finishReason || response.generationStats?.finishReason || null,
-        truncated: (response.finishReason || response.generationStats?.finishReason) === "length",
-      };
+      const localFirstTokenMs = firstTokenAt ? firstTokenAt - requestStartedAt : null;
+      const generationStats = finalizeGenerationStats({
+        serverStats: response.generationStats,
+        fallbackTokens: exactTokens,
+        fallbackFirstTokenMs: localFirstTokenMs,
+        elapsedSeconds: (completedAt - requestStartedAt) / 1000,
+        finishReason: response.finishReason || response.generationStats?.finishReason,
+      });
       
       const processed = processMessageContent(response.content || rawAssistantText || assistantText, response.reasoning || assistantReasoning, deepThinkEnabled);
       const finalAnswer = {
@@ -3110,13 +3123,13 @@ function TextChat({
                           {message.generationStats.status === "starting" ? (
                             <><LoaderCircle size={11} className="progress-spinner" /> {message.generationStats.web ? "Searching web..." : message.generationStats.vision ? "Processing image..." : "Waiting for first token..."}</>
                           ) : message.generationStats.status === "streaming" ? (
-                            <><span style={{ opacity: 0.7 }}>⚡</span> {message.generationStats.tokensPerSecond.toFixed(1)} tok/s</>
+                            <><span style={{ opacity: 0.7 }}>⚡</span> {Number(message.generationStats.tokensPerSecond || 0).toFixed(1)} tok/s{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}{Number(message.generationStats.seconds) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>}</>
                           ) : message.generationStats.status === "stopped" ? (
-                            <>Stopped <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens</>
+                            <>Stopped <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>}</>
                           ) : message.generationStats.status === "error" ? (
                             <>Incomplete <span style={{ opacity: 0.5 }}>•</span> {message.generationStats.tokens} tokens</>
                           ) : (
-                            <>{message.generationStats.tokens} tokens <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>
+                            <>{message.generationStats.tokens} tokens{Number(message.generationStats.tokensPerSecond) > 0 && <> <span style={{ opacity: 0.5 }}>•</span> {Number(message.generationStats.tokensPerSecond).toFixed(1)} tok/s</>}{validFirstTokenMs(message.generationStats.firstTokenMs) !== null && <> <span style={{ opacity: 0.5 }}>•</span> {tr("First token")} {formatDurationMs(message.generationStats.firstTokenMs)}</>} <span style={{ opacity: 0.5 }}>•</span> {formatGenerationTime(message.generationStats.seconds)}</>
                           )}
                           </div>
                         </>

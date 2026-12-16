@@ -350,7 +350,8 @@ export async function getChatJobForConversation(conversationId) {
 }
 
 export async function cancelChatJob(id) {
-  const res = await fetch(`/api/chat/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  // keepalive lets the stop reach the server even when the tab closes at once.
+  const res = await fetch(`/api/chat/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST", keepalive: true });
   const data = await readJsonResponse(res, "The local server did not stop the answer.");
   return data.job || null;
 }

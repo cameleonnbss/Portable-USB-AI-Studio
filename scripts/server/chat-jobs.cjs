@@ -116,7 +116,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
       timestamp: job.finishedAt,
     };
     try {
-      const saved = saveConversation(conversation);
+      const saved = saveConversation(conversation, job.meta);
       job.conversation = saved && typeof saved === "object" ? saved : conversation;
       job.saved = true;
     } catch (err) {
@@ -168,33 +168,51 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
       lastPartialAt: 0,
       firstTokenAt: null,
       hasPartial: false,
+      cancelFlushed: false,
+      scope: payload.scope === undefined || payload.scope === null ? "" : String(payload.scope),
+      chatHistory: String(payload.chatHistory || ""),
+      meta: {
+        scope: payload.scope === undefined || payload.scope === null ? "" : String(payload.scope),
+        chatHistory: String(payload.chatHistory || ""),
+      },
       control: { cancelled: false, listeners: new Set() },
     };
     jobs.set(id, job);
 
+    const buildStats = (status) => {
+      const elapsedSeconds = Math.max(0.001, (now() - job.startedAt) / 1000);
+      const firstTokenMs = job.firstTokenAt ? Math.max(0, job.firstTokenAt - job.startedAt) : null;
+      const decodeSeconds = job.firstTokenAt
+        ? Math.max(0.001, (now() - job.firstTokenAt) / 1000)
+        : elapsedSeconds;
+      const tokensPerSecond = job.tokens > 0
+        ? Math.round((job.tokens / decodeSeconds) * 100) / 100
+        : 0;
+      return { status, tokens: job.tokens, seconds: elapsedSeconds, tokensPerSecond, firstTokenMs };
+    };
+
     const partialSnapshot = (status = "streaming") => {
       if (typeof savePartial !== "function") return;
+      const stats = buildStats(status);
       const baseMessages = Array.isArray(job.conversation.messages) ? job.conversation.messages : [];
       const assistant = {
         role: "assistant",
         content: job.content,
         ...(job.reasoning ? { reasoning: job.reasoning } : {}),
         ...(job.webSources.length ? { webSources: job.webSources } : {}),
-        generationStats: {
-          status,
-          tokens: job.tokens,
-          seconds: (now() - job.startedAt) / 1000,
-          firstTokenMs: job.firstTokenAt ? Math.max(0, job.firstTokenAt - job.startedAt) : null,
-        },
+        generationStats: stats,
       };
       const messages = job.continuation
         ? mergeContinuation(baseMessages, baseMessages[baseMessages.length - 1]?.content || "", assistant)
         : [...baseMessages, assistant];
+      job.generationStats = { ...stats };
       try {
-        savePartial({ ...job.conversation, messages, timestamp: now() });
+        savePartial({ ...job.conversation, messages, timestamp: now() }, job.meta);
         job.hasPartial = true;
+        job.partialSavedAt = now();
       } catch (_) {}
     };
+    job.flushPartial = partialSnapshot;
 
     const persistPartial = () => {
       if (job.control.cancelled || !job.content) return;
@@ -237,6 +255,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
               else if (typeof text === "string") job.content = (job.content + text).slice(0, MAX_CONTENT_CHARS);
               job.tokens += 1;
               job.updatedAt = now();
+              job.generationStats = buildStats("streaming");
               persistPartial();
             },
             onReasoning: (fullReasoning) => {
@@ -246,6 +265,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
               }
               job.reasoning = String(fullReasoning || "").slice(0, MAX_CONTENT_CHARS);
               job.updatedAt = now();
+              job.generationStats = buildStats("streaming");
             },
             onWebSources: (sources) => {
               if (Array.isArray(sources)) job.webSources = sources;
@@ -256,7 +276,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
           job.status = "cancelled";
           job.finishedAt = now();
           job.updatedAt = job.finishedAt;
-          if (job.hasPartial) partialSnapshot("stopped");
+          if (job.hasPartial && !job.cancelFlushed) partialSnapshot("stopped");
           return;
         }
         complete(job, result);
@@ -269,7 +289,7 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
         }
         job.finishedAt = now();
         job.updatedAt = job.finishedAt;
-        if (job.hasPartial) partialSnapshot(job.control.cancelled ? "stopped" : "interrupted");
+        if (job.hasPartial && !job.cancelFlushed) partialSnapshot(job.control.cancelled ? "stopped" : "interrupted");
       } finally {
         job.control.listeners.clear();
       }
@@ -280,25 +300,31 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
     return { id, startedAt, status: job.status };
   }
 
-  function get(id) {
-    const job = jobs.get(String(id || ""));
-    return job ? publicSnapshot(job) : null;
+  function matchesScope(job, scope) {
+    if (scope === undefined || scope === null) return true;
+    return job.scope === String(scope);
   }
 
-  function findByConversation(conversationId) {
+  function get(id, scope) {
+    const job = jobs.get(String(id || ""));
+    if (!job || !matchesScope(job, scope)) return null;
+    return publicSnapshot(job);
+  }
+
+  function findByConversation(conversationId, scope) {
     const wanted = String(conversationId || "");
     if (!wanted) return null;
     let found = null;
     for (const job of jobs.values()) {
-      if (job.conversationId !== wanted) continue;
+      if (job.conversationId !== wanted || !matchesScope(job, scope)) continue;
       if (!found || job.startedAt >= found.startedAt) found = job;
     }
     return found ? publicSnapshot(found) : null;
   }
 
-  function cancel(id) {
+  function cancel(id, scope) {
     const job = jobs.get(String(id || ""));
-    if (!job) return null;
+    if (!job || !matchesScope(job, scope)) return null;
     if (job.status === "running" || job.status === "starting") {
       job.control.cancelled = true;
       job.status = "cancelled";
@@ -308,6 +334,11 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
         try { handler(); } catch (_) {}
       }
       job.control.listeners.clear();
+      // The text received before Stop is frozen on disk before this returns.
+      if ((job.content || job.reasoning) && typeof job.flushPartial === "function") {
+        try { job.flushPartial("stopped"); } catch (_) {}
+        job.cancelFlushed = Boolean(job.hasPartial);
+      }
     }
     return publicSnapshot(job);
   }
@@ -322,8 +353,9 @@ function createChatJobManager({ generate, saveConversation, savePartial, onCompl
     return cancelled.filter(Boolean);
   }
 
-  function list() {
+  function list(scope) {
     return [...jobs.values()]
+      .filter((job) => matchesScope(job, scope))
       .sort((a, b) => b.startedAt - a.startedAt)
       .map(publicSnapshot);
   }

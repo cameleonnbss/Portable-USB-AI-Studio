@@ -117,6 +117,53 @@ test("cancel stops the job and keeps the partial text", async () => {
   assert.equal(saved.length, 0, "a cancelled answer is not saved by the job");
 });
 
+test("Stop freezes the text already received on disk before it returns", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let clock = 1000;
+  const saved = [];
+  const manager = createChatJobManager({
+    generate: async (_payload, callbacks) => {
+      callbacks.onDelta("Hello", "Hello");
+      clock += 350;
+      callbacks.onDelta(" world", "Hello world");
+      await gate;
+      callbacks.onDelta(" late", "Hello world late");
+      return { content: "Hello world late" };
+    },
+    saveConversation: (item) => item,
+    savePartial: (item) => { saved.push(JSON.parse(JSON.stringify(item))); return item; },
+    now: () => clock,
+    partialIntervalMs: 10000,
+  });
+
+  const job = manager.start({ conversationId: "chat_freeze", conversation: { id: "chat_freeze", messages: [{ role: "user", content: "Go" }] }, messages: [{ role: "user", content: "Go" }] });
+  await waitFor(() => manager.get(job.id)?.content === "Hello world");
+  const startedAt = Date.now();
+  const cancelled = manager.cancel(job.id);
+  const elapsed = Date.now() - startedAt;
+
+  assert.ok(elapsed < 1000, `Stop must return in under one second (was ${elapsed} ms)`);
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelled.content, "Hello world");
+  assert.equal(saved.length, 1, "cancel writes the partial conversation at once");
+  const frozen = saved[0];
+  assert.equal(frozen.messages.length, 2);
+  assert.equal(frozen.messages[1].role, "assistant");
+  assert.equal(frozen.messages[1].content, "Hello world");
+  assert.equal(frozen.messages[1].generationStats.status, "stopped");
+  assert.equal(frozen.messages[1].generationStats.tokens, 2);
+  assert.equal(frozen.messages[1].generationStats.firstTokenMs, 0);
+  assert.ok(frozen.messages[1].generationStats.tokensPerSecond > 0);
+
+  // The model finishes later (or throws): the frozen copy must not change.
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].messages[1].content, "Hello world");
+  assert.equal(manager.get(job.id).content, "Hello world");
+});
+
 test("the text written so far is saved while the answer runs", async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
@@ -171,6 +218,53 @@ test("a continuation keeps one assistant message with the old prefix", async () 
   assert.equal(saved[0].messages.length, 2);
   assert.equal(saved[0].messages[1].role, "assistant");
   assert.equal(saved[0].messages[1].content, "Once upon a time. more text.");
+});
+
+test("two browser scopes cannot see or cancel each other's job", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const savedFor = [];
+  const manager = createChatJobManager({
+    generate: async (payload, callbacks) => {
+      const label = payload.options.label;
+      callbacks.onDelta(`${label} answer`, `${label} answer`);
+      if (label === "bob") await gate;
+      return { content: `chat_same ${label}` };
+    },
+    saveConversation: (item, context) => { savedFor.push({ item, context }); return item; },
+    savePartial: (item, context) => { savedFor.push({ item, context }); return item; },
+  });
+  const alice = manager.start({
+    conversationId: "chat_same",
+    conversation: { id: "chat_same", messages: [] },
+    messages: [{ role: "user", content: "Hi" }],
+    options: { label: "alice" },
+    scope: "alice",
+    chatHistory: "alice-history",
+  });
+  const bob = manager.start({
+    conversationId: "chat_same",
+    conversation: { id: "chat_same", messages: [] },
+    messages: [{ role: "user", content: "Hi" }],
+    options: { label: "bob" },
+    scope: "bob",
+    chatHistory: "bob-history",
+  });
+  await waitFor(() => manager.get(bob.id, "bob")?.content === "bob answer");
+  assert.equal(manager.get(alice.id, "bob"), null, "Bob cannot read Alice's job by id");
+  assert.equal(manager.get(bob.id, "alice"), null, "Alice cannot read Bob's job by id");
+  assert.equal(manager.findByConversation("chat_same", "alice").id, alice.id);
+  assert.equal(manager.findByConversation("chat_same", "bob").id, bob.id);
+  assert.deepEqual(manager.list("alice").map((job) => job.id), [alice.id]);
+  assert.equal(manager.cancel(bob.id, "alice"), null, "Alice cannot cancel Bob's job");
+  assert.equal(manager.get(bob.id, "bob").status, "running");
+
+  release();
+  await waitFor(() => manager.list("alice").every((job) => job.status === "done") && manager.list("bob").every((job) => job.status === "done"));
+  const aliceSave = savedFor.find((entry) => entry.context.scope === "alice" && entry.item.messages.some((message) => message.content === "chat_same alice"));
+  const bobSave = savedFor.find((entry) => entry.context.scope === "bob" && entry.item.messages.some((message) => message.content === "chat_same bob"));
+  assert.equal(aliceSave.context.chatHistory, "alice-history");
+  assert.equal(bobSave.context.chatHistory, "bob-history");
 });
 
 test("an error is reported with its message and no conversation write", async () => {
