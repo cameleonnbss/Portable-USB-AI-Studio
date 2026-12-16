@@ -701,6 +701,32 @@ function applyProfilePaths(nextProfile) {
   return nextProfile;
 }
 
+// Per-browser profile: the profile cookie keeps two browsers on one server in
+// their own folders. The browser never sends a raw path, only a safe id.
+function profileScope(profile) {
+  return profile && profile.id ? profile.id : "default";
+}
+
+function profileExportsDir(profile) {
+  return path.join(path.dirname(profile.chatHistory), "exports");
+}
+
+function profileDisplayRoot(profile) {
+  return profile && profile.isolated ? profile.root : ROOT;
+}
+
+function backupAreasForProfile(profile) {
+  if (!profile || !profile.backupAreas) return BACKUP_AREAS;
+  return [
+    ...profile.backupAreas,
+    ...backupLib.AREAS.filter((area) => area.scopes.includes("workspace") && !["config", "chatHistory"].includes(area.key)),
+  ];
+}
+
+function backupModelDirsForProfile(profile) {
+  return profile && profile.isolated ? [profile.llmModelsDisplay, profile.imageModelsDisplay] : undefined;
+}
+
 const SCREENSHOT_DIR = path.join(ROOT, "app", "outputs", "screenshots");
 const SKILLS_DIRS = [path.join(ROOT, "skills"), path.join(ROOT, "app", "skills")];
 const RECOMMENDED_LANGUAGE = (process.env.STUDIO_LANG || (String(process.env.LANG || "").toLowerCase().startsWith("fr") ? "fr" : "en"));
@@ -8171,11 +8197,11 @@ function sanitizeChatConversationForStorage(conversation = {}) {
   };
 }
 
-function getChatConversationPath(id) {
+function getChatConversationPath(id, chatHistoryDir = CHAT_HISTORY) {
   const safeId = safeOutputName(id);
   if (!safeId) throw new Error("A chat id is required.");
-  const filePath = path.join(CHAT_HISTORY, `${safeId}.json`);
-  if (!pathInside(filePath, CHAT_HISTORY)) {
+  const filePath = path.join(chatHistoryDir, `${safeId}.json`);
+  if (!pathInside(filePath, chatHistoryDir)) {
     throw new Error("Invalid chat id.");
   }
   return filePath;
@@ -8192,9 +8218,9 @@ function storageWriteError(err, what) {
   return err;
 }
 
-function saveChatConversation(conversation = {}) {
+function saveChatConversation(conversation = {}, chatHistoryDir = CHAT_HISTORY) {
   const saved = sanitizeChatConversationForStorage(conversation);
-  const filePath = getChatConversationPath(saved.id);
+  const filePath = getChatConversationPath(saved.id, chatHistoryDir);
   try {
     // Temporary file, flush, rename: a pulled stick leaves the old chat whole.
     atomicStore.writeJsonAtomic(filePath, saved);
@@ -8203,22 +8229,22 @@ function saveChatConversation(conversation = {}) {
   }
   // Keep the app folder within the same limit as the browser copy.
   try {
-    const all = listChatConversations();
+    const all = listChatConversations(chatHistoryDir);
     if (all.length > MAX_CHAT_CONVERSATIONS) {
-      for (const old of all.slice(MAX_CHAT_CONVERSATIONS)) deleteChatConversation(old.id);
+      for (const old of all.slice(MAX_CHAT_CONVERSATIONS)) deleteChatConversation(old.id, chatHistoryDir);
     }
   } catch (_) {}
   return saved;
 }
 
-function listChatConversations() {
+function listChatConversations(chatHistoryDir = CHAT_HISTORY) {
   try {
-    return fs.readdirSync(CHAT_HISTORY)
+    return fs.readdirSync(chatHistoryDir)
       .filter((file) => file.toLowerCase().endsWith(".json"))
       .map((file) => {
         try {
-          const filePath = path.join(CHAT_HISTORY, file);
-          if (!pathInside(filePath, CHAT_HISTORY)) return null;
+          const filePath = path.join(chatHistoryDir, file);
+          if (!pathInside(filePath, chatHistoryDir)) return null;
           // A damaged file is repaired from its backup or moved aside here, so
           // one bad save never hides every other conversation.
           const read = atomicStore.readJsonRecovering(filePath);
@@ -8248,8 +8274,8 @@ function listChatConversations() {
   }
 }
 
-function deleteChatConversation(id) {
-  const filePath = getChatConversationPath(id);
+function deleteChatConversation(id, chatHistoryDir = CHAT_HISTORY) {
+  const filePath = getChatConversationPath(id, chatHistoryDir);
   if (fs.existsSync(filePath)) {
     fs.unlinkSync(filePath);
     return true;
@@ -8257,13 +8283,13 @@ function deleteChatConversation(id) {
   return false;
 }
 
-function clearChatConversations() {
+function clearChatConversations(chatHistoryDir = CHAT_HISTORY) {
   let removed = 0;
   try {
-    for (const file of fs.readdirSync(CHAT_HISTORY)) {
+    for (const file of fs.readdirSync(chatHistoryDir)) {
       if (!file.toLowerCase().endsWith(".json")) continue;
-      const filePath = path.join(CHAT_HISTORY, file);
-      if (!pathInside(filePath, CHAT_HISTORY)) continue;
+      const filePath = path.join(chatHistoryDir, file);
+      if (!pathInside(filePath, chatHistoryDir)) continue;
       fs.unlinkSync(filePath);
       removed += 1;
     }
@@ -11052,9 +11078,9 @@ async function compareLlmModels({ modelA, modelB, question, maxTokens = 512, tem
 
 const chatJobs = createChatJobManager({
   generate: generateChatJobAnswer,
-  saveConversation: (conversation) => saveChatConversation(conversation),
+  saveConversation: (conversation, context) => saveChatConversation(conversation, context?.chatHistory || CHAT_HISTORY),
   // A crash must leave the text written so far on disk, not only in memory.
-  savePartial: (conversation) => saveChatConversation(conversation),
+  savePartial: (conversation, context) => saveChatConversation(conversation, context?.chatHistory || CHAT_HISTORY),
   onComplete: (summary) => recordChatModelMeasurement(summary),
   partialIntervalMs: 400,
 });
@@ -11075,7 +11101,7 @@ async function handleRequest(req, res) {
   const remote = !isLoopbackRequest(req);
 
   // A page from another site must not drive the studio, even from localhost.
-  if (networkSecurity.isCrossSiteRequest(req.headers) || !networkSecurity.isAllowedOrigin(req.headers.origin, req.headers.host, ALLOWED_ORIGINS)) {
+  if (networkSecurity.isCrossSiteRequest(req.headers) || !networkSecurity.isAllowedOrigin(req.headers.origin, req.headers.host, ALLOWED_ORIGINS, req.headers)) {
     return json(res, 403, { ok: false, error: "This request comes from another site. Open the studio directly." });
   }
 
@@ -11144,6 +11170,19 @@ async function handleRequest(req, res) {
       return json(res, 403, { ok: false, error: "This action is available only on the computer that runs the studio." });
     }
   }
+
+  // Each browser keeps its own profile cookie. Requests without it are
+  // assigned the current profile once; raw clients (tests, curl) ignore the
+  // cookie and keep the old server-wide profile behaviour.
+  const profileCookie = profiles.parseProfileCookie(req.headers.cookie);
+  if (!profileCookie.present) {
+    res.setHeader("Set-Cookie", profiles.profileCookieHeader(activeProfile));
+  }
+  const requestProfile = profiles.profileForSession(ROOT, {
+    cookieHeader: req.headers.cookie,
+    fallbackProfile: activeProfile,
+  });
+  const sessionScope = profileScope(requestProfile);
 
   if ((req.url.startsWith("/v1/") || req.url.startsWith("/sdapi/")) && ["GET", "POST"].includes(req.method)) {
     return proxyImageBackendRequest(req, res);
@@ -11310,17 +11349,18 @@ async function handleRequest(req, res) {
     });
   }
 
-  // GET /api/profile — which isolated user this studio serves.
+  // GET /api/profile — which isolated user this browser works as.
   if (req.url === "/api/profile" && req.method === "GET") {
     return json(res, 200, {
       ok: true,
       profile: {
-        id: activeProfile.id,
-        label: activeProfile.label,
-        isolated: activeProfile.isolated,
-        modelsFolder: LLM_MODELS_DISPLAY,
-        historyFolder: path.relative(ROOT, CHAT_HISTORY).split(path.sep).join("/"),
+        id: requestProfile.id,
+        label: requestProfile.label,
+        isolated: requestProfile.isolated,
+        modelsFolder: requestProfile.llmModelsDisplay,
+        historyFolder: path.relative(ROOT, requestProfile.chatHistory).split(path.sep).join("/"),
       },
+      perBrowser: true,
       shared: profiles.describeProfile(ROOT, null),
       profiles: profiles.listProfiles(ROOT),
     });
@@ -11330,7 +11370,7 @@ async function handleRequest(req, res) {
   if (req.url === "/api/profiles" && req.method === "GET") {
     return json(res, 200, {
       ok: true,
-      active: activeProfile.id,
+      active: requestProfile.id,
       shared: profiles.describeProfile(ROOT, null),
       profiles: profiles.listProfiles(ROOT),
     });
@@ -11346,7 +11386,7 @@ async function handleRequest(req, res) {
       return json(res, 200, {
         ok: true,
         created: profile,
-        active: activeProfile.id,
+        active: requestProfile.id,
         shared: profiles.describeProfile(ROOT, null),
         profiles: profiles.listProfiles(ROOT),
       });
@@ -11359,18 +11399,23 @@ async function handleRequest(req, res) {
   if (req.url === "/api/profiles/rename" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return undefined;
-    const wasActive = activeProfile.id === profiles.normalizeProfileId(body.from);
+    const fromId = profiles.normalizeProfileId(body.from);
+    const wasGlobalActive = activeProfile.id === fromId;
+    const wasSessionActive = requestProfile.id === fromId;
     try {
-      const fromId = profiles.normalizeProfileId(body.from);
       if (!fromId) throw new Error("Choose a profile to rename.");
-      if (wasActive) await stopStudioForProfileChange();
+      if (wasGlobalActive) await stopStudioForProfileChange();
       const renamed = profiles.renameProfile(ROOT, fromId, body.to);
-      if (wasActive) applyProfilePaths(profiles.resolveProfile(ROOT, { profile: renamed.id }));
+      if (wasGlobalActive) applyProfilePaths(profiles.resolveProfile(ROOT, { profile: renamed.id }));
+      if (profileCookie.present && wasSessionActive) {
+        res.setHeader("Set-Cookie", profiles.profileCookieHeader(profiles.resolveProfile(ROOT, { profile: renamed.id })));
+      }
       console.log(`  [profile] Renamed "${fromId}" to "${renamed.id}".`);
+      const active = profileCookie.present && wasSessionActive ? renamed.id : activeProfile.id;
       return json(res, 200, {
         ok: true,
         renamed,
-        active: activeProfile.id,
+        active,
         shared: profiles.describeProfile(ROOT, null),
         profiles: profiles.listProfiles(ROOT),
       });
@@ -11379,13 +11424,13 @@ async function handleRequest(req, res) {
     }
   }
 
-  // POST /api/profiles/delete {id} — the active profile cannot delete itself.
+  // POST /api/profiles/delete {id} — a profile in use cannot delete itself.
   if (req.url === "/api/profiles/delete" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return undefined;
     const id = profiles.normalizeProfileId(body.id);
     if (!id) return json(res, 400, { ok: false, error: "The default profile cannot be deleted." });
-    if (id === activeProfile.id) {
+    if (id === activeProfile.id || (profileCookie.present && id === requestProfile.id)) {
       return json(res, 409, { ok: false, error: "Switch to another profile before deleting this one." });
     }
     try {
@@ -11394,7 +11439,7 @@ async function handleRequest(req, res) {
       return json(res, 200, {
         ok: true,
         deleted,
-        active: activeProfile.id,
+        active: requestProfile.id,
         shared: profiles.describeProfile(ROOT, null),
         profiles: profiles.listProfiles(ROOT),
       });
@@ -11403,8 +11448,9 @@ async function handleRequest(req, res) {
     }
   }
 
-  // POST /api/profile/switch {profile} — stop the model, move every path, keep
-  // the server up. The browser reloads afterwards so all screens read it.
+  // POST /api/profile/switch {profile} — a browser changes its own profile;
+  // other browsers on the same server keep theirs. Requests without the
+  // profile cookie keep the old server-wide switch (tests, command-line).
   if (req.url === "/api/profile/switch" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return undefined;
@@ -11418,7 +11464,34 @@ async function handleRequest(req, res) {
     if (target.isolated && !fs.existsSync(target.root)) {
       return json(res, 404, { ok: false, error: `Profile "${target.id}" does not exist.` });
     }
+
+    if (profileCookie.present) {
+      if (profileScope(target) === profileScope(requestProfile)) {
+        res.setHeader("Set-Cookie", profiles.profileCookieHeader(target));
+        return json(res, 200, {
+          ok: true,
+          switched: false,
+          perBrowser: true,
+          profile: profiles.describeProfile(ROOT, target.id),
+        });
+      }
+      profiles.ensureProfileDirs(target);
+      const previous = requestProfile.id;
+      res.setHeader("Set-Cookie", profiles.profileCookieHeader(target));
+      console.log(`  [profile] Browser switched from "${previous || "default"}" to "${target.id || "default"}" (other browsers unchanged).`);
+      return json(res, 200, {
+        ok: true,
+        switched: true,
+        perBrowser: true,
+        previous,
+        profile: profiles.describeProfile(ROOT, target.id),
+        shared: profiles.describeProfile(ROOT, null),
+        profiles: profiles.listProfiles(ROOT),
+      });
+    }
+
     if (target.id === activeProfile.id) {
+      res.setHeader("Set-Cookie", profiles.profileCookieHeader(activeProfile));
       return json(res, 200, { ok: true, switched: false, profile: profiles.describeProfile(ROOT, target.id) });
     }
     const previous = activeProfile.id;
@@ -11431,6 +11504,7 @@ async function handleRequest(req, res) {
     coachManager = null;
     studioOrchestrator = null;
     applyApiKeysToEnv();
+    res.setHeader("Set-Cookie", profiles.profileCookieHeader(activeProfile));
     console.log(`  [profile] Switched from "${previous || "default"}" to "${target.id || "default"}"; model stopped, paths moved.`);
     return json(res, 200, {
       ok: true,
@@ -11660,21 +11734,22 @@ async function handleRequest(req, res) {
   }
 
   if (req.url === "/api/llm/conversations" && req.method === "GET") {
-    return json(res, 200, { ok: true, conversations: listChatConversations() });
+    return json(res, 200, { ok: true, conversations: listChatConversations(requestProfile.chatHistory) });
   }
 
   if (req.url.startsWith("/api/llm/conversations/search") && req.method === "GET") {
     const url = new URL(req.url, "http://localhost");
     const query = String(url.searchParams.get("q") || "").slice(0, 200);
-    const results = conversationSearch.searchConversations(listChatConversations(), query);
+    const results = conversationSearch.searchConversations(listChatConversations(requestProfile.chatHistory), query);
     return json(res, 200, { ok: true, query, count: results.length, results });
   }
 
   if (req.url === "/api/llm/export-all" && req.method === "POST") {
     try {
-      const conversations = listChatConversations();
-      const exported = chatExport.saveAllConversationsExport(getExportsDir(), conversations);
-      const root = path.dirname(path.dirname(CHAT_HISTORY));
+      const conversations = listChatConversations(requestProfile.chatHistory);
+      const exportDir = profileExportsDir(requestProfile);
+      const exported = chatExport.saveAllConversationsExport(exportDir, conversations);
+      const root = profileDisplayRoot(requestProfile);
       return json(res, 200, {
         ok: true,
         export: {
@@ -11697,8 +11772,9 @@ async function handleRequest(req, res) {
     try {
       const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
       const name = path.basename(String(parsed.searchParams.get("name") || ""));
-      const file = path.join(getExportsDir(), name);
-      if (!name.toLowerCase().endsWith(".zip") || !pathInside(file, getExportsDir()) || !fs.existsSync(file)) {
+      const exportDir = profileExportsDir(requestProfile);
+      const file = path.join(exportDir, name);
+      if (!name.toLowerCase().endsWith(".zip") || !pathInside(file, exportDir) || !fs.existsSync(file)) {
         return json(res, 404, { ok: false, error: "This export is no longer in the exports folder." });
       }
       res.writeHead(200, {
@@ -11720,7 +11796,7 @@ async function handleRequest(req, res) {
     try {
       let conversation = body.conversation;
       if (!conversation && body.id) {
-        const read = atomicStore.readJsonRecovering(getChatConversationPath(body.id));
+        const read = atomicStore.readJsonRecovering(getChatConversationPath(body.id, requestProfile.chatHistory));
         if (!read.ok) return json(res, 404, { ok: false, error: "This conversation is not saved on the key." });
         conversation = read.data;
       }
@@ -11728,8 +11804,8 @@ async function handleRequest(req, res) {
         return json(res, 400, { ok: false, error: "A conversation or an id is required." });
       }
       const saved = sanitizeChatConversationForStorage(conversation);
-      const exported = chatExport.saveConversationExport(getExportsDir(), saved, body.format);
-      const root = path.dirname(path.dirname(CHAT_HISTORY));
+      const exported = chatExport.saveConversationExport(profileExportsDir(requestProfile), saved, body.format);
+      const root = profileDisplayRoot(requestProfile);
       return json(res, 200, {
         ok: true,
         export: {
@@ -11747,7 +11823,7 @@ async function handleRequest(req, res) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
-      const conversation = saveChatConversation(body.conversation || body);
+      const conversation = saveChatConversation(body.conversation || body, requestProfile.chatHistory);
       return json(res, 200, { ok: true, conversation });
     } catch (err) {
       console.error("  [api] Failed to save chat conversation:", err);
@@ -11759,7 +11835,7 @@ async function handleRequest(req, res) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
-      const deleted = deleteChatConversation(body.id);
+      const deleted = deleteChatConversation(body.id, requestProfile.chatHistory);
       return json(res, 200, { ok: true, deleted });
     } catch (err) {
       console.error("  [api] Failed to delete chat conversation:", err);
@@ -11773,7 +11849,7 @@ async function handleRequest(req, res) {
     const maxAgeDays = Number.isFinite(requested) && requested >= 1
       ? Math.min(3650, Math.round(requested))
       : conversationCleanup.MAX_AGE_DAYS;
-    const candidates = conversationCleanup.findConversationCandidates(CHAT_HISTORY, { maxAgeDays });
+    const candidates = conversationCleanup.findConversationCandidates(requestProfile.chatHistory, { maxAgeDays });
     const summary = conversationCleanup.summarizeConversationCandidates(candidates, { maxAgeDays });
     return json(res, 200, { ok: true, count: candidates.length, candidates, summary, maxAgeDays });
   }
@@ -11782,9 +11858,10 @@ async function handleRequest(req, res) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
+      const cleanupTrash = path.join(path.dirname(requestProfile.chatHistory), "cleanup-trash");
       const result = conversationCleanup.deleteConversationsWithUndo(
-        CHAT_HISTORY,
-        CLEANUP_TRASH,
+        requestProfile.chatHistory,
+        cleanupTrash,
         Array.isArray(body.ids) ? body.ids : []
       );
       return json(res, 200, result);
@@ -11797,7 +11874,8 @@ async function handleRequest(req, res) {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
-      const result = conversationCleanup.undoConversationCleanup(CHAT_HISTORY, CLEANUP_TRASH, body.token);
+      const cleanupTrash = path.join(path.dirname(requestProfile.chatHistory), "cleanup-trash");
+      const result = conversationCleanup.undoConversationCleanup(requestProfile.chatHistory, cleanupTrash, body.token);
       return json(res, 200, result);
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
@@ -11806,7 +11884,7 @@ async function handleRequest(req, res) {
 
   if (req.url === "/api/llm/clear-conversations" && req.method === "POST") {
     try {
-      const removed = clearChatConversations();
+      const removed = clearChatConversations(requestProfile.chatHistory);
       return json(res, 200, { ok: true, removed });
     } catch (err) {
       console.error("  [api] Failed to clear chat conversations:", err);
@@ -12740,6 +12818,8 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       continuation: body.continuation === true,
       messages,
       options: body.options || {},
+      scope: sessionScope,
+      chatHistory: requestProfile.chatHistory,
     });
     chatJobs.prune();
     console.log(`  [api] Chat job started: ${job.id} (${conversationId})`);
@@ -12750,24 +12830,24 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   if (req.url.startsWith("/api/chat/jobs?") && req.method === "GET") {
     const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const conversationId = parsed.searchParams.get("conversationId") || "";
-    const job = chatJobs.findByConversation(conversationId);
+    const job = chatJobs.findByConversation(conversationId, sessionScope);
     return json(res, 200, { ok: true, job });
   }
 
   if (req.url === "/api/chat/jobs" && req.method === "GET") {
-    return json(res, 200, { ok: true, jobs: chatJobs.list() });
+    return json(res, 200, { ok: true, jobs: chatJobs.list(sessionScope) });
   }
 
   const chatJobCancel = req.url.match(/^\/api\/chat\/jobs\/([A-Za-z0-9_]+)\/cancel$/);
   if (chatJobCancel && req.method === "POST") {
-    const job = chatJobs.cancel(chatJobCancel[1]);
+    const job = chatJobs.cancel(chatJobCancel[1], sessionScope);
     if (!job) return json(res, 404, { ok: false, error: "This answer is no longer on the server." });
     return json(res, 200, { ok: true, job });
   }
 
   const chatJobMatch = req.url.match(/^\/api\/chat\/jobs\/([A-Za-z0-9_]+)$/);
   if (chatJobMatch && req.method === "GET") {
-    const job = chatJobs.get(chatJobMatch[1]);
+    const job = chatJobs.get(chatJobMatch[1], sessionScope);
     if (!job) return json(res, 404, { ok: false, error: "This answer is no longer on the server." });
     return json(res, 200, { ok: true, job });
   }
@@ -13804,13 +13884,13 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET/POST /api/settings/ui — settings that must survive a closed browser,
   // another browser or a copied studio folder.
   if (req.url === "/api/settings/ui" && req.method === "GET") {
-    return json(res, 200, { ok: true, settings: uiSettingsStore.readUiSettingsAt(LLM_CONFIG_DIR) });
+    return json(res, 200, { ok: true, settings: uiSettingsStore.readUiSettingsAt(requestProfile.configDir) });
   }
   if (req.url === "/api/settings/ui" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
     try {
-      const settings = uiSettingsStore.writeUiSettingsAt(LLM_CONFIG_DIR, body.settings || body);
+      const settings = uiSettingsStore.writeUiSettingsAt(requestProfile.configDir, body.settings || body);
       return json(res, 200, { ok: true, settings });
     } catch (err) {
       console.error("  [api] Failed to save UI settings:", err);
@@ -13823,7 +13903,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     try {
       return json(res, 200, {
         ok: true,
-        backup: getBackupOverview(ROOT, { areas: BACKUP_AREAS, modelDirs: BACKUP_MODEL_DIRS }),
+        backup: getBackupOverview(ROOT, {
+          areas: backupAreasForProfile(requestProfile),
+          modelDirs: backupModelDirsForProfile(requestProfile),
+        }),
         automatic: autoBackup.getAutoBackupStatus(ROOT),
       });
     } catch (err) {

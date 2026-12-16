@@ -7,6 +7,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 
 const { measureRun, failedRun, recordComparisonChoice } = require("../server/llm-compare.cjs");
@@ -79,6 +81,10 @@ test("keeping the best answer records the chosen model and its measurements", ()
   assert.equal(messages[2].model, "model-b.gguf");
   assert.equal(messages[2].comparison.kept, "model-b.gguf");
   assert.equal(messages[2].comparison.other, "model-a.gguf");
+  assert.equal(messages[2].comparison.keptTokens, 20);
+  assert.equal(messages[2].comparison.otherTokens, 18);
+  assert.equal(messages[2].comparison.keptTotalMs, 1_000);
+  assert.equal(messages[2].comparison.otherTotalMs, 2_000);
   assert.equal(messages[2].generationStats.tokensPerSecond, 22.2);
   assert.equal(messages[2].generationStats.firstTokenMs, 100);
   assert.equal(recordComparisonChoice([], { question: "q", chosen: null }), null);
@@ -89,4 +95,17 @@ test("a failed model is reported without erasing the other answer", () => {
   assert.equal(failed.content, "");
   assert.equal(failed.error, "out of memory");
   assert.equal(failed.tokensPerSecond, 0);
+});
+
+test("the compare dialog shows duration, tokens and a keep button for each side", () => {
+  const root = path.join(__dirname, "..", "..", "app", "frontend", "src");
+  const dialog = fs.readFileSync(path.join(root, "components", "ModelCompareDialog.jsx"), "utf8");
+  const chat = fs.readFileSync(path.join(root, "components", "TextChat.jsx"), "utf8");
+  assert.match(dialog, /tr\("Duration"\)\}:\s*\{formatTime\(item\.totalMs\)\}/, "each side shows its total duration");
+  assert.match(dialog, /\{item\.tokens\}\s*\{tr\("tokens"\)\}/, "each side shows its token count");
+  assert.match(dialog, /tr\("First token"\)\}:\s*\{formatTime\(item\.ttftMs\)\}/, "each side shows its first-token time");
+  assert.match(dialog, /className="m3-btn m3-btn-filled chat-compare-keep"/, "each answer can be kept");
+  assert.match(dialog, /onClick=\{\(\) => onKeep\?\.\(/, "the keep button sends the chosen side");
+  assert.match(chat, /keptTokens: selected\.tokens \|\| 0/, "the kept answer records the winning token count");
+  assert.match(chat, /otherTokens: other\?\.tokens \|\| 0/, "the kept answer records the other token count");
 });

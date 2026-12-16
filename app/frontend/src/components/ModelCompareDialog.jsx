@@ -132,10 +132,10 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
                   <header>
                     <h4 title={item.model}>{item.model}</h4>
                     <div className="chat-compare-meta">
-                      <span>{item.tokensPerSecond ? `${Number(item.tokensPerSecond).toFixed(1)} tok/s` : tr("No rate")}</span>
-                      <span>{tr("First token")}: {formatTime(item.ttftMs)}</span>
-                      <span>{tr("Total")}: {formatTime(item.totalMs)}</span>
-                      <span>{item.tokens} tokens</span>
+                      <span className="chat-compare-rate">{item.tokensPerSecond ? `${Number(item.tokensPerSecond).toFixed(1)} tok/s` : tr("No rate")}</span>
+                      <span className="chat-compare-first-token">{tr("First token")}: {formatTime(item.ttftMs)}</span>
+                      <span className="chat-compare-duration">{tr("Duration")}: {formatTime(item.totalMs)}</span>
+                      <span className="chat-compare-tokens">{item.tokens} {tr("tokens")}</span>
                     </div>
                   </header>
                   {item.error ? (
@@ -147,6 +147,7 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
                     type="button"
                     className="m3-btn m3-btn-filled chat-compare-keep"
                     disabled={!item.content}
+                    title={tr("Keep this answer in the conversation")}
                     onClick={() => onKeep?.({ selected: item, other: result.results.find((other) => other !== item) || null, question: result.question })}
                   >
                     <Check size={14} /> {tr("Keep this answer")}

@@ -16,6 +16,7 @@ const path = require("path");
 
 const PROFILES_DIR = path.join("app", "profiles");
 const PROFILE_ENV = "STUDIO_PROFILE";
+const PROFILE_COOKIE = "studio_profile";
 const PROFILE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const RESERVED_IDS = new Set(["default", "config", "models", "chat-history", "profiles", "admin"]);
 
@@ -160,6 +161,44 @@ function deleteProfile(projectRoot, id) {
   return { id: clean, deleted: true };
 }
 
+/** Cookie value for a profile: the safe id, or "default" for the shared folders. */
+function profileCookieValue(profile) {
+  return profile && profile.isolated && profile.id ? profile.id : "default";
+}
+
+function profileCookieHeader(profile) {
+  return `${PROFILE_COOKIE}=${encodeURIComponent(profileCookieValue(profile))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`;
+}
+
+/** Reads the browser's own profile cookie without trusting its value. */
+function parseProfileCookie(header) {
+  for (const part of String(header || "").split(";")) {
+    const index = part.indexOf("=");
+    if (index < 1) continue;
+    if (part.slice(0, index).trim() !== PROFILE_COOKIE) continue;
+    let raw = part.slice(index + 1).trim();
+    try { raw = decodeURIComponent(raw); } catch (_) { raw = ""; }
+    if (!raw || raw === "default") return { present: true, id: null };
+    const id = normalizeProfileId(raw);
+    return { present: true, id: id || null };
+  }
+  return { present: false, id: null };
+}
+
+/**
+ * The profile a browser works in. Requests without the cookie keep the old
+ * server-wide profile (tests, curl, old pages). Once a browser has its cookie,
+ * it stays on its own profile; another browser switching does not move it.
+ */
+function profileForSession(projectRoot, { cookieHeader = "", fallbackProfile = null } = {}) {
+  const cookie = parseProfileCookie(cookieHeader);
+  if (!cookie.present) return fallbackProfile || legacyProfile(projectRoot);
+  if (!cookie.id) return legacyProfile(projectRoot);
+  const dir = path.join(projectRoot, PROFILES_DIR, cookie.id);
+  if (!fs.existsSync(dir)) return legacyProfile(projectRoot);
+  return resolveProfile(projectRoot, { profile: cookie.id });
+}
+
 function listProfiles(projectRoot) {
   const base = path.join(projectRoot, PROFILES_DIR);
   let entries;
@@ -177,7 +216,12 @@ function listProfiles(projectRoot) {
 module.exports = {
   PROFILES_DIR,
   PROFILE_ENV,
+  PROFILE_COOKIE,
   normalizeProfileId,
+  profileCookieValue,
+  profileCookieHeader,
+  parseProfileCookie,
+  profileForSession,
   resolveProfile,
   ensureProfileDirs,
   describeProfile,

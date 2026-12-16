@@ -69,9 +69,11 @@ function recordComparisonChoice(messages, { question = "", chosen = null, other 
       keptTokensPerSecond: chosen.tokensPerSecond,
       keptTtftMs: chosen.ttftMs,
       keptTotalMs: chosen.totalMs,
+      keptTokens: chosen.tokens || 0,
       otherTokensPerSecond: other?.tokensPerSecond || 0,
       otherTtftMs: other?.ttftMs ?? null,
       otherTotalMs: other?.totalMs || 0,
+      otherTokens: other?.tokens || 0,
     },
     generationStats: {
       status: "complete",

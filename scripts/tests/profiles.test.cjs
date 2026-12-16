@@ -105,6 +105,23 @@ function basePort() {
   return 39000 + (process.pid % 200) * 10;
 }
 
+test("browser profile cookies are safe and fall back to the shared folders", () => {
+  const root = tempRoot();
+  profiles.createProfile(root, "alice");
+  assert.equal(profiles.parseProfileCookie("").present, false);
+  assert.deepEqual(profiles.parseProfileCookie("studio_profile=alice; other=1"), { present: true, id: "alice" });
+  assert.deepEqual(profiles.parseProfileCookie("studio_profile=default"), { present: true, id: null });
+  assert.deepEqual(profiles.parseProfileCookie("studio_profile=../bob"), { present: true, id: null });
+  assert.equal(profiles.profileCookieHeader({ isolated: true, id: "alice" }).includes("studio_profile=alice"), true);
+  assert.equal(profiles.profileCookieHeader({ isolated: false, id: null }).includes("studio_profile=default"), true);
+  const fallback = profiles.resolveProfile(root, { profile: "bob" });
+  assert.equal(profiles.profileForSession(root, { cookieHeader: "", fallbackProfile: fallback }).id, "bob");
+  assert.equal(profiles.profileForSession(root, { cookieHeader: "studio_profile=alice", fallbackProfile: fallback }).id, "alice");
+  assert.equal(profiles.profileForSession(root, { cookieHeader: "studio_profile=default", fallbackProfile: fallback }).isolated, false);
+  assert.equal(profiles.profileForSession(root, { cookieHeader: "studio_profile=ghost", fallbackProfile: fallback }).isolated, false);
+  assert.equal(profiles.profileForSession(root, { cookieHeader: "studio_profile=../bad", fallbackProfile: fallback }).isolated, false);
+});
+
 test("profile names are safe and distinct", () => {
   assert.equal(profiles.normalizeProfileId("Alice"), "alice");
   assert.equal(profiles.normalizeProfileId("  Second User  "), "second-user");
@@ -192,6 +209,134 @@ test("two real roots on one machine never see each other's files", { timeout: 60
   } finally {
     await stopServer(serverA);
     await stopServer(serverB);
+  }
+});
+
+function browserClient(port) {
+  let cookie = "";
+  async function call(method, urlPath, body) {
+    const data = body === undefined ? null : JSON.stringify(body);
+    const headers = data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {};
+    if (cookie) headers.Cookie = cookie;
+    const answer = await new Promise((resolve, reject) => {
+      const req = http.request({ hostname: "127.0.0.1", port, path: urlPath, method, headers, timeout: 5000 }, (res) => {
+        let raw = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => { raw += chunk; });
+        res.on("end", () => {
+          let parsed = {};
+          try { parsed = JSON.parse(raw || "{}"); } catch (_) {}
+          resolve({ status: res.statusCode, body: parsed, setCookie: res.headers["set-cookie"] || [] });
+        });
+      });
+      req.on("timeout", () => req.destroy(new Error(`Timeout on ${urlPath}`)));
+      req.on("error", reject);
+      if (data) req.write(data);
+      req.end();
+    });
+    for (const line of answer.setCookie) {
+      const pair = String(line).split(";")[0];
+      if (pair.startsWith("studio_profile=")) cookie = pair;
+    }
+    return answer;
+  }
+  return {
+    get: (urlPath) => call("GET", urlPath),
+    post: (urlPath, body) => call("POST", urlPath, body),
+    cookie: () => cookie,
+  };
+}
+
+test("two browsers on the same server keep their own conversations at the same time", { timeout: 90000 }, async () => {
+  const root = tempRoot();
+  const port = basePort() + 6;
+  const server = await startServer(root, "", port);
+  try {
+    for (const name of ["alice", "bob"]) {
+      const created = await request(port, "POST", "/api/profiles/create", { name });
+      assert.equal(created.status, 200, created.body.error);
+    }
+
+    const browserA = browserClient(port);
+    const browserB = browserClient(port);
+    const startA = await browserA.get("/api/profile");
+    assert.equal(startA.body.profile.id, null);
+    assert.equal(browserA.cookie(), "studio_profile=default");
+    const startB = await browserB.get("/api/profile");
+    assert.equal(startB.body.profile.id, null);
+    assert.equal(browserB.cookie(), "studio_profile=default");
+
+    const switchA = await browserA.post("/api/profile/switch", { profile: "alice" });
+    assert.equal(switchA.body.profile.id, "alice");
+    assert.equal(browserA.cookie(), "studio_profile=alice");
+    const switchB = await browserB.post("/api/profile/switch", { profile: "bob" });
+    assert.equal(switchB.body.profile.id, "bob");
+    assert.equal(browserB.cookie(), "studio_profile=bob");
+    // One browser switching does not move the other one.
+    assert.equal((await browserA.get("/api/profile")).body.profile.id, "alice");
+    assert.equal((await browserB.get("/api/profile")).body.profile.id, "bob");
+    const backToDefault = await browserA.post("/api/profile/switch", { profile: null });
+    assert.equal(backToDefault.body.profile.id, null);
+    assert.equal((await browserB.get("/api/profile")).body.profile.id, "bob", "Alice moving back to default must not move Bob");
+    await browserA.post("/api/profile/switch", { profile: "alice" });
+
+    // Both write at the same time on one server process.
+    await Promise.all([
+      browserA.post("/api/llm/save-conversation", {
+        conversation: { id: "chat_alice", title: "Alice private", messages: [{ role: "user", content: "alice-only-secret" }] },
+      }),
+      browserB.post("/api/llm/save-conversation", {
+        conversation: { id: "chat_bob", title: "Bob private", messages: [{ role: "user", content: "bob-only-secret" }] },
+      }),
+      browserA.post("/api/settings/ui", { settings: { theme: "dark", language: "fr" } }),
+      browserB.post("/api/settings/ui", { settings: { theme: "light", language: "en" } }),
+    ]);
+
+    const [aChats, bChats] = await Promise.all([
+      browserA.get("/api/llm/conversations"),
+      browserB.get("/api/llm/conversations"),
+    ]);
+    assert.deepEqual(aChats.body.conversations.map((chat) => chat.id), ["chat_alice"]);
+    assert.deepEqual(bChats.body.conversations.map((chat) => chat.id), ["chat_bob"]);
+    assert.equal(JSON.stringify(aChats.body).includes("bob-only-secret"), false);
+    assert.equal(JSON.stringify(bChats.body).includes("alice-only-secret"), false);
+
+    const [aSearch, bSearch] = await Promise.all([
+      browserA.get("/api/llm/conversations/search?q=secret"),
+      browserB.get("/api/llm/conversations/search?q=secret"),
+    ]);
+    assert.deepEqual(aSearch.body.results.map((chat) => chat.id), ["chat_alice"]);
+    assert.deepEqual(bSearch.body.results.map((chat) => chat.id), ["chat_bob"]);
+
+    const [aSettings, bSettings] = await Promise.all([
+      browserA.get("/api/settings/ui"),
+      browserB.get("/api/settings/ui"),
+    ]);
+    assert.equal(aSettings.body.settings.language, "fr");
+    assert.equal(bSettings.body.settings.language, "en");
+
+    // Bob's conversation id must not open, export or delete anything for Alice.
+    const exported = await browserA.post("/api/llm/export-conversation", { id: "chat_bob" });
+    assert.equal(exported.status, 404, "Alice cannot export Bob's conversation by id");
+    const deleted = await browserA.post("/api/llm/delete-conversation", { id: "chat_bob" });
+    assert.equal(deleted.body.deleted, false);
+    assert.equal((await browserB.get("/api/llm/conversations")).body.conversations.length, 1, "Bob still has his chat");
+
+    const aliceFile = path.join(root, "app", "profiles", "alice", "chat-history", "chat_alice.json");
+    const bobFile = path.join(root, "app", "profiles", "bob", "chat-history", "chat_bob.json");
+    assert.equal(fs.existsSync(aliceFile), true);
+    assert.equal(fs.existsSync(bobFile), true);
+    assert.equal(fs.readFileSync(bobFile, "utf8").includes("alice"), false);
+    assert.equal(fs.readFileSync(aliceFile, "utf8").includes("bob"), false);
+
+    // Clearing Alice's browser does not touch Bob's browser or files.
+    await browserA.post("/api/llm/clear-conversations", {});
+    assert.deepEqual((await browserA.get("/api/llm/conversations")).body.conversations, []);
+    assert.deepEqual((await browserB.get("/api/llm/conversations")).body.conversations.map((chat) => chat.id), ["chat_bob"]);
+    assert.equal(fs.existsSync(aliceFile), false, "Alice's own file was cleared");
+    assert.equal(fs.existsSync(bobFile), true, "Bob's file was not touched");
+  } finally {
+    await stopServer(server);
   }
 });
 

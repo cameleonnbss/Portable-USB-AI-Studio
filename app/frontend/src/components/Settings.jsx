@@ -2556,7 +2556,7 @@ function Settings({
                 {tr("Create a profile")}
               </div>
               <span className="settings-option-desc" style={{ display: "block", marginTop: "6px" }}>
-                {tr("Each profile keeps its own conversations, models and settings. Switching stops the loaded text model and reloads the page; no restart is needed.")}
+                {tr("Each profile keeps its own conversations and settings. Each browser remembers its own profile, so two people on one server never see each other's chats. The loaded text model is shared and runs one answer at a time.")}
               </span>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "10px", marginTop: "14px" }}>
                 <div className="m3-text-field" style={{ minWidth: "220px" }}>
