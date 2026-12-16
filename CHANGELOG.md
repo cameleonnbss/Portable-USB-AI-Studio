@@ -4,6 +4,51 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.80.0] — 2026-12-15
+
+### Faster feedback, a real Stop, separate browsers and side-by-side models
+
+- **First-token time, speed and duration under every answer.** While a reply
+  streams, the speed pill shows tokens per second, the first-token time and the
+  elapsed time; the finished or stopped answer keeps the server's real
+  first-token time and decode rate instead of replacing them with total time.
+  Pure helpers in `generationMetrics.mjs` calculate and format the numbers, and
+  three new tests cover live stats, finished stats and the visible labels.
+- **Stop really stops, and the text already received is frozen on disk.**
+  Cancelling a chat job now writes the partial conversation synchronously with
+  status `stopped` before the cancel call returns, then aborts the upstream
+  model request; later tokens or the model finishing cannot change the frozen
+  copy. The browser sends Stop with `keepalive` so closing the tab does not lose
+  it. A simulated slow stream stops in about 40 ms, well under one second, and
+  the frozen file has the exact text, token count, first-token time and rate.
+- **Two browsers, one server, no shared conversations.** Each browser receives
+  its own HttpOnly `studio_profile` cookie. Switching profile in Settings moves
+  only that browser; other browsers keep their profile, conversations,
+  settings, exports, cleanup actions and chat jobs. A real two-browser test
+  (separate browser contexts on one server) saved conversations as `alice` and
+  `bob` at the same time: each browser listed only its own chat, its local
+  mirror held only its own text, Bob could not export Alice's chat by id and
+  Alice moving back to the default profile did not move Bob. Requests without
+  the cookie keep the old server-wide profile API for scripts, tests and `curl`.
+- **Compare two models side by side.** The compare dialog now labels each
+  side's **Duration**, **tokens**, **First token** and rate, and **Keep this
+  answer** stores the chosen model's token count and duration alongside the
+  other side's numbers in the conversation. Existing comparison tests were
+  extended with the labels, keep button and recorded counts.
+- **Preview proxy unblocked for Settings cards.** Same-page requests from the
+  hosted preview (`*.freebuff.site`) were rejected when the proxy rewrote `Host`
+  and kept the preview `Origin`: `/api/backup/info` and settings saves returned
+  403 and the automatic-backup card stayed hidden. The origin check now accepts
+  `X-Forwarded-Host`, or an HTTPS preview origin on a loopback/private Host with
+  `X-Forwarded-Proto: https`; foreign origins, look-alike suffixes and
+  cross-site requests stay blocked. Verified in the preview browser: settings
+  POST and `/api/backup/info` answer 200. Screenshots of the Settings backup
+  card (automatic daily backup visible) were taken for Liquid Glass light/dark,
+  OriginOS light/dark and Material 3 Expressive at 16 px and 24 px, with no
+  horizontal overflow.
+- **Lint and tests.** `npm run lint` checks 263 script files and 12 JSON files
+  (OK). **707 tests pass**, 9 more than 1.79.0.
+
 ## [1.79.0] — 2026-12-15
 
 ### Three signature themes, complete Markdown export, shortcuts and daily backups
