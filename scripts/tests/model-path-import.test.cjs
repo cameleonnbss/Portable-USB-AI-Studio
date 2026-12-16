@@ -86,6 +86,61 @@ test("copy keeps the source and writes the model with its checksum", async () =>
   }
 });
 
+test("the copy records the source hash after checking the written bytes match", async () => {
+  const { root, models } = workspace();
+  try {
+    const source = path.join(root, "hashed.gguf");
+    const body = Buffer.alloc(2048, 3);
+    fs.writeFileSync(source, Buffer.concat([Buffer.from("GGUF"), body]));
+    const result = await importGgufFromPath({ sourcePath: source, modelsFolder: models, mode: "copy", freeBytes: 10 ** 9 });
+    assert.equal(result.hashVerified, true);
+    assert.match(result.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(result.sha256, result.sourceSha256);
+    const sidecar = JSON.parse(fs.readFileSync(path.join(models, "hashed.gguf.sha256.json"), "utf8"));
+    assert.equal(sidecar.sha256, result.sha256);
+    assert.equal(sidecar.hashVerified, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a copy whose bytes changed during import is refused and removed", async () => {
+  const { root, models } = workspace();
+  const originalCopy = fs.promises.copyFile;
+  try {
+    const source = path.join(root, "changing.gguf");
+    fs.writeFileSync(source, Buffer.concat([Buffer.from("GGUF"), Buffer.alloc(2048, 1)]));
+    fs.promises.copyFile = async (from, to, mode) => {
+      await originalCopy(from, to, mode);
+      fs.appendFileSync(to, "corrupted after copy");
+    };
+    await assert.rejects(
+      () => importGgufFromPath({ sourcePath: source, modelsFolder: models, mode: "copy", freeBytes: 10 ** 9 }),
+      /SHA-256 does not match/
+    );
+    assert.equal(fs.existsSync(path.join(models, "changing.gguf")), false, "the bad copy is removed");
+    assert.equal(fs.existsSync(path.join(models, "changing.gguf.part")), false);
+    assert.equal(fs.existsSync(path.join(models, "changing.gguf.sha256.json")), false);
+    assert.equal(fs.existsSync(source), true, "the original stays untouched");
+  } finally {
+    fs.promises.copyFile = originalCopy;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable path gets a clear refusal", () => {
+  const { root, models } = workspace();
+  try {
+    assert.throws(() => inspectGguf(path.join(root, "missing.gguf")), /does not exist or cannot be read/);
+    assert.throws(() => inspectGguf(root), /not a file/);
+    const wrongExt = path.join(root, "model.bin");
+    fs.writeFileSync(wrongExt, "GGUF-test");
+    assert.throws(() => inspectGguf(wrongExt), /not a \.gguf/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("link uses one copy of the bytes and survives the source removal", async () => {
   const { root, models } = workspace();
   try {

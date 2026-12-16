@@ -63,7 +63,12 @@ function inspectGguf(sourcePath) {
     throw pathError("This file cannot be read. Check its permissions.", "IMPORT_PATH_UNREADABLE");
   }
   if (stats.size < 8) throw pathError("This file is too small to be a GGUF model.", "IMPORT_PATH_TOO_SMALL");
-  const magic = readMagic(resolved);
+  let magic;
+  try {
+    magic = readMagic(resolved);
+  } catch (_) {
+    throw pathError("This file cannot be read. Check its permissions.", "IMPORT_PATH_UNREADABLE");
+  }
   if (!magic.equals(GGUF_MAGIC)) {
     throw pathError("This file is not a GGUF model: its header is missing.", "IMPORT_PATH_NOT_GGUF");
   }
@@ -122,23 +127,47 @@ function sha256File(filePath) {
   });
 }
 
+async function hashSource(filePath) {
+  try {
+    return await sha256File(filePath);
+  } catch (err) {
+    if (err && ["EACCES", "EPERM", "ENOENT"].includes(err.code)) {
+      throw pathError("This file cannot be read. Check its permissions.", "IMPORT_PATH_UNREADABLE");
+    }
+    throw err;
+  }
+}
+
 async function importGgufFromPath({ sourcePath, modelsFolder, mode = "copy", freeBytes = null } = {}) {
   const plan = planPathImport({ sourcePath, modelsFolder, mode, freeBytes });
   const part = `${plan.destination}.part`;
+  let destinationCreated = false;
   try {
+    // Hash the source first, then hash the bytes that really reached the
+    // models folder. A copy that changed in flight is refused and removed.
+    const sourceSha256 = await hashSource(plan.sourcePath);
     if (mode === "copy") {
       await fs.promises.copyFile(plan.sourcePath, part, fs.constants.COPYFILE_EXCL);
       fs.renameSync(part, plan.destination);
+      destinationCreated = true;
     } else {
       fs.linkSync(plan.sourcePath, plan.destination);
+      destinationCreated = true;
     }
     const sha256 = await sha256File(plan.destination);
+    if (sha256 !== sourceSha256) {
+      throw pathError(
+        "The file changed while it was imported. Its SHA-256 does not match the source. The import was cancelled.",
+        "IMPORT_HASH_MISMATCH"
+      );
+    }
     const verifiedAt = new Date().toISOString();
     fs.writeFileSync(`${plan.destination}.sha256.json`, JSON.stringify({
       sha256,
       sizeBytes: plan.sizeBytes,
       source: mode === "link" ? "path-link" : "path-copy",
       sourcePath: plan.sourcePath,
+      hashVerified: true,
       verifiedAt,
     }, null, 2));
     return {
@@ -148,6 +177,8 @@ async function importGgufFromPath({ sourcePath, modelsFolder, mode = "copy", fre
       sizeBytes: plan.sizeBytes,
       size: plan.size,
       sha256,
+      sourceSha256,
+      hashVerified: true,
       addedAt: verifiedAt,
       sourcePath: plan.sourcePath,
       linked: mode === "link",
@@ -155,7 +186,7 @@ async function importGgufFromPath({ sourcePath, modelsFolder, mode = "copy", fre
     };
   } catch (err) {
     try { fs.unlinkSync(part); } catch (_) {}
-    try { if (mode === "link") fs.unlinkSync(plan.destination); } catch (_) {}
+    try { if (destinationCreated) fs.unlinkSync(plan.destination); } catch (_) {}
     if (err.code === "EXDEV" && mode === "link") {
       throw pathError("A link needs the same disk as the models folder. Use copy instead.", "IMPORT_LINK_OTHER_DISK");
     }

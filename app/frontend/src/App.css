@@ -6931,3 +6931,65 @@ html[data-theme="dark-originos"] .nav-item.active {
   min-height: 38px;
   white-space: normal;
 }
+
+/* 1.85.0 — file chooser for a GGUF already on the key */
+.path-browser-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.path-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.path-browser-current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-variant);
+  font-size: 0.74rem;
+}
+.path-browser-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: min(420px, calc(100vh - 250px));
+  padding-right: 2px;
+}
+.path-browser-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.path-browser-entry:hover { border-color: var(--md-sys-color-primary); }
+.path-browser-entry.file { background: color-mix(in srgb, var(--md-sys-color-primary) 8%, var(--md-sys-color-surface)); }
+.path-browser-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.path-browser-size {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: var(--md-sys-color-outline);
+}

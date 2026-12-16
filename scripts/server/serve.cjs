@@ -57,6 +57,7 @@ const { modelsFolderState, modelsFolderError, assertModelsFolder } = require("./
 const { checkInstallation, diskSpaceFor, probeLocalPort, writeInstallReport } = require("./install-check.cjs");
 const guidedModelsLib = require("./guided-models.cjs");
 const modelPathImport = require("./model-path-import.cjs");
+const modelPathBrowser = require("./model-path-browser.cjs");
 const benchmarkAll = require("./benchmark-all.cjs");
 const memoryPreflight = require("./memory-preflight.cjs");
 const { readGgufContextLength } = require("./gguf-metadata.cjs");
@@ -14228,6 +14229,17 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     } catch (err) {
       console.error("  [api] Failed to import text model:", err);
       return json(res, err.statusCode || 500, { ok: false, error: err.message, code: err.code || "IMPORT_FAILED", ...(err.details || {}) });
+    }
+  }
+
+  if (req.url === "/api/llm/import-path/browse" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    try {
+      const listing = modelPathBrowser.browseModelFolders(body.path, { studioRoot: ROOT });
+      return json(res, 200, listing);
+    } catch (err) {
+      return json(res, 400, { ok: false, code: err.code || "IMPORT_PATH_BROWSE", error: err.message || String(err) });
     }
   }
 

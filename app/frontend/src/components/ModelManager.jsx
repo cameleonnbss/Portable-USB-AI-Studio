@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { tr, useLanguage } from "../i18n";
-import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, Pause, FlaskConical, Gauge } from "lucide-react";
+import { FolderOpen, DownloadCloud, RefreshCw, Database, Trash2, Square, HardDrive, Library, AlertTriangle, Search, X, ListChecks, CheckCircle2, Circle, Play, Pause, FlaskConical, Gauge, ArrowUp } from "lucide-react";
 import { ModelBadge } from "./ModelIcons";
 import { 
   listLocalModels, 
@@ -34,6 +34,7 @@ import {
   deleteLlmModel,
   verifyLlmModel,
   importLlmModel,
+  browseLlmModelPath,
   inspectLlmModelPath,
   importLlmModelFromPath,
   getLlmStatus,
@@ -783,6 +784,7 @@ function ModelManager({
   const [isTestingLocal, setIsTestingLocal] = useState(false);
   const [benchmarkModelId, setBenchmarkModelId] = useState(null);
   const [pathImport, setPathImport] = useState({ path: "", mode: "copy", busy: "", file: null, error: "" });
+  const [pathBrowser, setPathBrowser] = useState({ open: false, loading: false, path: "", parent: null, roots: [], entries: [], error: "" });
   const [allBenchmark, setAllBenchmark] = useState({ busy: false, rows: [], error: "" });
   const [allBenchmarkPrompt, setAllBenchmarkPrompt] = useState("Reply with one short sentence about local AI performance.");
   const [spaceReport, setSpaceReport] = useState(null);
@@ -2484,13 +2486,15 @@ function ModelManager({
     }
   };
 
-  const inspectPathImport = async () => {
-    if (!pathImport.path.trim() || pathImport.busy) return;
-    setPathImport((previous) => ({ ...previous, busy: "inspect", file: null, error: "" }));
+  const inspectPathImport = async (explicitPath = null) => {
+    const target = String(explicitPath ?? pathImport.path).trim();
+    if (!target || pathImport.busy) return;
+    setPathImport((previous) => ({ ...previous, path: target, busy: "inspect", file: null, error: "" }));
     try {
-      const file = await inspectLlmModelPath(pathImport.path);
+      const file = await inspectLlmModelPath(target);
       setPathImport((previous) => ({
         ...previous,
+        path: target,
         busy: "",
         file,
         mode: file.copyAllowed ? previous.mode : "link",
@@ -2498,6 +2502,29 @@ function ModelManager({
     } catch (err) {
       setPathImport((previous) => ({ ...previous, busy: "", file: null, error: err.message || String(err) }));
     }
+  };
+
+  const browsePathFolder = async (folderPath = "") => {
+    setPathBrowser((previous) => ({ ...previous, open: true, loading: true, error: "" }));
+    try {
+      const listing = await browseLlmModelPath(folderPath);
+      setPathBrowser({
+        open: true,
+        loading: false,
+        path: listing.path || "",
+        parent: listing.parent ?? null,
+        roots: listing.roots || [],
+        entries: listing.entries || [],
+        error: "",
+      });
+    } catch (err) {
+      setPathBrowser((previous) => ({ ...previous, open: true, loading: false, error: err.message || String(err) }));
+    }
+  };
+
+  const pickBrowsedModel = (entry) => {
+    setPathBrowser((previous) => ({ ...previous, open: false }));
+    inspectPathImport(entry.path);
   };
 
   const runPathImport = async () => {
@@ -3669,6 +3696,53 @@ function ModelManager({
         </div>
       )}
 
+      {pathBrowser.open && (
+        <div className="app-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPathBrowser((previous) => ({ ...previous, open: false })); }}>
+          <div className="app-dialog path-browser-dialog" role="dialog" aria-modal="true" aria-label={tr("Choose a GGUF on this key")}>
+            <div className="chat-compare-head">
+              <h3 style={{ display: "flex", alignItems: "center", gap: "8px", margin: 0 }}>
+                <FolderOpen size={18} /> {tr("Choose a GGUF on this key")}
+              </h3>
+              <button type="button" className="chat-compare-close" onClick={() => setPathBrowser((previous) => ({ ...previous, open: false }))} aria-label={tr("Close")}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="path-browser-bar">
+              <button type="button" className="m3-btn m3-btn-outlined" onClick={() => browsePathFolder(pathBrowser.parent === null || pathBrowser.parent === "" ? "" : pathBrowser.parent)} disabled={pathBrowser.loading || pathBrowser.path === ""}>
+                <ArrowUp size={14} /> {pathBrowser.path === "" ? tr("This key") : tr("Up")}
+              </button>
+              <code className="path-browser-current" title={pathBrowser.path || tr("This key")}>{pathBrowser.path || tr("This key")}</code>
+            </div>
+            {pathBrowser.loading && <p className="settings-option-desc"><RefreshCw size={14} className="progress-spinner" /> {tr("Loading…")}</p>}
+            {pathBrowser.error && <div className="network-error" role="alert">{tr(pathBrowser.error)}</div>}
+            {!pathBrowser.loading && !pathBrowser.error && pathBrowser.entries.length === 0 && (
+              <p className="settings-option-desc">{pathBrowser.path ? tr("No GGUF file or folder here.") : tr("No folder found on this key.")}</p>
+            )}
+            {!pathBrowser.loading && pathBrowser.entries.length > 0 && (
+              <div className="path-browser-list">
+                {pathBrowser.entries.map((entry) => (
+                  <button
+                    key={entry.path}
+                    type="button"
+                    className={`path-browser-entry ${entry.type === "file" ? "file" : "dir"}`}
+                    onClick={() => (entry.type === "file" ? pickBrowsedModel(entry) : browsePathFolder(entry.path))}
+                    title={entry.path}
+                  >
+                    {entry.type === "file" ? <HardDrive size={15} /> : <FolderOpen size={15} />}
+                    <span className="path-browser-name">{entry.name}</span>
+                    {entry.type === "file" && <span className="path-browser-size">{formatBytes(entry.sizeBytes)}</span>}
+                    {entry.type === "dir" && <span className="path-browser-size">→</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="settings-option-desc" style={{ marginTop: "10px" }}>
+              {tr("Only folders and .gguf files are shown. Pick a file to check it, then copy or link it without downloading.")}
+            </p>
+          </div>
+        </div>
+      )}
+
       {activeModelType === "text" && (
         <div className="m3-card" style={{ marginTop: "24px" }}>
           <h4 style={{ fontWeight: 600, marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -3687,12 +3761,15 @@ function ModelManager({
               spellCheck={false}
               aria-label={tr("Path of the GGUF file")}
             />
-            <button type="button" className="m3-btn m3-btn-outlined" onClick={inspectPathImport} disabled={pathImport.busy !== "" || !pathImport.path.trim()}>
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={() => browsePathFolder("")} disabled={pathImport.busy !== ""}>
+              <FolderOpen size={14} /> {tr("Browse this key")}
+            </button>
+            <button type="button" className="m3-btn m3-btn-outlined" onClick={() => inspectPathImport()} disabled={pathImport.busy !== "" || !pathImport.path.trim()}>
               {pathImport.busy === "inspect" ? <RefreshCw size={14} className="progress-spinner" /> : <Search size={14} />}
               {tr("Check file")}
             </button>
           </div>
-          {pathImport.error && <div className="network-error" role="alert" style={{ marginTop: "10px" }}>{pathImport.error}</div>}
+          {pathImport.error && <div className="network-error" role="alert" style={{ marginTop: "10px" }}>{tr(pathImport.error)}</div>}
           {pathImport.file && (
             <div style={{ marginTop: "12px", display: "grid", gap: "10px" }}>
               <div className="settings-option-desc" style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>

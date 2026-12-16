@@ -1392,6 +1392,21 @@ export async function importLlmModel(file, onProgress, signal) {
   return await uploadModelFileToEndpoint(file, "/api/llm/import-model", onProgress, signal);
 }
 
+export async function browseLlmModelPath(folderPath = "") {
+  const res = await fetch("/api/llm/import-path/browse", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: folderPath }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || "This folder cannot be opened.");
+    err.code = data.code || "IMPORT_PATH_BROWSE";
+    throw err;
+  }
+  return data;
+}
+
 export async function inspectLlmModelPath(sourcePath) {
   const res = await fetch("/api/llm/import-path/inspect", {
     method: "POST",
