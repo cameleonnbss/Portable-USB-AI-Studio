@@ -14,6 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   ArchiveRestore,
+  ArrowUpDown,
   Check,
   ChevronDown,
   Copy,
@@ -36,6 +37,14 @@ import {
 } from "lucide-react";
 import { searchConversations as searchConversationsLocally } from "../utils/conversationSearch.mjs";
 import { CONVERSATION_IMPORT_LIMIT_BYTES, parseConversationMarkdown } from "../utils/conversationImport.mjs";
+import {
+  conversationModels,
+  conversationSizeBytes,
+  filterConversationRows,
+  formatConversationSize,
+  normalizeConversationSort,
+  sortConversationRows,
+} from "../utils/conversationSort.mjs";
 import {
   deleteConversationCleanup,
   getConversationCleanupCandidates,
@@ -120,6 +129,10 @@ export default function ConversationPanel({
   const [taggingId, setTaggingId] = useState(null);
   const [tagDraft, setTagDraft] = useState("");
   const [importPreview, setImportPreview] = useState(null);
+  const [sortBy, setSortBy] = useState(() => {
+    try { return normalizeConversationSort(localStorage.getItem("chat.sortBy")); } catch (_) { return "date"; }
+  });
+  const [modelFilter, setModelFilter] = useState("");
   const renameRef = useRef(null);
   const menuRef = useRef(null);
   const importInputRef = useRef(null);
@@ -210,34 +223,45 @@ export default function ConversationPanel({
         timestamp: conversation.timestamp,
         pinned: conversation.pinned === true,
         archived: conversation.archived === true,
-        model: conversation.model,
+        model: conversation.model || "",
+        sizeBytes: conversationSizeBytes(conversation),
         count: Array.isArray(conversation.messages) ? conversation.messages.length : 0,
         tags: sanitizeConversationTags(conversation.tags),
         passage: null,
       }));
     }
     if (!remoteResults) return [];
-    return remoteResults.map((result) => ({
-      id: result.id,
-      title: result.title,
-      timestamp: result.timestamp,
-      pinned: result.pinned === true,
-      archived: result.archived === true,
-      model: "",
-      count: null,
-      tags: sanitizeConversationTags(conversations.find((conversation) => conversation.id === result.id)?.tags),
-      passage: {
-        role: result.role,
-        prefix: result.before,
-        match: result.match,
-        suffix: result.after,
-      },
-      messageIndex: result.messageIndex,
-    }));
+    return remoteResults.map((result) => {
+      const local = conversations.find((conversation) => conversation.id === result.id);
+      return {
+        id: result.id,
+        title: result.title,
+        timestamp: result.timestamp,
+        pinned: result.pinned === true,
+        archived: result.archived === true,
+        model: local?.model || result.model || "",
+        sizeBytes: conversationSizeBytes(local || result),
+        count: local && Array.isArray(local.messages) ? local.messages.length : null,
+        tags: sanitizeConversationTags(local?.tags),
+        passage: {
+          role: result.role,
+          prefix: result.before,
+          match: result.match,
+          suffix: result.after,
+        },
+        messageIndex: result.messageIndex,
+      };
+    });
   }, [conversations, query, remoteResults]);
 
   const allTags = useMemo(() => collectConversationTags(conversations), [conversations]);
-  const visibleRows = filterConversationsByTag(rows, tagFilter);
+  const availableModels = useMemo(() => conversationModels(conversations), [conversations]);
+  useEffect(() => {
+    if (modelFilter && !availableModels.includes(modelFilter)) setModelFilter("");
+  }, [availableModels, modelFilter]);
+  const modelRows = filterConversationRows(rows, modelFilter);
+  const sortedRows = sortConversationRows(modelRows, sortBy);
+  const visibleRows = filterConversationsByTag(sortedRows, tagFilter);
   const activeRows = visibleRows.filter((row) => !row.archived);
   const archivedRows = visibleRows.filter((row) => row.archived);
 
@@ -422,6 +446,7 @@ export default function ConversationPanel({
                 {formatWhen(row.timestamp)}
                 {row.count != null ? ` · ${row.count} ${row.count === 1 ? tr("message") : tr("messages")}` : ""}
                 {model ? ` · ${model}` : ""}
+                {sortBy === "size" && row.sizeBytes ? ` · ${formatConversationSize(row.sizeBytes)}` : ""}
               </span>
               {row.tags.length > 0 && (
                 <span className="chat-conversation-tags-list">
@@ -724,6 +749,39 @@ export default function ConversationPanel({
           {searching && <LoaderCircle size={13} className="progress-spinner" />}
         </label>
 
+        <div className="chat-conversations-controls">
+          <label className="chat-conversations-sort">
+            <ArrowUpDown size={13} />
+            <span>{tr("Sort")}</span>
+            <select
+              value={sortBy}
+              onChange={(event) => {
+                const next = normalizeConversationSort(event.target.value);
+                setSortBy(next);
+                try { localStorage.setItem("chat.sortBy", next); } catch (_) {}
+              }}
+              aria-label={tr("Sort conversations")}
+            >
+              <option value="date">{tr("Date (newest)")}</option>
+              <option value="title">{tr("Title (A-Z)")}</option>
+              <option value="size">{tr("Size (largest)")}</option>
+            </select>
+          </label>
+          <label className="chat-conversations-model-filter">
+            <span>{tr("Model")}</span>
+            <select
+              value={modelFilter}
+              onChange={(event) => setModelFilter(event.target.value)}
+              aria-label={tr("Filter conversations by model")}
+            >
+              <option value="">{tr("All models")}</option>
+              {availableModels.map((model) => (
+                <option key={model} value={model}>{modelLabel(model)}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         {allTags.length > 0 && (
           <div className="chat-conversations-tags-filter" role="group" aria-label={tr("Filter conversations by tag")}>
             <span className="chat-tags-filter-label"><Tag size={12} /> {tr("Filter")}</span>
@@ -758,11 +816,16 @@ export default function ConversationPanel({
                 <Plus size={14} /> {tr("New conversation")}
               </button>
             </div>
-          ) : tagFilter && visibleRows.length === 0 ? (
+          ) : (modelFilter || tagFilter) && visibleRows.length === 0 ? (
             <div className="chat-conversations-empty">
-              <Tag size={24} />
-              <b>{tr("No conversation with this tag")}</b>
-              <span>{tr("Pick another tag or All.")}</span>
+              {modelFilter ? <MessageSquare size={24} /> : <Tag size={24} />}
+              <b>{modelFilter ? tr("No conversation with this model") : tr("No conversation with this tag")}</b>
+              <span>{modelFilter ? tr("Pick another model or All models.") : tr("Pick another tag or All.")}</span>
+              {modelFilter && (
+                <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setModelFilter("")}>
+                  {tr("All models")}
+                </button>
+              )}
             </div>
           ) : query.trim() && noResults ? (
             <div className="chat-conversations-empty">

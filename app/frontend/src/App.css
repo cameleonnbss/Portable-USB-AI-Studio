@@ -7357,3 +7357,52 @@ html[data-theme="dark-originos"] .nav-item.active {
 .health-chip.red .health-state {
   color: var(--md-sys-color-error);
 }
+
+/* ─── 1.86.0 — sort and model filter in the conversation drawer ── */
+.chat-conversations-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 0 16px 10px;
+}
+
+.chat-conversations-sort,
+.chat-conversations-model-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.chat-conversations-sort > span,
+.chat-conversations-model-filter > span {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.chat-conversations-sort select,
+.chat-conversations-model-filter select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.chat-conversations-model-filter select {
+  direction: ltr;
+}
