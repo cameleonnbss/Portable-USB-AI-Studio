@@ -32,6 +32,7 @@ import {
   benchmarkAllLlmModels,
   downloadLlmModel,
   deleteLlmModel,
+  verifyLlmModel,
   importLlmModel,
   inspectLlmModelPath,
   importLlmModelFromPath,
@@ -774,6 +775,8 @@ function ModelManager({
   const [failedDownload, setFailedDownload] = useState(null);
   const failedDownloadRef = React.useRef(null);
   const [lastVerifiedDownload, setLastVerifiedDownload] = useState(null);
+  const [hashChecks, setHashChecks] = useState({});
+  const [verifyingModelId, setVerifyingModelId] = useState(null);
   const [localTestResult, setLocalTestResult] = useState(null);
   const [isTestingLocal, setIsTestingLocal] = useState(false);
   const [benchmarkModelId, setBenchmarkModelId] = useState(null);
@@ -1936,6 +1939,31 @@ function ModelManager({
     }
   };
 
+  const handleVerifyModelHash = async (filename) => {
+    if (verifyingModelId) return;
+    setVerifyingModelId(filename);
+    try {
+      const verification = await verifyLlmModel(filename);
+      setHashChecks((current) => ({
+        ...current,
+        [filename]: { ok: true, sha256: verification.sha256, bytes: verification.bytes, at: verification.verifiedAt, baselineCreated: verification.baselineCreated === true },
+      }));
+      await fetchModels();
+      showAlert({
+        title: tr("Hash verified"),
+        message: `${filename}\n${formatBytes(verification.bytes)} · SHA-256 ${verification.sha256}${verification.baselineCreated ? `\n${tr("First checksum recorded for this file.")}` : ""}`,
+      });
+    } catch (err) {
+      setHashChecks((current) => ({
+        ...current,
+        [filename]: { ok: false, error: err.message || String(err) },
+      }));
+      showAlert({ title: tr("Hash check failed"), message: `${filename}\n${err.message || String(err)}`, danger: true });
+    } finally {
+      setVerifyingModelId(null);
+    }
+  };
+
   const handleMeasureModel = async (modelId) => {
     if (benchmarkModelId) return;
     setBenchmarkModelId(modelId);
@@ -2957,10 +2985,31 @@ function ModelManager({
                   {activeModelType === "text" && (
                     <div className="local-model-facts">
                       <span><b>{tr("Size")}</b> {formatBytes(model.sizeBytes)}</span>
-                      <span title={model.sha256 || tr("No SHA-256 record yet")}>
+                      <span className="model-fact-hash" title={model.sha256 || tr("No SHA-256 record yet")}>
                         <b>SHA-256</b>{" "}
-                        <code className="model-hash">{model.sha256 ? `${model.sha256.slice(0, 12)}…${model.sha256.slice(-8)}` : tr("Not recorded")}</code>
+                        <code className="model-hash model-hash-full">{model.sha256 || tr("Not recorded")}</code>
                       </span>
+                      <div className="model-verify-row">
+                        <button
+                          type="button"
+                          className="m3-btn m3-btn-outlined"
+                          onClick={() => handleVerifyModelHash(filename)}
+                          disabled={verifyingModelId !== null || isBusy}
+                          title={tr("Recompute the SHA-256 and compare it with the saved checksum")}
+                        >
+                          {verifyingModelId === filename
+                            ? <RefreshCw className="progress-spinner" size={13} />
+                            : <CheckCircle2 size={13} />}
+                          {verifyingModelId === filename ? tr("Checking hash…") : tr("Verify hash")}
+                        </button>
+                        {hashChecks[filename] && (
+                          hashChecks[filename].ok ? (
+                            <span className="model-verify-result ok"><CheckCircle2 size={13} /> {tr("Verified")}{hashChecks[filename].baselineCreated ? ` · ${tr("checksum recorded")}` : ""}</span>
+                          ) : (
+                            <span className="model-verify-result fail"><AlertTriangle size={13} /> {tr("Hash mismatch")}</span>
+                          )
+                        )}
+                      </div>
                       <span title={model.addedAt ? new Date(model.addedAt).toLocaleString() : tr("Date unknown")}>
                         <b>{tr("Added")}</b> {model.addedAt ? new Date(model.addedAt).toLocaleDateString() : tr("Unknown")}
                       </span>

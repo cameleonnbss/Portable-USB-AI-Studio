@@ -13735,6 +13735,54 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     }
   }
 
+  // POST /api/llm/verify-model — re-hash a downloaded model and compare it with
+  // the recorded checksum. The first check on an imported file records the baseline.
+  if (req.url === "/api/llm/verify-model" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const filename = path.basename(String(body.filename || ""));
+    const modelPath = path.join(LLM_MODELS, filename);
+    if (!filename || !filename.toLowerCase().endsWith(".gguf") || !pathInside(modelPath, LLM_MODELS)) {
+      return json(res, 400, { ok: false, error: "Invalid filename" });
+    }
+    if (!fs.existsSync(modelPath)) {
+      return json(res, 404, { ok: false, error: "Text model not found" });
+    }
+    try {
+      const verified = await verifyModelAtLoad(modelPath);
+      const verifiedAt = new Date().toISOString();
+      writeExpectedChecksum(modelPath, {
+        sha256: verified.sha256,
+        sizeBytes: verified.bytes,
+        source: verified.expectedSource || "verify",
+      });
+      return json(res, 200, {
+        ok: true,
+        verification: {
+          filename,
+          sha256: verified.sha256,
+          bytes: verified.bytes,
+          size: formatBytes(verified.bytes),
+          baselineCreated: verified.baselineCreated === true,
+          expectedSource: verified.expectedSource || "verify",
+          verifiedAt,
+        },
+      });
+    } catch (err) {
+      if (err.code === "MODEL_CORRUPTED") {
+        return json(res, 409, {
+          ok: false,
+          code: "MODEL_CORRUPTED",
+          error: err.message,
+          filename,
+          expectedSha256: err.expectedSha256 || "",
+          actualSha256: err.actualSha256 || "",
+        });
+      }
+      return json(res, 500, { ok: false, error: err.message || String(err) });
+    }
+  }
+
   if (req.url === "/api/llm/delete-model" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;

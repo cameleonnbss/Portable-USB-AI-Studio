@@ -1380,6 +1380,23 @@ export async function importLlmModelFromPath(sourcePath, mode = "copy") {
   return data;
 }
 
+export async function verifyLlmModel(filename) {
+  const res = await fetch("/api/llm/verify-model", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || "Could not verify the model hash.");
+    err.code = data.code || "VERIFY_FAILED";
+    err.expectedSha256 = data.expectedSha256 || "";
+    err.actualSha256 = data.actualSha256 || "";
+    throw err;
+  }
+  return data.verification;
+}
+
 export async function deleteLlmModel(filename, force = false) {
   const res = await fetch("/api/llm/delete-model", {
     method: "POST",
