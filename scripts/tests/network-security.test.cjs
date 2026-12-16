@@ -86,6 +86,51 @@ test("cross-site requests and foreign origins are rejected", () => {
   assert.equal(security.isAllowedOrigin("file:///tmp/x", "localhost:1420"), false);
 });
 
+test("the hosted preview proxy may post to its own page without opening other sites", () => {
+  const preview = "https://pv-abc-agent37.freebuff.site";
+  // The proxy forwards the public hostname in X-Forwarded-Host.
+  assert.equal(
+    security.isAllowedOrigin(preview, "127.0.0.1:3000", [], { "x-forwarded-host": "pv-abc-agent37.freebuff.site" }),
+    true,
+  );
+  // The Freebuff proxy rewrites Host to the container address and keeps no
+  // forwarded host, but adds X-Forwarded-Proto: https.
+  assert.equal(
+    security.isAllowedOrigin(preview, "127.0.0.1:3000", [], { "x-forwarded-proto": "https" }),
+    true,
+  );
+  assert.equal(
+    security.isAllowedOrigin(preview, "10.90.129.96:3000", [], { "x-forwarded-proto": "https" }),
+    true,
+  );
+  // Still refused: foreign origins, look-alike suffixes, plain HTTP and a
+  // public Host that is not the local preview proxy.
+  assert.equal(
+    security.isAllowedOrigin("https://evil.example", "127.0.0.1:3000", [], { "x-forwarded-proto": "https" }),
+    false,
+  );
+  assert.equal(
+    security.isAllowedOrigin("https://pv-abc.freebuff.site.evil.example", "127.0.0.1:3000", [], { "x-forwarded-proto": "https" }),
+    false,
+  );
+  assert.equal(
+    security.isAllowedOrigin("http://pv-abc.freebuff.site", "127.0.0.1:3000", [], { "x-forwarded-proto": "https" }),
+    false,
+  );
+  assert.equal(
+    security.isAllowedOrigin(preview, "studio.example.com:3000", [], { "x-forwarded-proto": "https" }),
+    false,
+  );
+  assert.equal(
+    security.isAllowedOrigin("https://evil.example", "127.0.0.1:3000", [], { "x-forwarded-host": "pv-abc-agent37.freebuff.site" }),
+    false,
+  );
+  assert.equal(security.isPrivatePreviewHost("127.0.0.1:3000"), true);
+  assert.equal(security.isPrivatePreviewHost("10.90.129.96:3000"), true);
+  assert.equal(security.isPrivatePreviewHost("192.168.1.4:3000"), true);
+  assert.equal(security.isPrivatePreviewHost("8.8.8.8:3000"), false);
+});
+
 test("remote devices cannot reach host-control endpoints", () => {
   for (const url of [
     "/api/terminal",

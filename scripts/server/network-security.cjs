@@ -90,7 +90,20 @@ function isCrossSiteRequest(headers = {}) {
   return Boolean(site) && site !== "same-origin" && site !== "none";
 }
 
-function isAllowedOrigin(origin, hostHeader, allowedOrigins = []) {
+function isPrivatePreviewHost(hostHeader) {
+  const raw = String(hostHeader || "").trim().toLowerCase();
+  if (raw.startsWith("[")) {
+    const end = raw.indexOf("]");
+    return end > 1 && isLoopbackAddress(raw.slice(1, end));
+  }
+  const host = raw.split(":")[0];
+  if (isLoopbackAddress(host)) return true;
+  return /^10\./.test(host)
+    || /^192\.168\./.test(host)
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+}
+
+function isAllowedOrigin(origin, hostHeader, allowedOrigins = [], headers = {}) {
   if (!origin) return true;
   // A sandboxed preview iframe sends an opaque origin. The cross-site check
   // still runs first, so a real foreign page (Sec-Fetch-Site: cross-site) is
@@ -104,7 +117,28 @@ function isAllowedOrigin(origin, hostHeader, allowedOrigins = []) {
     return false;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-  return parsed.host.toLowerCase() === String(hostHeader || "").toLowerCase();
+  const originHost = parsed.host.toLowerCase();
+  if (originHost === String(hostHeader || "").toLowerCase()) return true;
+  const safeHeaders = headers && typeof headers === "object" ? headers : {};
+  // A reverse proxy can preserve the public hostname in X-Forwarded-Host while
+  // it rewrites Host to the local address. Only that same hostname is allowed.
+  const forwardedHosts = String(safeHeaders["x-forwarded-host"] || "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  if (forwardedHosts.includes(originHost)) return true;
+  // Hosted preview proxy: an HTTPS page on *.freebuff.site / *.style.dev reaches
+  // the local server through a loopback/private Host and the proxy does not
+  // forward the public host. Cross-site requests were already rejected from
+  // Sec-Fetch-Site, so only the same preview page passes this check.
+  const forwardedProto = String(safeHeaders["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  if (parsed.protocol === "https:"
+    && forwardedProto === "https"
+    && isPrivatePreviewHost(hostHeader)
+    && /^([a-z0-9-]+\.)+(freebuff\.site|style\.dev)$/i.test(parsed.hostname)) {
+    return true;
+  }
+  return false;
 }
 
 // Resolve a URL to a file inside the built frontend. Returns null for any
@@ -171,6 +205,7 @@ module.exports = {
   verifySessionToken,
   isCrossSiteRequest,
   isAllowedOrigin,
+  isPrivatePreviewHost,
   resolveStaticRequest,
   isRemoteBlockedPath,
   securityHeaders,
