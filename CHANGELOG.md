@@ -4,6 +4,69 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.83.0] — 2026-12-16
+
+### Context window choice, real network cut resume, parallel compare and stopped-server recovery
+
+- **Choose the context window before loading a model.** Each text model card
+  offers **2,048 / 4,096 / 8,192 / 16,384 / 32,768 tokens**, shows the estimated
+  memory and the maximum read from the GGUF metadata, and disables **Load**
+  with an inline warning when the window is too large. The memory estimate now
+  grows with the window (Qwen2.5 0.5B: 553 MB, 586 MB, 657 MB, 797 MB, 1.0 GB;
+  SmolLM2 360M: 435 MB, 461 MB, 516 MB, 627 MB, 811 MB). The server refuses an
+  unsupported value with `400 CONTEXT_NOT_SUPPORTED` **before** unloading the
+  active model. Real checks: Qwen2.5 0.5B metadata reports 32,768 tokens,
+  SmolLM2 360M reports 8,192; SmolLM2 at 16,384 was refused by the API and
+  showed **« Ce modèle supporte au maximum 8 192 jetons. Choisissez une fenêtre
+  plus petite. »** with Load disabled; selecting 8,192 and clicking Load wrote
+  `contextSize: 8192` in the running server in all five theme passes. Tests in
+  `gguf-context.test.cjs`, `context-choice-api.test.cjs` and
+  `context-choice-ui.test.cjs` cover the parser, refusal and picker.
+- **A real Hugging Face download survives a hard network cut.** With a
+test-only local TCP relay (TLS passed through to the real hosts, so the real
+Hugging Face certificate was verified) the live connection to
+`us.aws.cdn.hf.co` was killed after **20,062,683 bytes** during the real
+**SmolLM2 135M Instruct Q4_K_M** download (105,454,432 bytes, SHA-256
+`2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d`). New
+connections were refused for 6.5 s: the first attempt exhausted its retries,
+kept a **11,763,549-byte `.part`**, and failed cleanly. After the network
+returned, a second request logged **« Resuming … at 11.2 MB »**, completed the
+file at **105,454,432 bytes**, and the recomputed SHA-256 matched Hugging
+Face byte for byte. The temporary test model was deleted afterwards. The
+unit test `download-network-cut.test.cjs` also covers the hard cut, Range
+resume and identical hash.
+- **Compare two models in parallel, live side by side.** One question starts
+both models on two temporary `llama-server` processes (ports 10086 and 28121);
+the dialog polls the job every 300 ms and shows both answers, both statuses and
+both token rates while they are written. Stopping cancels both streams, and
+the previous model is restored afterwards. In the real five-theme pass Qwen2.5
+0.5B and SmolLM2 360M both showed **Écriture…** with live rates (for example
+41.1 tok/s and 20.0 tok/s), then finished with real first-token times, durations
+and rates (SmolLM2 16.9 tok/s, 117 tokens, 7.35 s; Qwen2.5 16.1 tok/s, 122
+ tokens, 8.25 s in Liquid Glass clair) and the server restored SmolLM2 every
+time. `compare-stream-api.test.cjs` proves overlapping streams, `compare-stream-ui.test.cjs` keeps the live polling UI and `llm-compare.test.cjs` covers a
+missing timings block by keeping the live rate.
+- **A stopped server is shown clearly and can be retried.** During real
+SmolLM2 generations in all five themes the `llama-server` process was killed
+with `SIGKILL`. The alert **« Modèle local arrêté »** appeared, the answer
+switched to **« Interrompu ici »** with the kept partial text when present (6
+and 15 tokens; otherwise **« Le serveur s'est arrêté avant le premier mot.
+Réessayez cette réponse. »**), an **Interrompu** statistics pill, and no answer
+left in **streaming**. **Réessayer** (and **Continuer** when text existed)
+reloaded the model automatically and finished the answer in every theme;
+four new tests in `chat-server-stop.test.cjs` cover the stopped-backend error,
+interrupted state and retry wiring.
+- **Captures in all five signature looks.** Fifteen new screenshots in `shots/`
+(1280×1000, French): `183-context-*.png`, `183-compare-*.png` and
+`183-interrupted-*.png` for Liquid Glass light and dark, OriginOS light and
+dark and Material 3 Expressive. Each shows real models and real runs, and the
+capture pass checks visible text boxes and horizontal overflow on every
+screen: **0 overflow, 0 page error**. While reviewing the captures, the
+**Measure on this PC** label was found painting outside its button in a narrow
+model card column; the label now wraps inside the button in every theme.
+- **Lint and tests.** `npm run lint` checks 274 script files and 12 JSON files
+  (OK). **734 tests pass**, 15 more than 1.82.0.
+
 ## [1.82.0] — 2026-12-16
 
 ### Live tab resume, long context, model hash checks, list exports and chat polish
