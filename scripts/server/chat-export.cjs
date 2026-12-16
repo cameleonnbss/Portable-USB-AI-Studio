@@ -28,6 +28,10 @@ function exportTimestamp(exportedAt) {
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
 }
 
+function conversationSystemPrompt(conversation = {}) {
+  return String(conversation?.chatSettings?.systemPrompt ?? "").replace(/\r\n?/g, "\n").trim();
+}
+
 function conversationModel(conversation = {}) {
   if (conversation.model) return String(conversation.model);
   const models = (Array.isArray(conversation.messages) ? conversation.messages : [])
@@ -125,6 +129,7 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date(),
   const level = Math.max(1, Math.min(5, Number(headingLevel) || 1));
   const heading = "#".repeat(level);
   const roleHeading = "#".repeat(Math.min(6, level + 1));
+  const systemPrompt = conversationSystemPrompt(conversation);
   const lines = [
     `${heading} ${title}`,
     "",
@@ -133,9 +138,13 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date(),
     `- **Messages:** ${messages.length}`,
     ...(includeExported ? [`- **Exported:** ${exportTimestamp(exportedAt)}`] : []),
     "",
-    "---",
-    "",
   ];
+  if (systemPrompt) {
+    lines.push("**Permanent instruction:**", "");
+    for (const line of systemPrompt.split("\n")) lines.push(line ? `> ${line}` : ">");
+    lines.push("");
+  }
+  lines.push("---", "");
   for (const message of messages) {
     // Keep the body exactly as stored. A global blank-line cleanup would edit
     // code blocks that intentionally contain empty lines.
@@ -213,6 +222,7 @@ function exportStatsSummary(message, conversation) {
 function buildConversationText(conversation = {}, { exportedAt = new Date() } = {}) {
   const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+  const systemPrompt = conversationSystemPrompt(conversation);
   const lines = [
     title,
     "=".repeat(Math.min(72, Math.max(3, title.length))),
@@ -221,6 +231,7 @@ function buildConversationText(conversation = {}, { exportedAt = new Date() } = 
     `Model used: ${conversationModel(conversation)}`,
     `Messages: ${messages.length}`,
     `Exported: ${exportTimestamp(exportedAt)}`,
+    ...(systemPrompt ? [`Permanent instruction: ${systemPrompt.replace(/\n/g, "\n  ")}`] : []),
     "",
     "----------------------------------------",
     "",

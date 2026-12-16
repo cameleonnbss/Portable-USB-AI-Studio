@@ -8,6 +8,10 @@
  * side files. Message text is escaped and keeps its line breaks.
  */
 
+function permanentInstruction(value) {
+  return String(value ?? "").replace(/\r\n?/g, "\n").trim();
+}
+
 function roleLabel(role) {
   if (role === "user") return "User";
   if (role === "assistant") return "Assistant";
@@ -133,9 +137,13 @@ function htmlMessage(message, process) {
  * @param {Array} messages
  * @param {object} options Same fields as buildConversationMarkdown.
  */
-export function buildConversationHtml(messages, { title = "Conversation", process = null, exportedAt = new Date(), fontDataUrl = "" } = {}) {
+export function buildConversationHtml(messages, { title = "Conversation", process = null, exportedAt = new Date(), fontDataUrl = "", systemPrompt = "" } = {}) {
   const cleanTitle = String(title || "Conversation").trim() || "Conversation";
   const date = readableDate(exportedAt);
+  const instruction = permanentInstruction(systemPrompt);
+  const instructionBlock = instruction
+    ? `<section class="permanent-instruction">\n  <div class="role">Permanent instruction</div>\n  <div class="content">${escapeHtml(instruction)}</div>\n</section>`
+    : "";
   const articles = (Array.isArray(messages) ? messages : []).map((message) => htmlMessage(message, process));
   // A reader may have no system font at all (minimal Linux, locked-down PC).
   // When the caller supplies the studio font as a data URL, the page still
@@ -180,8 +188,18 @@ body {
   background: var(--bg);
   font: 16px/1.55 ${fontStack};
 }
-main, .page-header, .page-footer { max-width: 860px; margin-left: auto; margin-right: auto; }
+main, .page-header, .page-footer, .permanent-instruction { max-width: 860px; margin-left: auto; margin-right: auto; }
 .page-header { margin-bottom: 24px; }
+.permanent-instruction {
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--system);
+  border-radius: 10px;
+  break-inside: avoid;
+}
+.permanent-instruction .role { color: var(--system); }
 .page-header h1 { margin: 0 0 6px; font-size: 1.7rem; line-height: 1.25; overflow-wrap: anywhere; }
 .page-header p, .page-footer { color: var(--muted); font-size: 0.85rem; }
 .message {
@@ -240,6 +258,7 @@ code, pre { background: var(--code); }
   <h1>${escapeHtml(cleanTitle)}</h1>
   <p>Exported from Uncensored AI Studio on ${escapeHtml(date)}</p>
 </header>
+${instructionBlock}
 <main>
 ${articles.join("\n")}
 </main>
@@ -257,13 +276,19 @@ ${articles.join("\n")}
  *                                     TextChat passes its thinking-tag cleaner.
  * @param {Date} [options.exportedAt]  Timestamp in the header and the filename.
  */
-export function buildConversationMarkdown(messages, { title = "Conversation", process = null, exportedAt = new Date() } = {}) {
+export function buildConversationMarkdown(messages, { title = "Conversation", process = null, exportedAt = new Date(), systemPrompt = "" } = {}) {
+  const instruction = permanentInstruction(systemPrompt);
   const lines = [
     `# ${String(title || "Conversation").trim()}`,
     "",
     `_Exported from Uncensored AI Studio on ${exportedAt.toLocaleString()}_`,
     "",
   ];
+  if (instruction) {
+    lines.push("**Permanent instruction:**", "");
+    for (const line of instruction.split("\n")) lines.push(line ? `> ${line}` : ">");
+    lines.push("");
+  }
 
   for (const message of Array.isArray(messages) ? messages : []) {
     const processed = typeof process === "function"
@@ -324,7 +349,9 @@ export function buildConversationClipboard(conversation = {}) {
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
   const models = [...new Set(messages.map((message) => String(message?.model || "").trim()).filter(Boolean))];
   const model = String(conversation.model || "").trim() || models.join(", ") || "Not recorded";
+  const instruction = permanentInstruction(conversation.chatSettings?.systemPrompt ?? conversation.systemPrompt);
   const lines = [title, "", `Model: ${model}`, `Messages: ${messages.length}`, ""];
+  if (instruction) lines.push("Permanent instruction:", instruction, "");
   for (const message of messages) {
     lines.push(`${roleLabel(message?.role)}:`);
     const date = isoDate(message?.timestamp ?? message?.createdAt);

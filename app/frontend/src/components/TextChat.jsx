@@ -2368,6 +2368,7 @@ function TextChat({
       ...(saved || { id: activeConversationId || `chat_${Date.now()}`, timestamp: Date.now() }),
       title,
       messages,
+      chatSettings: sanitizeChatSettings(chatSettingsRef.current),
     };
     try {
       const exported = await exportLlmConversation({ conversation, format });
@@ -2464,6 +2465,7 @@ function TextChat({
     const html = buildConversationHtml(messages, {
       title,
       fontDataUrl,
+      systemPrompt: chatSettingsRef.current.systemPrompt,
       process: (message) => processMessageContent(
         Array.isArray(message.content) ? "" : (message.content || ""),
         message.reasoning || "",
@@ -2948,21 +2950,21 @@ function TextChat({
             <div className="chat-conversation-settings-panel">
               <div className="chat-settings-grid">
                 <div>
-                  <label className="chat-settings-label" htmlFor="chat-system-prompt">Instructions for this conversation</label>
+                  <label className="chat-settings-label" htmlFor="chat-system-prompt">{tr("Permanent instruction")}</label>
                   <textarea
                     id="chat-system-prompt"
                     className="chat-settings-textarea"
                     value={chatSettings.systemPrompt}
                     onChange={(event) => applyChatSettings({ systemPrompt: event.target.value })}
-                    placeholder="Empty by default. Example: Answer in French and keep code unchanged."
+                    placeholder={tr("Empty by default. Example: Answer in French and keep code unchanged.")}
                     rows={4}
                     maxLength={CHAT_SETTINGS_LIMITS.maxPromptChars}
                   />
-                  <div className="chat-settings-help">Saved with this conversation. It replaces the general system prompt while it is not empty.</div>
+                  <div className="chat-settings-help">{tr("Saved with this conversation. It is sent with every message and shown in the export.")}</div>
                   <div className={`chat-settings-help ${chatSettings.systemPrompt.length >= CHAT_SETTINGS_LIMITS.maxPromptChars ? "chat-settings-warn" : ""}`}>
-                    {chatSettings.systemPrompt.length.toLocaleString()} / {CHAT_SETTINGS_LIMITS.maxPromptChars.toLocaleString()} characters saved.
+                    {chatSettings.systemPrompt.length.toLocaleString()} / {CHAT_SETTINGS_LIMITS.maxPromptChars.toLocaleString()} {tr("characters saved.")}
                     {chatSettings.systemPrompt.length >= CHAT_SETTINGS_LIMITS.maxPromptChars
-                      ? " Limit reached: extra characters are not kept."
+                      ? ` ${tr("Limit reached: extra characters are not kept.")}`
                       : ""}
                   </div>
 
@@ -3812,7 +3814,8 @@ function TextChat({
             if (!imported || !Array.isArray(imported.messages) || imported.messages.length === 0) return;
             const id = `chat_${Date.now()}`;
             const title = imported.title || "Conversation";
-            saveConversationState(id, imported.messages, imported.model || "", title);
+            const importedSettings = imported.chatSettings ? sanitizeChatSettings(imported.chatSettings) : null;
+            saveConversationState(id, imported.messages, imported.model || "", title, importedSettings);
             setActiveConversationId(id);
             setReplyContext(null);
             setJumpTarget(null);
