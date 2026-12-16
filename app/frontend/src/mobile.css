@@ -180,10 +180,11 @@
 
   /* ── Top bar: keep the menu and the important status only ───── */
   .top-status-bar {
-    height: 56px !important;
+    height: auto !important;
     min-height: 56px;
-    padding: 0 8px !important;
-    gap: 8px;
+    padding: 4px 8px !important;
+    gap: 4px 8px;
+    flex-wrap: wrap;
     flex-shrink: 0;
     overflow: hidden;
     z-index: 60;
@@ -193,10 +194,43 @@
     min-width: 0;
   }
 
-  .top-status-bar > div:first-child {
-    flex: 1 1 auto;
+  .top-status-left {
+    flex: 0 0 auto;
     gap: 7px !important;
     overflow: hidden;
+  }
+
+  .local-server-info {
+    order: 3;
+    flex: 1 1 100%;
+    margin: 2px 0 0 !important;
+    padding-top: 3px;
+    border-top: 1px solid var(--border-color);
+    gap: 5px !important;
+    overflow: hidden;
+  }
+
+  .local-server-title {
+    display: none !important;
+  }
+
+  .local-server-state {
+    font-size: 0.72rem !important;
+  }
+
+  .local-server-port {
+    font-size: 0.68rem !important;
+  }
+
+  .local-server-action {
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 8px;
+  }
+
+  .local-server-action span {
+    display: none;
   }
 
   .top-status-bar .sidebar-toggle-btn,

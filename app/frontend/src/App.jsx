@@ -39,7 +39,7 @@ import {
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
   PanelLeft, DatabaseBackup, Target, Gauge, Sparkles, HelpCircle, AlertTriangle, Keyboard,
 } from "lucide-react";
-import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
+import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, stopLlm, startLlm, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
 import { runShortcut, themeShortcutTarget } from "./utils/shortcuts.mjs";
 import { nextRetryDelay } from "./utils/serverWatch.mjs";
 import { collectUiSettings, applyUiSettings } from "./utils/uiSettings.mjs";
@@ -524,12 +524,22 @@ function App() {
 
   // The local engine state stays visible on every tab (1.68.0).
   const [engine, setEngine] = useState({ state: "idle", model: "", error: "" });
+  const [llmStatus, setLlmStatus] = useState({ ready: false, running: false, port: null, model: "", settings: {} });
+  const [isLlmBusy, setIsLlmBusy] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
       try {
         const status = await getLlmStatus();
-        if (!cancelled && status && status.engine) setEngine(status.engine);
+        if (cancelled || !status) return;
+        if (status.engine) setEngine(status.engine);
+        setLlmStatus({
+          ready: Boolean(status.ready),
+          running: Boolean(status.running),
+          port: Number(status.port) || null,
+          model: String(status.settings?.model || status.engine?.model || ""),
+          settings: status.settings && typeof status.settings === "object" ? status.settings : {},
+        });
       } catch (_) {}
     };
     tick();
@@ -1174,6 +1184,41 @@ function App() {
     }
   }, [serverRunning, isStoppingServer, showAlert]);
 
+  const handleStopLlm = useCallback(async () => {
+    if (isLlmBusy) return;
+    setIsLlmBusy(true);
+    try {
+      await stopLlm();
+      setEngine({ state: "idle", model: "", error: "" });
+      setLlmStatus((previous) => ({ ...previous, ready: false, running: false }));
+      showAlert({ title: tr("Local server stopped"), message: tr("The local model server is stopped. Start it again when you need it.") });
+    } catch (err) {
+      showAlert({ title: tr("Stop failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setIsLlmBusy(false);
+    }
+  }, [isLlmBusy, showAlert]);
+
+  const handleStartLlm = useCallback(async () => {
+    if (isLlmBusy) return;
+    const model = llmStatus.model || engine.model;
+    if (!model) {
+      showAlert({ title: tr("No model loaded"), message: tr("Load a text model in Model Manager first, then start the local server here."), danger: true });
+      return;
+    }
+    setIsLlmBusy(true);
+    try {
+      await startLlm(model, llmStatus.settings || {});
+      setEngine({ state: "ready", model, error: "" });
+      setLlmStatus((previous) => ({ ...previous, ready: true, running: true, model }));
+      showAlert({ title: tr("Local server started"), message: `${model} · ${tr("port")} ${llmStatus.port || ""}` });
+    } catch (err) {
+      showAlert({ title: tr("Start failed"), message: err.message || String(err), danger: true });
+    } finally {
+      setIsLlmBusy(false);
+    }
+  }, [isLlmBusy, llmStatus, engine.model, showAlert]);
+
   // Everything reachable from the command palette, respecting plugin gates.
   const paletteItems = useMemo(() => {
     const tabs = [
@@ -1245,17 +1290,18 @@ function App() {
         {/* Top telemetry specs chips bar */}
         <TopStatusBar
           telemetry={telemetry}
-          serverRunning={serverRunning}
           activeModel={activeModel}
           isLlmLoaded={isLlmLoaded}
-          onStopServer={handleStopServer}
-          isStoppingServer={isStoppingServer}
           theme={theme}
           setTheme={setTheme}
           sidebarVisible={isPhoneLayout ? mobileNavOpen : sidebarVisible}
           onToggleSidebar={toggleNavigation}
           onOpenPalette={() => setPaletteOpen(true)}
           engine={engine}
+          llmStatus={llmStatus}
+          onStopLlm={handleStopLlm}
+          onStartLlm={handleStartLlm}
+          isLlmBusy={isLlmBusy}
           onStopGeneration={stopGeneration}
           showTheme={plugins?.appearance?.enabled !== false}
           onNavigate={navigateToTab}

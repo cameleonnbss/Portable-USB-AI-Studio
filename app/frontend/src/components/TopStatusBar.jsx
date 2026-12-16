@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useState, useRef, useEffect } from "react";
-import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft, Search } from "lucide-react";
+import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft, Search, Play } from "lucide-react";
 import { THEMES } from "../themes";
 import { tr, useLanguage } from "../i18n";
 import ActivityCenter from "./ActivityCenter";
@@ -25,11 +25,8 @@ const truncateModelName = (name) => {
 
 function TopStatusBar({ 
   telemetry, 
-  serverRunning, 
   activeModel, 
   isLlmLoaded = false, 
-  onStopServer, 
-  isStoppingServer = false, 
   theme, 
   setTheme,
   sidebarVisible,
@@ -38,6 +35,10 @@ function TopStatusBar({
   showTheme = true,
   onNavigate = null,
   engine = null,
+  llmStatus = null,
+  onStopLlm = null,
+  onStartLlm = null,
+  isLlmBusy = false,
   onStopGeneration = null
 }) {
   useLanguage();
@@ -61,44 +62,34 @@ function TopStatusBar({
     return number.toFixed(number >= 10 ? 0 : 1);
   };
 
-  const isCloudModel = typeof isLlmLoaded === "string" && isLlmLoaded.startsWith("Cloud:");
-  const cloudModelName = isCloudModel ? isLlmLoaded.slice("Cloud:".length).trim() : "";
-
-  const ENGINE_LABELS = {
-    idle: tr("No model loaded"),
-    loading: tr("Model loading"),
-    ready: tr("Ready"),
-    generating: tr("Generating"),
-    error: tr("Engine error"),
-  };
-
-  const getStatusText = () => {
-    if (engine?.state) return ENGINE_LABELS[engine.state] || ENGINE_LABELS.idle;
-    if (isCloudModel) return tr("Cloud API");
-    if (isLlmLoaded) return tr("Model Loaded (Text)");
-    if (activeModel) return tr("Model Loaded (Image)");
-    if (serverRunning) return tr("Server Active");
-    return tr("Local Mode");
-  };
+  const llmReady = Boolean(llmStatus?.ready);
+  const llmRunning = Boolean(llmStatus?.running || llmReady);
+  const llmPort = Number(llmStatus?.port) || null;
+  const engineModelName = llmStatus?.model || engine?.model || activeModel || (typeof isLlmLoaded === "string" ? isLlmLoaded : "");
+  const engineState = engine?.state || (llmReady ? "ready" : llmRunning ? "loading" : "idle");
+  const stateLabel = engineState === "generating"
+    ? tr("Generating")
+    : engineState === "loading"
+      ? tr("Starting")
+      : engineState === "error"
+        ? tr("Engine error")
+        : llmReady
+          ? tr("Running")
+          : tr("Stopped");
 
   const getStatusClass = () => {
-    if (engine?.state === "generating") return "status-indicator generating";
-    if (engine?.state === "loading") return "status-indicator busy";
-    if (engine?.state === "error") return "status-indicator error";
-    if (engine?.state === "ready") return "status-indicator";
-    if (engine?.state === "idle") return "status-indicator offline";
-    if (activeModel || isLlmLoaded) return "status-indicator";
-    if (serverRunning) return "status-indicator busy";
+    if (engineState === "generating") return "status-indicator generating";
+    if (engineState === "loading") return "status-indicator busy";
+    if (engineState === "error") return "status-indicator error";
+    if (llmReady) return "status-indicator";
     return "status-indicator offline";
   };
-
-  const engineModelName = engine?.model || activeModel || cloudModelName || (typeof isLlmLoaded === "string" ? isLlmLoaded : "");
 
   const isDark = (theme || "dark").startsWith("dark");
 
   return (
     <div className="top-status-bar">
-      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+      <div className="top-status-left">
         <button
           onClick={onToggleSidebar}
           className="sidebar-toggle-btn"
@@ -118,25 +109,48 @@ function TopStatusBar({
             <Search size={18} />
           </button>
         )}
+      </div>
 
-        <div className="current-model-info">
+      <div className="current-model-info local-server-info" role="status" aria-live="polite">
           <div className={getStatusClass()}></div>
-          <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>
-            {getStatusText()}
+          <span className="local-server-title">{tr("Local server")}</span>
+          <span className={`local-server-state ${llmReady ? "ready" : llmRunning ? "busy" : "offline"}`}>
+            {stateLabel}
           </span>
+          {llmPort && <span className="local-server-port">:{llmPort}</span>}
           {engineModelName && (
-            <>
-              <span style={{ color: "var(--md-sys-color-outline-variant)" }}>|</span>
-              <span
-                className="engine-model-name"
-                style={{ color: "var(--md-sys-color-primary)", fontWeight: 700 }}
-                title={engineModelName}
-              >
-                {truncateModelName(engineModelName)}
-              </span>
-            </>
+            <span
+              className="engine-model-name"
+              style={{ color: "var(--md-sys-color-primary)", fontWeight: 700 }}
+              title={engineModelName}
+            >
+              {truncateModelName(engineModelName)}
+            </span>
           )}
-          {engine?.state === "generating" && onStopGeneration && (
+          {llmRunning ? (
+            <button
+              type="button"
+              className="local-server-action"
+              onClick={onStopLlm}
+              disabled={isLlmBusy || !onStopLlm}
+              title={tr("Stop the local model server")}
+            >
+              {isLlmBusy ? <RefreshCw className="progress-spinner" size={11} /> : <Square size={11} />}
+              <span>{tr("Stop")}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="local-server-action"
+              onClick={onStartLlm}
+              disabled={isLlmBusy || !engineModelName || !onStartLlm}
+              title={engineModelName ? tr("Start the local model server") : tr("Load a text model first")}
+            >
+              {isLlmBusy ? <RefreshCw className="progress-spinner" size={11} /> : <Play size={11} />}
+              <span>{tr("Start")}</span>
+            </button>
+          )}
+          {engineState === "generating" && onStopGeneration && (
             <button
               type="button"
               className="engine-stop-btn"
@@ -147,7 +161,6 @@ function TopStatusBar({
               <span>{tr("Stop")}</span>
             </button>
           )}
-        </div>
       </div>
 
       <div className="telemetry-group" style={{ position: "relative" }}>
@@ -203,19 +216,6 @@ function TopStatusBar({
           )}
         </div>
         </>
-        )}
-
-        {serverRunning && (
-          <button
-            className="m3-btn m3-btn-error"
-            style={{ height: "34px", padding: "0 14px" }}
-            onClick={onStopServer}
-            disabled={isStoppingServer}
-            title={tr("Stop local model server")}
-          >
-            {isStoppingServer ? <RefreshCw className="progress-spinner" size={14} /> : <Square size={14} />}
-            <span>{isStoppingServer ? tr("Stopping") : tr("Stop Server")}</span>
-          </button>
         )}
 
         {/* CPU Telemetry Chip */}

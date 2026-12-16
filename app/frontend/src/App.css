@@ -1952,6 +1952,78 @@ body {
   font-size: 0.88rem;
 }
 
+.top-status-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.local-server-info {
+  min-width: 0;
+  gap: 7px;
+  margin-right: auto;
+}
+
+.local-server-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.local-server-state {
+  font-size: 0.74rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.local-server-state.ready {
+  color: var(--md-sys-color-success);
+}
+
+.local-server-state.busy {
+  color: var(--md-sys-color-primary);
+}
+
+.local-server-state.offline {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.local-server-port {
+  color: var(--md-sys-color-outline);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.local-server-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.local-server-action:hover:not(:disabled) {
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+}
+
+.local-server-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .status-indicator {
   width: 8px;
   height: 8px;
