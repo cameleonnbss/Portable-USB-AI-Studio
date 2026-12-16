@@ -81,7 +81,7 @@ export function lastCompleteSentence(text) {
   return end > 0 ? value.slice(0, end).trim() : value.trim();
 }
 
-/** A cut answer can be resumed from its last full sentence. */
+/** A cut answer resumes from the exact partial text already saved. */
 export function interruptedPlan(messages, index) {
   const list = Array.isArray(messages) ? messages : [];
   const message = list[index];
@@ -89,7 +89,7 @@ export function interruptedPlan(messages, index) {
   if (message.generationStats?.status !== "interrupted" && message.interrupted !== true) return null;
   return {
     index,
-    prefix: lastCompleteSentence(messageText(message)),
+    prefix: messageText(message),
     baseMessages: list.slice(0, index),
   };
 }

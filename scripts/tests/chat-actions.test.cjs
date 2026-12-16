@@ -58,7 +58,7 @@ test("regenerate is offered only for the last answer and starts at its question"
   assert.equal(regenerationPlan(MESSAGES, 2), null, "a user message is not an answer");
 });
 
-test("a cut answer resumes from its last full sentence", async () => {
+test("a cut answer resumes from the exact partial text already saved", async () => {
   const { lastCompleteSentence, interruptedPlan } = await actionsPromise;
   assert.equal(lastCompleteSentence("Une phrase. Puis une cou"), "Une phrase.");
   const messages = [
@@ -66,7 +66,7 @@ test("a cut answer resumes from its last full sentence", async () => {
     { role: "assistant", content: "Début. Milieu cou", generationStats: { status: "interrupted" } },
   ];
   const plan = interruptedPlan(messages, 1);
-  assert.equal(plan.prefix, "Début.");
+  assert.equal(plan.prefix, "Début. Milieu cou", "the incomplete tail is kept, not dropped");
   assert.equal(plan.baseMessages.length, 1);
   assert.equal(interruptedPlan(messages, 0), null);
   assert.equal(interruptedPlan([{ role: "assistant", content: "Done.", generationStats: { status: "complete" } }], 0), null);

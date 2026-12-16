@@ -72,7 +72,7 @@ import {
   savePromptLibrary,
 } from "../utils/promptLibrary.mjs";
 
-import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, lastCompleteSentence, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail, isServerStoppedError } from "../utils/chatActions.mjs";
+import { answerSnapshot, canEditMessage, editPlan, regenerationPlan, regenerationVersions, keepAnswerVersion, generationStatusText, interruptedPlan, editRevision, restoreRevisionPlan, withoutStreamingTail, isServerStoppedError } from "../utils/chatActions.mjs";
 import { GENERATION_PRESETS, activePresetId, applyGenerationPreset, presetPreview } from "../utils/generationPresets.mjs";
 import {
   earlierWindowStart,
