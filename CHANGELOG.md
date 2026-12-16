@@ -4,6 +4,68 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.86.0] — 2026-12-16
+
+### Real-model shortcut checks, threaded replies, Markdown import, health chip and conversation sort/filter
+
+- **Keyboard shortcuts replayed with Qwen2.5 0.5B really loaded in the browser.**
+  A real `llama-server` process loaded `qwen2.5-0.5b-instruct-q4_k_m.gguf`
+  (SHA-256 verified) in Chromium, then Playwright pressed the keys: **Maj+Entrée**
+  kept `Première ligne\nDeuxième ligne` in the draft without sending
+  (`186-shift-enter-1280x800.png`); **Entrée** sent the question, showed the
+  stop button, and the model answered `Bonjour!` (`186-enter-send-1280x800.png`);
+  **Échap** stopped a long answer while it was streaming, kept the partial
+  text and showed **Arrêtée · 32 tokens · 21.2 tok/s** with **0 page error**
+  (`186-escape-stop-1280x800.png`); **Ctrl+K** opened the conversation drawer,
+  focused the search field, found *Recette raccourcis* and highlighted
+  `clavier` (`186-ctrl-k-search-1280x800.png`). No shortcut needed a fix.
+- **Reply inside an existing conversation from a search result.** Each search
+  passage now has a **Répondre** button. It opens that same conversation at
+  the found message and shows the message above the composer as context
+  (`186-reply-context-1280x800.png`). The sent message keeps the quoted excerpt
+  (`RÉPONSE À VOTRE MESSAGE`) and the model receives the found message in its
+  prompt so it continues the thread. Real Qwen run: asked to explain which
+  shortcut stops generation, the model answered **« La commande qui arrête la
+  génération est Échap. »** in the same chat; the conversation count stayed
+  at 6, the server saved 4 messages in `chat_raccourcis` and kept
+  `replyTo: { messageIndex: 0, role: "user", excerpt: "Comment utiliser le
+  clavier dans le studio ?" }` (`186-reply-answer-1280x800.png`).
+- **Import a conversation from a Markdown export, with a preview before
+  validation.** The drawer has **Importer (.md)**. It reads both studio
+  Markdown exports (server export with dates, model, stats, thinking and
+  sources; browser export), keeps fenced code intact even when it contains a
+  `## Assistant` line, refuses empty or multi-conversation files, and shows a
+  preview modal with the title, model, message count and each message before
+  anything is saved. Real browser run: exported *Recette raccourcis* from the
+  server, chose the real `.md` file, saw its title, 4 messages and roles in
+  **Aperçu avant import** (`186-import-preview-1280x800.png`), clicked
+  **Importer la conversation**, got **Conversation importée** (`186-import-done-1280x800.png`),
+  and the new thread opened with its 4 messages while the server list went
+  from 6 to 7 conversations (`186-import-loaded-1280x800.png`).
+- **Health indicator in the top bar.** A chip shows the measured `/api/health`
+  response time (in ms) and the readable memory use (`RAM 1.1/7.8 GB`) with a
+  green dot. The dot turns red with a clear label **Modèle déchargé** when the
+  model is unloaded (real stop: red `rgb(192, 38, 78)`, state **Arrêté**,
+  `186-health-red-model-unloaded-1280x800.png`) and **Serveur muet** with
+  **Aucune réponse** plus the offline banner when the server process stops
+  (`186-health-red-server-muted-1280x800.png`). At 834×1112 the compact chip
+  and the drawer have **0 horizontal overflow**
+  (`186-health-834x1112.png`, `186-drawer-sort-filter-834x1112.png`). Starting
+  the model again from the top bar brought the green chip and **En marche**
+  back.
+- **Sort conversations by date, title or size, and filter by model.** The
+  drawer has **Trier** (Date, Titre, Taille) and **Modèle** (Tous les modèles
+  or one model). Pinned chats stay first; sorting by size shows each size.
+  Real browser run: title order `Alpha court`, `Écho moyen`, `Zèbre long`;
+  size order `Zèbre long`, `Écho moyen`, `Alpha court`; the `smollm2` filter
+  showed only `Alpha court` and the `qwen2.5` filter hid it again
+  (`186-sort-filter-1280x800.png`).
+- **Lint and tests.** `npm run lint` checks 287 script files and 12 JSON files
+  (OK). **774 tests pass**, 16 more than 1.85.0 (16 new tests in
+  `conversation-reply.test.cjs`, `conversation-import.test.cjs`,
+  `top-health-indicator.test.cjs` and `conversation-sort-filter.test.cjs`).
+  The frontend build passes.
+
 ## [1.85.0] — 2026-12-16
 
 ### Tablet checks, messages search, shortcuts, GGUF from the key, saved choices and 30-day cleanup
