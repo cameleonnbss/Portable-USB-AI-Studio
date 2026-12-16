@@ -31,9 +31,11 @@ import {
   Tag,
   Trash2,
   Undo2,
+  Upload,
   X,
 } from "lucide-react";
 import { searchConversations as searchConversationsLocally } from "../utils/conversationSearch.mjs";
+import { CONVERSATION_IMPORT_LIMIT_BYTES, parseConversationMarkdown } from "../utils/conversationImport.mjs";
 import {
   deleteConversationCleanup,
   getConversationCleanupCandidates,
@@ -71,6 +73,15 @@ function modelLabel(model) {
   return value.startsWith("cloud:") ? `Cloud · ${value.slice(6)}` : value;
 }
 
+function previewExcerpt(message) {
+  const raw = Array.isArray(message?.content)
+    ? message.content.map((item) => (item?.type === "text" ? String(item.text || "") : "")).filter(Boolean).join(" ")
+    : String(message?.content || "");
+  const clean = raw.replace(/\s+/g, " ").trim();
+  if (!clean) return tr("No text.");
+  return clean.length > 200 ? `${clean.slice(0, 199)}…` : clean;
+}
+
 export default function ConversationPanel({
   conversations = [],
   activeConversationId = null,
@@ -79,6 +90,7 @@ export default function ConversationPanel({
   onNew,
   onOpen,
   onReply,
+  onImport,
   onRename,
   onExport,
   onExportAll,
@@ -107,8 +119,10 @@ export default function ConversationPanel({
   const [tagFilter, setTagFilter] = useState("");
   const [taggingId, setTaggingId] = useState(null);
   const [tagDraft, setTagDraft] = useState("");
+  const [importPreview, setImportPreview] = useState(null);
   const renameRef = useRef(null);
   const menuRef = useRef(null);
+  const importInputRef = useRef(null);
 
   useEffect(() => {
     if (renamingId) {
@@ -121,7 +135,9 @@ export default function ConversationPanel({
       if (event.key !== "Escape") return;
       // The confirmation dialog sits above this panel and owns Escape.
       if (document.querySelector(".app-dialog")) return;
-      if (menuId) {
+      if (importPreview) {
+        setImportPreview(null);
+      } else if (menuId) {
         setMenuId(null);
       } else if (taggingId) {
         setTaggingId(null);
@@ -135,7 +151,7 @@ export default function ConversationPanel({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [renamingId, menuId, taggingId, onClose]);
+  }, [renamingId, menuId, taggingId, importPreview, onClose]);
 
   useEffect(() => {
     const onPointerDown = (event) => {
@@ -272,6 +288,29 @@ export default function ConversationPanel({
     onOpen?.(row.id, row.passage
       ? { messageIndex: row.messageIndex, query: query.trim() }
       : undefined);
+  };
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > CONVERSATION_IMPORT_LIMIT_BYTES) {
+      setImportPreview({ ok: false, error: "The file is larger than 2 MB. Choose a Markdown export." });
+      return;
+    }
+    try {
+      const text = await file.text();
+      setImportPreview(parseConversationMarkdown(text, { fallbackTitle: file.name }));
+    } catch (err) {
+      setImportPreview({ ok: false, error: err.message || String(err) });
+    }
+  };
+
+  const confirmImport = () => {
+    if (!importPreview || !importPreview.ok) return;
+    const conversation = importPreview.conversation;
+    setImportPreview(null);
+    onImport?.(conversation);
   };
 
   const handleCleanup = async ({ days = cleanupDays, oldOnly = false } = {}) => {
@@ -599,6 +638,22 @@ export default function ConversationPanel({
           </button>
           <button
             type="button"
+            className="m3-btn m3-btn-outlined"
+            onClick={() => importInputRef.current?.click()}
+            disabled={busy}
+            title={tr("Import a conversation from a Markdown file")}
+          >
+            <Upload size={14} /> {tr("Import (.md)")}
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".md,.markdown,text/markdown,text/plain"
+            onChange={handleImportFile}
+            hidden
+          />
+          <button
+            type="button"
             className="m3-btn m3-btn-outlined chat-conversations-clear"
             onClick={onClearAll}
             disabled={busy || conversations.length === 0}
@@ -737,6 +792,65 @@ export default function ConversationPanel({
           {tr("Saved in this browser. A copy also goes to the app folder on the stick.")}
         </footer>
       </section>
+
+      {importPreview && (
+        <div
+          className="chat-import-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setImportPreview(null);
+          }}
+        >
+          <section className="chat-import-preview" role="dialog" aria-modal="true" aria-label={tr("Preview before import")}>
+            <header className="chat-import-header">
+              <div>
+                <Upload size={16} />
+                <h3>{importPreview.ok ? tr("Preview before import") : tr("Import impossible")}</h3>
+              </div>
+              <button type="button" onClick={() => setImportPreview(null)} aria-label={tr("Cancel")} title={tr("Cancel")}>
+                <X size={16} />
+              </button>
+            </header>
+            {importPreview.ok ? (
+              <>
+                <div className="chat-import-summary">
+                  <b>{importPreview.conversation.title}</b>
+                  <span>
+                    {importPreview.conversation.messages.length} {importPreview.conversation.messages.length === 1 ? tr("message") : tr("messages")}
+                    {importPreview.conversation.model ? ` · ${modelLabel(importPreview.conversation.model)}` : ""}
+                  </span>
+                </div>
+                {importPreview.warnings.length > 0 && (
+                  <div className="chat-import-warning">{importPreview.warnings.map((warning) => tr(warning)).join(" ")}</div>
+                )}
+                <div className="chat-import-messages">
+                  {importPreview.conversation.messages.map((message, index) => (
+                    <div className="chat-import-message" key={`import-${index}`}>
+                      <span className={`chat-import-role ${message.role}`}>
+                        {message.role === "user" ? tr("User") : message.role === "assistant" ? tr("Assistant") : tr("System")}
+                      </span>
+                      <p>{previewExcerpt(message)}</p>
+                      {message.error && <span className="chat-import-message-error">{message.error}</span>}
+                    </div>
+                  ))}
+                </div>
+                <footer className="chat-import-actions">
+                  <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setImportPreview(null)}>{tr("Cancel")}</button>
+                  <button type="button" className="m3-btn m3-btn-filled" onClick={confirmImport}>
+                    <Check size={14} /> {tr("Import the conversation")}
+                  </button>
+                </footer>
+              </>
+            ) : (
+              <>
+                <div className="chat-import-error" role="alert">{tr(importPreview.error)}</div>
+                <footer className="chat-import-actions">
+                  <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setImportPreview(null)}>{tr("Close")}</button>
+                </footer>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

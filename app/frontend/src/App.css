@@ -7113,3 +7113,188 @@ html[data-theme="dark-originos"] .nav-item.active {
   background: color-mix(in srgb, var(--md-sys-color-error) 15%, transparent);
   color: var(--md-sys-color-error);
 }
+
+/* ─── 1.86.0 — Markdown conversation import preview ───────────── */
+.chat-import-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 8, 20, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.chat-import-preview {
+  width: min(560px, 100%);
+  max-height: min(82vh, 740px);
+  max-height: min(82dvh, 740px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 0 24px 70px rgba(10, 8, 25, 0.32);
+}
+
+.chat-import-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chat-import-header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-import-header h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 750;
+}
+
+.chat-import-header > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+
+.chat-import-header > button:hover {
+  background: var(--md-sys-color-surface-variant);
+}
+
+.chat-import-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.chat-import-summary b {
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-import-summary span {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-import-warning {
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, #b26a00 35%, var(--border-color));
+  border-radius: 8px;
+  background: color-mix(in srgb, #b26a00 8%, transparent);
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.73rem;
+  line-height: 1.4;
+}
+
+.chat-import-error {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 35%, var(--border-color));
+  border-radius: 9px;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.chat-import-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.chat-import-message {
+  padding: 8px 10px;
+  border-left: 3px solid var(--md-sys-color-outline);
+  border-radius: 7px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.chat-import-message:has(.chat-import-role.user) {
+  border-left-color: var(--md-sys-color-primary);
+}
+
+.chat-import-role {
+  display: inline-block;
+  margin-bottom: 3px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.64rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chat-import-role.user {
+  color: var(--md-sys-color-primary);
+}
+
+.chat-import-message p {
+  margin: 0;
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chat-import-message-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--md-sys-color-error);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.chat-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.chat-import-actions .m3-btn {
+  height: 34px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 600px) {
+  .chat-import-backdrop {
+    padding: 10px;
+  }
+
+  .chat-import-preview {
+    max-height: calc(100dvh - 20px);
+    padding: 12px;
+  }
+}

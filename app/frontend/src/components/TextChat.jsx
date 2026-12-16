@@ -3808,6 +3808,19 @@ function TextChat({
             }
           }}
           onRename={onRenameConversation}
+          onImport={(imported) => {
+            if (!imported || !Array.isArray(imported.messages) || imported.messages.length === 0) return;
+            const id = `chat_${Date.now()}`;
+            const title = imported.title || "Conversation";
+            saveConversationState(id, imported.messages, imported.model || "", title);
+            setActiveConversationId(id);
+            setReplyContext(null);
+            setJumpTarget(null);
+            showAlert?.({
+              title: tr("Conversation imported"),
+              message: `${title} · ${imported.messages.length} ${imported.messages.length === 1 ? tr("message") : tr("messages")}`,
+            });
+          }}
           onExport={exportSavedConversation}
           onExportAll={exportAllMarkdownFile}
           onCopy={copySavedConversation}
