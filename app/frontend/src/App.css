@@ -6993,3 +6993,123 @@ html[data-theme="dark-originos"] .nav-item.active {
   font-size: 0.7rem;
   color: var(--md-sys-color-outline);
 }
+
+/* ─── 1.86.0 — reply from a search result ─────────────────────── */
+.chat-conversation-reply {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 32%, var(--border-color));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+  color: var(--md-sys-color-primary);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-conversation-reply:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+}
+
+.chat-conversation-reply:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat-reply-quote {
+  max-width: 100%;
+  margin-bottom: 6px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--md-sys-color-primary);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, var(--md-sys-color-surface-container));
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.chat-reply-quote > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--md-sys-color-primary);
+  font-size: 0.64rem;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.chat-reply-quote p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-reply-context {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 30%, var(--border-color));
+  border-left: 3px solid var(--md-sys-color-primary);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 7%, var(--md-sys-color-surface-container));
+  color: var(--md-sys-color-on-surface);
+}
+
+.chat-reply-context-body {
+  min-width: 0;
+}
+
+.chat-reply-context-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--md-sys-color-primary);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.chat-reply-context-body p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chat-reply-context-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+
+.chat-reply-context-close:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error) 15%, transparent);
+  color: var(--md-sys-color-error);
+}

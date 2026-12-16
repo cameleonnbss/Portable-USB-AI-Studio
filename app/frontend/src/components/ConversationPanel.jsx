@@ -26,6 +26,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Reply,
   Search,
   Tag,
   Trash2,
@@ -77,6 +78,7 @@ export default function ConversationPanel({
   onClose,
   onNew,
   onOpen,
+  onReply,
   onRename,
   onExport,
   onExportAll,
@@ -399,6 +401,17 @@ export default function ConversationPanel({
               )}
             </button>
             <div className="chat-conversation-actions" ref={menuId === row.id ? menuRef : null}>
+              {row.passage && row.messageIndex != null && (
+                <button
+                  type="button"
+                  className="chat-conversation-reply"
+                  onClick={() => onReply?.(row.id, row.messageIndex)}
+                  disabled={busy}
+                  title={tr("Reply in this conversation with this message as context")}
+                >
+                  <Reply size={12} /> {tr("Reply")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setMenuId(menuId === row.id ? null : row.id)}

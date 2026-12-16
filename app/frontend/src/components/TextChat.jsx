@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Search, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2 } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Search, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2, Reply } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -38,6 +38,7 @@ import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } fr
 import { copyText } from "../utils/clipboard.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
 import { messageWindowStart } from "../utils/conversationSearch.mjs";
+import { buildReplyContext, buildReplyPromptContext } from "../utils/conversationReply.mjs";
 import { isProfileSwitchPending } from "../utils/profileStorage.mjs";
 import {
   ATTACHMENT_LIMITS,
@@ -345,6 +346,7 @@ function TextChat({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
   const [jumpTarget, setJumpTarget] = useState(null);
+  const [replyContext, setReplyContext] = useState(null);
   const messageRefs = useRef([]);
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [webTimeFilter, setWebTimeFilter] = useState("any");
@@ -842,6 +844,11 @@ function TextChat({
       setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     }
   }, [activeConversationId, conversations, models, isBusy]);
+
+  // A reply context belongs to one conversation only.
+  useEffect(() => {
+    if (replyContext && replyContext.conversationId !== activeConversationId) setReplyContext(null);
+  }, [activeConversationId, replyContext]);
 
   // A search result opens the conversation at the message that matched.
   useEffect(() => {
@@ -1846,6 +1853,7 @@ function TextChat({
 
   const handleNewChat = () => {
     setActiveConversationId(null);
+    setReplyContext(null);
     chatSettingsRef.current = CHAT_SETTINGS_DEFAULTS;
     setChatSettings(CHAT_SETTINGS_DEFAULTS);
     settingsConflictRef.current = null;
@@ -1944,6 +1952,8 @@ function TextChat({
       isNew = true;
     }
 
+    const replyForSend = !isContinuation && replyContext && replyContext.conversationId === convId ? replyContext : null;
+
     const documentAttachments = attachments.filter((att) => att.type === "document");
     const attachmentContext = buildAttachmentContext(attachments);
     const attachmentMetadata = buildAttachmentMetadata(attachments, attachmentContext.truncatedNames);
@@ -2004,6 +2014,7 @@ function TextChat({
       content: userMessageContent,
       ...(attachmentMetadata.length > 0 ? { attachments: attachmentMetadata } : {}),
       ...(editHistory?.length ? { editHistory } : {}),
+      ...(replyForSend ? { replyTo: { messageIndex: replyForSend.messageIndex, role: replyForSend.role, excerpt: replyForSend.excerpt } } : {}),
     };
     const nextMessages = isContinuation
       ? [...baseMessages, {
@@ -2027,6 +2038,7 @@ function TextChat({
     followGenerationRef.current = true;
     setMessages(nextMessages);
     setInput("");
+    setReplyContext(null);
     setIsBusy(true);
 
     const displayTitleText = text || (imageAttachments.length > 0 ? "Sent Image" : "Sent File");
@@ -2061,6 +2073,7 @@ function TextChat({
       const combinedSystemPrompt = [
         systemPrompt.trim(),
         visionInstruction,
+        buildReplyPromptContext(replyForSend),
       ].filter(Boolean).join("\n\n");
       const requestMessages = buildChatRequestMessages({
         systemPrompt: combinedSystemPrompt,
@@ -3267,6 +3280,12 @@ function TextChat({
                           <span>{message.summarizedCount || 0} {message.summarizedCount === 1 ? tr("older message summarized") : tr("older messages summarized")}</span>
                         </div>
                       )}
+                      {message.role === "user" && message.replyTo?.excerpt && (
+                        <div className="chat-reply-quote" title={message.replyTo.excerpt}>
+                          <span><Reply size={11} /> {tr("Reply to")} {message.replyTo.role === "assistant" ? tr("the assistant") : tr("your message")}</span>
+                          <p>{message.replyTo.excerpt}</p>
+                        </div>
+                      )}
                       {message.role === "user" && <AttachmentBadges attachments={message.attachments} />}
                       {message.role === "assistant" && displayReasoning && deepThinkEnabled && (
                         <ThinkingBlock
@@ -3597,6 +3616,18 @@ function TextChat({
             </div>
           )}
 
+          {replyContext && replyContext.conversationId === activeConversationId && (
+            <div className="chat-reply-context" role="status">
+              <div className="chat-reply-context-body">
+                <span className="chat-reply-context-label"><Reply size={12} /> {tr("Reply to this message")} · {replyContext.role === "assistant" ? tr("the assistant") : tr("your message")}</span>
+                <p>{replyContext.excerpt}</p>
+              </div>
+              <button type="button" className="chat-reply-context-close" onClick={() => setReplyContext(null)} aria-label={tr("Cancel reply")} title={tr("Cancel reply")}>
+                <X size={15} />
+              </button>
+            </div>
+          )}
+
           {/* Input container with vertical layout */}
           <div className="chat-composer-inner">
             <div className="chat-composer-textarea-container">
@@ -3761,6 +3792,19 @@ function TextChat({
             setActiveConversationId(id);
             if (target && target.messageIndex != null) {
               setJumpTarget({ id, messageIndex: target.messageIndex, query: target.query || "" });
+            }
+          }}
+          onReply={(id, messageIndex) => {
+            const conversation = conversations.find((item) => item.id === id);
+            const context = conversation ? buildReplyContext(conversation, messageIndex) : null;
+            setShowConversationPanel(false);
+            setActiveConversationId(id);
+            setJumpTarget({ id, messageIndex, query: "" });
+            if (context) {
+              setReplyContext(context);
+              setTimeout(() => textareaRef.current?.focus(), 90);
+            } else {
+              showAlert?.({ title: tr("Reply unavailable"), message: tr("This message has no text to use as context."), danger: true });
             }
           }}
           onRename={onRenameConversation}
