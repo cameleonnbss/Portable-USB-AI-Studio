@@ -1949,9 +1949,10 @@ function ModelManager({
         [filename]: { ok: true, sha256: verification.sha256, bytes: verification.bytes, at: verification.verifiedAt, baselineCreated: verification.baselineCreated === true },
       }));
       await fetchModels();
+      const hashLines = String(verification.sha256 || "").replace(/(.{32})/g, "$1\n").trim();
       showAlert({
         title: tr("Hash verified"),
-        message: `${filename}\n${formatBytes(verification.bytes)} · SHA-256 ${verification.sha256}${verification.baselineCreated ? `\n${tr("First checksum recorded for this file.")}` : ""}`,
+        message: `${filename}\n${formatBytes(verification.bytes)}\nSHA-256:\n${hashLines}${verification.baselineCreated ? `\n${tr("First checksum recorded for this file.")}` : ""}`,
       });
     } catch (err) {
       setHashChecks((current) => ({

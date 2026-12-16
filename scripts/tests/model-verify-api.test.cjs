@@ -154,6 +154,7 @@ test("the model screen shows the full hash, a verify button and resume controls"
   assert.match(manager, /model-hash-full/);
   assert.match(manager, /tr\("Verify hash"\)/);
   assert.match(manager, /handleVerifyModelHash\(filename\)/);
+  assert.match(manager, /const hashLines = String\(verification\.sha256 \|\| ""\)\.replace/);
   assert.match(manager, /resumeModelDownload\(\)/);
   assert.match(manager, /tr\("Resume"\)/);
   assert.match(api, /export async function verifyLlmModel\(filename\)/);
