@@ -152,8 +152,17 @@ test("empty files, multi-conversation files and files without messages are refus
   assert.equal(parseConversationMarkdown("# All conversations\n\n## Chat\n\n### User\n\nHi").ok, false);
   assert.match(parseConversationMarkdown("# All conversations\n\n## Chat\n\n### User\n\nHi").error, /several conversations/);
   const plain = parseConversationMarkdown("# A simple note\n\nNothing to import here.");
-  assert.equal(plain.ok, false);
-  assert.match(plain.error, /No conversation/);
+  assert.equal(plain.ok, true, "a plain Markdown note is now accepted as one message");
+  assert.equal(plain.conversation.title, "A simple note");
+  assert.equal(plain.conversation.messages.length, 1);
+  assert.match(plain.conversation.messages[0].content, /Nothing to import here/);
+  assert.match(plain.warnings[0], /one message/);
+  const titleOnly = parseConversationMarkdown("# Only a title\n\n");
+  assert.equal(titleOnly.ok, false);
+  assert.match(titleOnly.error, /no text to import/);
+  const binary = parseConversationMarkdown("# Broken\n\n\u0000\u0001\u0002not text");
+  assert.equal(binary.ok, false);
+  assert.match(binary.error, /not readable text/);
 });
 
 test("the conversation drawer previews an imported Markdown file before validation", () => {

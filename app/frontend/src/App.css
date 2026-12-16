@@ -7201,6 +7201,30 @@ html[data-theme="dark-originos"] .nav-item.active {
   overflow-wrap: anywhere;
 }
 
+.chat-import-system {
+  padding: 7px 10px;
+  border-left: 3px solid var(--md-sys-color-primary);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 7%, var(--md-sys-color-surface-container));
+  font-size: 0.73rem;
+  line-height: 1.4;
+}
+
+.chat-import-system b {
+  display: block;
+  color: var(--md-sys-color-primary);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.chat-import-system p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--md-sys-color-on-surface);
+}
+
 .chat-import-warning {
   padding: 7px 10px;
   border: 1px solid color-mix(in srgb, #b26a00 35%, var(--border-color));

@@ -319,14 +319,14 @@ export default function ConversationPanel({
     event.target.value = "";
     if (!file) return;
     if (file.size > CONVERSATION_IMPORT_LIMIT_BYTES) {
-      setImportPreview({ ok: false, error: "The file is larger than 2 MB. Choose a Markdown export." });
+      setImportPreview({ ok: false, error: "The file is larger than 2 MB. Choose a smaller Markdown file." });
       return;
     }
     try {
       const text = await file.text();
       setImportPreview(parseConversationMarkdown(text, { fallbackTitle: file.name }));
     } catch (err) {
-      setImportPreview({ ok: false, error: err.message || String(err) });
+      setImportPreview({ ok: false, error: "The file could not be read.", detail: err.message || String(err) });
     }
   };
 
@@ -883,6 +883,12 @@ export default function ConversationPanel({
                     {importPreview.conversation.model ? ` · ${modelLabel(importPreview.conversation.model)}` : ""}
                   </span>
                 </div>
+                {importPreview.conversation.chatSettings?.systemPrompt && (
+                  <div className="chat-import-system">
+                    <b>{tr("Permanent instruction")}</b>
+                    <p>{importPreview.conversation.chatSettings.systemPrompt}</p>
+                  </div>
+                )}
                 {importPreview.warnings.length > 0 && (
                   <div className="chat-import-warning">{importPreview.warnings.map((warning) => tr(warning)).join(" ")}</div>
                 )}
@@ -906,7 +912,9 @@ export default function ConversationPanel({
               </>
             ) : (
               <>
-                <div className="chat-import-error" role="alert">{tr(importPreview.error)}</div>
+                <div className="chat-import-error" role="alert">
+                  {tr(importPreview.error)}{importPreview.detail ? ` (${importPreview.detail})` : ""}
+                </div>
                 <footer className="chat-import-actions">
                   <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setImportPreview(null)}>{tr("Close")}</button>
                 </footer>
