@@ -4,6 +4,46 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.81.0] — 2026-12-16
+
+### Real model proof, answers kept after tab close and hashed release binaries
+
+- **Real end-to-end generation with downloaded GGUF models.** Downloaded
+  **Qwen2.5 0.5B Instruct Q4_K_M** (491,400,032 bytes, SHA-256
+  `74a4da8c9fdb…a9db`) and **SmolLM2 360M Instruct Q8_0** (386,404,992 bytes,
+  SHA-256 `48ab3034d0dd…0201`) from Hugging Face and verified both files against
+  the Hugging Face LFS hashes. The Qwen model loaded on the CPU backend in
+  1.1 s. A real answer produced its first token after **191 ms**, wrote 180
+  tokens in 2.96 s at **65.01 tok/s**, and saved the exact text with status
+  `complete` in `app/chat-history`. A second real answer was stopped while
+  streaming: the HTTP cancel returned in **80 ms**, the frozen partial (120
+  characters, 23 tokens, status `stopped`, first token 94 ms) was on disk
+  immediately, and its bytes did not change after 1.6 s while the model kept
+  running.
+- **Closing the tab keeps the answer and its state.** A real browser test
+  closed the tab while Qwen was writing: the server finished the answer
+  (1,024 tokens, 62.2 tok/s, first token 149 ms) and a new tab showed the full
+  text with **Terminée**. A second test clicked Stop, closed the tab, and a new
+  tab showed the frozen text with **Arrêtée**. A stopped server job is now also
+  restored by the returning tab when it still has frozen text, with a new
+  manager test for the lookup and the stopped state.
+- **Chat Send and Stop buttons are clickable again.** The floating Jarvis
+  button in the bottom-right corner covered the composer's action button and
+  caught the click (the real browser test timed out on Stop). A desktop gutter
+  inside the composer toolbar moves Send and Stop clear of it; the phone layout
+  is unchanged. A layout test keeps the rule and the phone reset.
+- **Missing captures taken with real models.** Ten screenshots in `shots/`:
+  a real generation in progress with the live statistics line, and the compare
+  dialog with real answers from Qwen2.5 0.5B and SmolLM2 360M showing duration,
+  tokens, first-token time and rate, in **Liquid Glass** light and dark,
+  **OriginOS** light and dark and **Material 3 Expressive** (1280×1000, French).
+- **Short release notes with binary checksums.** The 1.81.0 GitHub release
+  keeps a short summary and lists the SHA-256 of the Windows, Linux and both
+  macOS binaries, copied from the published `SHA256SUMS.txt`. A test checks
+  that the release workflow hashes every binary it publishes.
+- **Lint and tests.** `npm run lint` checks 263 script files and 12 JSON files
+  (OK). **710 tests pass**, 3 more than 1.80.0.
+
 ## [1.80.0] — 2026-12-15
 
 ### Faster feedback, a real Stop, separate browsers and side-by-side models
