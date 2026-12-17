@@ -44,3 +44,14 @@ test("conversation row menu, export menu, model menu and theme menu take keyboar
   assert.match(top, /themeMenuListRef[\s\S]{0,80}className="theme-dropdown-menu"[\s\S]{0,80}role="menu"[\s\S]*?handleMenuNavigation\(event, menu,/);
   assert.match(top, /role="menuitemradio"[\s\S]*?aria-checked=\{isActive\}/);
 });
+
+test("open menus are opaque and stay visible below the phone and tablet top bars", () => {
+  const css = read("app", "frontend", "src", "App.css");
+  const mobile = read("app", "frontend", "src", "mobile.css");
+  assert.match(css, /\.theme-dropdown-menu\s*\{[^}]*background:\s*var\(--md-sys-color-surface-container-high\);/);
+  assert.match(css, /\.chat-model-dropdown-menu\s*\{[^}]*background:\s*var\(--md-sys-color-surface-container-high\);/);
+  assert.match(css, /\.chat-row-menu\s*\{[^}]*background:\s*var\(--md-sys-color-surface-container-high\);/);
+  assert.match(mobile, /@media \(max-width: 820px\),[\s\S]*?\.top-status-bar\s*\{[^}]*overflow:\s*visible;/);
+  assert.match(mobile, /@media \(min-width: 821px\) and \(max-width: 1180px\) \{[\s\S]*?\.top-status-bar\s*\{[^}]*overflow:\s*visible;/);
+  assert.match(css, /\.top-status-bar\s*\{[^}]*z-index:\s*60;/);
+});

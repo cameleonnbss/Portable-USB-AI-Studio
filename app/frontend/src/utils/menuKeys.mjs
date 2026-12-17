@@ -10,6 +10,18 @@
 
 export const MENU_ITEM_SELECTOR = "[role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox']";
 
+function focusElement(element) {
+  if (!element || typeof element.focus !== "function") return false;
+  try {
+    // preventScroll keeps a bar with overflow hidden (top bar, drawer) from
+    // scrolling its content away when a menu item receives focus.
+    element.focus({ preventScroll: true });
+  } catch (_) {
+    try { element.focus(); } catch (__) { return false; }
+  }
+  return true;
+}
+
 export function menuItems(root) {
   if (!root || typeof root.querySelectorAll !== "function") return [];
   return Array.from(root.querySelectorAll(MENU_ITEM_SELECTOR)).filter((element) => {
@@ -41,9 +53,7 @@ export function focusMenuItem(root, index = 0) {
   const items = menuItems(root);
   if (items.length === 0) return false;
   const target = items[Math.max(0, Math.min(items.length - 1, index))];
-  if (!target || typeof target.focus !== "function") return false;
-  target.focus();
-  return true;
+  return focusElement(target);
 }
 
 export function handleMenuNavigation(event, root, { onClose, trigger } = {}) {
@@ -54,7 +64,7 @@ export function handleMenuNavigation(event, root, { onClose, trigger } = {}) {
     onClose?.();
     if (trigger && typeof trigger.focus === "function") {
       setTimeout(() => {
-        try { trigger.focus(); } catch (_) {}
+        focusElement(trigger);
       }, 0);
     }
     return true;
@@ -63,9 +73,7 @@ export function handleMenuNavigation(event, root, { onClose, trigger } = {}) {
     onClose?.();
     // Move focus back to the trigger first so the browser's own Tab action
     // continues from the trigger and not from a removed menu item.
-    if (trigger && typeof trigger.focus === "function") {
-      try { trigger.focus(); } catch (_) {}
-    }
+    focusElement(trigger);
     return false;
   }
   const items = menuItems(root);
@@ -76,7 +84,6 @@ export function handleMenuNavigation(event, root, { onClose, trigger } = {}) {
   if (next === null) return false;
   event.preventDefault?.();
   event.stopPropagation?.();
-  const target = items[next];
-  if (target && typeof target.focus === "function") target.focus();
+  focusElement(items[next]);
   return true;
 }

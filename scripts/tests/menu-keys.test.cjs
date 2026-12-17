@@ -32,8 +32,9 @@ function makeItem(name, { checked = false, disabled = false, ariaDisabled = fals
   const item = {
     name,
     focused: false,
+    focusOptions: null,
     disabled,
-    focus() { item.focused = true; },
+    focus(options) { item.focused = true; item.focusOptions = options || null; },
     getAttribute(attr) {
       if (attr === "aria-checked") return checked ? "true" : "false";
       if (attr === "aria-disabled") return ariaDisabled ? "true" : null;
@@ -101,6 +102,7 @@ test("Arrow keys, Home and End move focus inside the menu and stop the page from
   assert.equal(down.prevented, true);
   assert.equal(down.stopped, true);
   assert.equal(items[2].focused, true);
+  assert.equal(items[2].focusOptions?.preventScroll, true);
 
   const wrapped = keyEvent("ArrowDown", items[2]);
   handleMenuNavigation(wrapped, makeMenu(items, items[2]), { onClose: () => { closes += 1; }, trigger });
