@@ -4,6 +4,97 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.91.0] — 2026-12-17
+
+### Keyboard menus, readable dark themes, import preview focus and Markdown drag-and-drop
+
+- **Menus work from the keyboard.** The conversation row menu, **Export**
+  menu, model picker and theme picker now share `utils/menuKeys.mjs` and expose
+  `menu`/`menuitem` roles (`menuitemradio` with `aria-checked` for the theme and
+  model choices). Opening with click, `Enter` or `Space` focuses the first
+  item; opening with `ArrowUp` focuses the last one; the theme and model menus
+  start on their checked choice. `ArrowUp`/`ArrowDown` wrap around,
+  `Home`/`End` jump to the ends, `Escape` closes and gives focus back to the
+  trigger with `aria-expanded="false"`, and `Tab` closes then lets focus move
+  on after the trigger. Real WebKit at 1024×768: theme menu opens on its
+  checked item (`Dark Default` in the final run, 13 items, `End` 12, `Home` 0,
+  `ArrowUp` 12, `Escape` focus on the palette button), row menu opens on
+  **Renommer** (8 items, `End` 7, `Escape` focus on the `…` button), export
+  menu on **Markdown (.md)** (5 items, `ArrowDown` 1, `ArrowUp` 0, `End` 4,
+  `Escape` focus on **Exporter**), model menu on the selected GGUF (3 items,
+  `End` 2, `Escape` focus on the picker). `Tab` closes each menu with 0 open.
+- **Open menus stay visible and opaque above the chat.** On phones and tablets
+  `.top-status-bar` no longer clips its dropdown (`overflow: visible`) and sits
+  above the chat header (`z-index: 60`); menu focus uses
+  `focus({ preventScroll: true })`, and the theme, model and row menus use the
+  solid `surface-container-high` surface. Real WebKit: the theme menu fits the
+  viewport at **320×568**, **390×844**, **768×1024**, **834×1112**,
+  **1024×768** and **844×390** landscape (for example 320×568: top 44, bottom
+  442, left 22, right 312) with `barScrollTop 0` and **0 clipped top-bar
+  button**; `Escape` returns focus to the palette trigger and closes it. The
+  same check in dark mode at 320×568, 390×844, 834×1112, 1024×768 and
+  844×390 gives an opaque background, the checked choice focused, `barScrollTop
+  0`, 0 clipped button and **0 contrast issue**.
+- **Dark themes keep 4.5:1 contrast.** Every dark palette now requests a dark
+  native `color-scheme` (selects, number fields, scrollbars), defines solid
+  `surface-container`, `surface-container-low`, `surface-container-high` and
+  `error-container` tokens, a warning color and readable separators in the
+  stats line (opacity 0.5 → 0.92). Dracula red is lighter (`#ff7a7a`), Dracula
+  muted text (`#aab5d8`), Cyberpunk error (`#ff4d4d`), OLED error (`#f56565`)
+  and the dark AI avatar gradient are tuned; the cleanup age field in the
+  drawer is a 34 px themed control (44 px on touch phones). Real WebKit audit
+  of all **7 dark themes** — Dark Default, Dracula Classic, Cyberpunk Neon,
+  Emerald Forest, OLED Pitch Black, Liquid Glass Dark (Apple), OriginOS Dark
+  (vivo) — across the conversation drawer, conversation view, theme menu,
+  model menu and export menu: **0 text contrast defect under 4.5:1**, 0 page
+  error. The Dark Default theme menu at 320×568, 390×844, 834×1112, 1024×768
+  and 844×390 also has 0 defect.
+- **The import preview keeps keyboard focus.** The preview is focused itself
+  when it opens and `Tab`/`Shift+Tab` stay inside it (the focus trap now sends
+  `Tab` to the first control and `Shift+Tab` to the last when the dialog itself
+  has focus). `Escape`, the close button, **Annuler** and the backdrop close it
+  and always return focus to **Importer (.md)**. Real WebKit at 390×844 and
+  1024×768: preview focused on open, 6 `Tab` presses stay inside, `Escape`
+  returns focus to **Importer (.md)** with the drawer still open, and an
+  unreadable file shows **Import impossible** with the same focus behaviour.
+  Confirming an import closes the preview and the drawer and shows
+  **Conversation importée — Depose test · 2 messages**.
+- **Drop a Markdown file anywhere on the conversation drawer.** Dragging a
+  file over the open drawer shows a dashed opaque drop target (**Déposez le
+  fichier Markdown ici — L’aperçu s’ouvre avant toute sauvegarde.**), clears on
+  drag leave, and dropping opens the same preview as the Import button. The
+  preview now shows the file name and size (measures: `drop-191.md` 86 B,
+  `apercu-191.md` 65 B), the drawer footer explains the gesture, and the three
+  new sentences are translated in the French catalog. Synthetic drag-and-drop
+  in real WebKit at 390×844 and 1024×768: overlay fits the screen, preview
+  shows `apercu-191.md | 65 B`, is focused, fits the viewport and `Escape`
+  returns focus to **Importer (.md)**; a dropped `drop-191.md` confirmed with
+  **Importer la conversation** imported its 2 messages and closed the drawer.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **307 script files
+  and 12 JSON files**. **835 tests pass** (15 more than 1.90.0: 6 in new
+  `menu-keys.test.cjs`, 4 in new `dark-contrast.test.cjs`, 4 in new
+  `ui-191.test.cjs` and 1 new case in `focus-trap.test.cjs`). Frontend build
+  passes. Real WebKit (Safari 18.2 engine) runs at **320×568**, **360×640**,
+  **375×667**, **390×844**, **744×1133**, **768×1024**, **820×1180**,
+  **834×1112**, **912×1368**, **1024×768**, **844×390** landscape and
+  **1280×800** desktop: **0 page/console error**, `document.scrollWidth ===
+  innerWidth`, **0 clipped top-bar button** and the version reads **Studio
+  1.91.0** at every size. Drawer search at 320×568, 390×844 and 834×1112:
+  `scrollWidth === clientWidth`, 40×40 Clear button, 0 button under 40 px.
+  Captures (59 files): `191-{slug}-main.png` for the 12 sizes;
+  `-drawer.png` at 320×568, 390×844, 744×1133, 768×1024, 820×1180,
+  834×1112, 1024×768 and 844×390; `-theme-menu.png` at 320×568, 390×844,
+  768×1024, 834×1112, 1024×768 and 844×390; `-theme-menu-dark.png` at
+  320×568, 390×844, 834×1112, 1024×768 and 844×390;
+  `191-{390x844,1024x768}-import-drop.png` and `-import-preview.png`;
+  `191-1024x768-theme-menu-keyboard.png`, `-export-menu.png` and
+  `-model-menu.png`; `191-light-{main,drawer}.png`; and for the 7 dark themes
+  `191-{dark,dark-dracula,dark-cyberpunk,dark-forest,dark-oled,dark-liquid-glass,dark-originos}-{main,drawer}.png`
+  plus `191-dark-{theme-menu,model-menu,export-menu}.png`,
+  `191-dark-dracula-theme-menu.png` and `191-dark-oled-theme-menu.png`.
+- **GitHub issues:** no open issue was waiting for an answer during this
+  release.
+
 ## [1.90.0] — 2026-12-17
 
 ### Readable drawer filters, tiny-phone header, opaque Safari dialogs, keyboard focus, search Escape and 40 px touch targets
