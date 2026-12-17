@@ -172,6 +172,9 @@ export default function ConversationPanel({
   const focusSearchOnOpen = typeof window !== "undefined"
     && !window.matchMedia("(max-width: 820px), (max-height: 640px)").matches;
   const importPreviewOpen = Boolean(importPreview);
+  const importDescriptionId = importPreview
+    ? (!importPreview.ok ? "chat-import-error" : importPreview.fileName ? "chat-import-file" : "chat-import-summary")
+    : undefined;
 
   // 1.91.0 — the import preview is a modal above the drawer. Closing it with
   // Cancel or Escape always gives focus back to the Import button, whether the
@@ -1140,18 +1143,18 @@ export default function ConversationPanel({
             if (event.target === event.currentTarget) closeImportPreview();
           }}
         >
-          <section ref={importPreviewRef} tabIndex={-1} className="chat-import-preview" role="dialog" aria-modal="true" aria-label={tr("Preview before import")}>
+          <section ref={importPreviewRef} tabIndex={-1} className="chat-import-preview" role="dialog" aria-modal="true" aria-labelledby="chat-import-title" aria-describedby={importDescriptionId}>
             <header className="chat-import-header">
               <div>
                 <Upload size={16} />
-                <h3>{importPreview.ok ? tr("Preview before import") : tr("Import impossible")}</h3>
+                <h3 id="chat-import-title">{importPreview.ok ? tr("Preview before import") : tr("Import impossible")}</h3>
               </div>
               <button type="button" onClick={closeImportPreview} aria-label={tr("Cancel")} title={tr("Cancel")}>
                 <X size={16} />
               </button>
             </header>
             {importPreview.fileName && (
-              <div className="chat-import-file">
+              <div id="chat-import-file" className="chat-import-file">
                 <FileText size={12} />
                 <span>{importPreview.fileName}</span>
                 {Number.isFinite(importPreview.fileSize) && <em>{formatConversationSize(importPreview.fileSize)}</em>}
@@ -1159,7 +1162,7 @@ export default function ConversationPanel({
             )}
             {importPreview.ok ? (
               <>
-                <div className="chat-import-summary">
+                <div id="chat-import-summary" className="chat-import-summary">
                   <b>{importPreview.conversation.title}</b>
                   <span>
                     {importPreview.conversation.messages.length} {importPreview.conversation.messages.length === 1 ? tr("message") : tr("messages")}
@@ -1198,7 +1201,7 @@ export default function ConversationPanel({
               </>
             ) : (
               <>
-                <div className="chat-import-error" role="alert">
+                <div id="chat-import-error" className="chat-import-error" role="alert">
                   {tr(importPreview.error)}{importPreview.detail ? ` (${importPreview.detail})` : ""}
                 </div>
                 <footer className="chat-import-actions">
