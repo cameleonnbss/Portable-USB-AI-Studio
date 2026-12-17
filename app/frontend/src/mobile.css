@@ -835,6 +835,26 @@
   .model-compare-dialog textarea {
     min-height: 40px;
   }
+
+  /* 1.90.0 — stacked drawer filters: 16 px text needs a taller box so the
+     label and the full selected value both stay visible. */
+  .chat-conversations-search-filter,
+  .chat-conversations-sort,
+  .chat-conversations-model-filter {
+    min-height: 46px;
+    height: auto;
+  }
+
+  .chat-conversations-search-filter select,
+  .chat-conversations-sort select,
+  .chat-conversations-model-filter select {
+    height: 26px;
+  }
+
+  .chat-conversations-search-reset {
+    min-height: 40px;
+    height: auto;
+  }
 }
 
 /* Touch tablets keep the 821-1180 px desktop shell but get comfortable touch
@@ -892,7 +912,12 @@
   .chat-conversations-search-reset,
   .chat-conversations-sort,
   .chat-conversations-model-filter {
-    height: 40px;
+    height: auto;
+    min-height: 46px;
+  }
+
+  .chat-conversations-search-reset {
+    min-height: 40px;
   }
 
   .chat-conversation-actions button {
