@@ -609,6 +609,43 @@
   }
 }
 
+/* Compact composer counter at tablet width (834 px): the token count keeps
+ * one line and the clear button never pushes it past the composer edge. */
+@media (min-width: 821px) and (max-width: 900px) {
+  .chat-composer-meta {
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 1px 2px 0;
+    font-size: 0.64rem;
+  }
+
+  .chat-composer-token-count {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chat-composer-clear-btn {
+    flex: 0 0 auto;
+    padding: 1px 5px;
+    gap: 3px;
+    font-size: 0.62rem;
+  }
+
+  .chat-composer-clear-btn kbd {
+    padding: 0 2px;
+    font-size: 0.56rem;
+  }
+
+  .chat-composer-hint {
+    gap: 4px !important;
+    font-size: 0.62rem !important;
+  }
+}
+
 /* With the on-screen keyboard open the page is short. Drop the secondary
  * chat header so the composer and its send button stay fully above it. */
 @media (max-width: 820px) and (max-height: 560px) {
