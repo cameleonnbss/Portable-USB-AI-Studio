@@ -9,10 +9,12 @@ import { tr, useLanguage } from "../i18n";
 import { Server, RefreshCw, Square, Play, RotateCcw, AlertTriangle, LoaderCircle, Trash2, ShieldCheck, CheckCircle2, XCircle } from "lucide-react";
 import { getServerStatus, stopLlm, startLlm, createInstallReport } from "../services/api";
 
+// The log tail always sits on #111, so its colours must stay light in every
+// theme instead of following the light-theme on-surface tokens.
 const KIND_COLOR = {
-  llm: "#1976d2",
-  term: "#6a1b9a",
-  info: "var(--md-sys-color-on-surface-variant)",
+  llm: "#7cc4ff",
+  term: "#e0aaff",
+  info: "#e5e7eb",
 };
 
 function ServerTab({ showAlert = async () => {} }) {
@@ -251,15 +253,15 @@ function ServerTab({ showAlert = async () => {} }) {
         </div>
         <div ref={logRef} style={{ height: 320, overflow: "auto", background: "#111", borderRadius: 8, padding: 10, fontSize: 11.5, fontFamily: "monospace", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
           {visibleLogs.length === 0 ? (
-            <span style={{ color: "#888" }}>
+            <span style={{ color: "#9ca3af" }}>
               {logsClearedAt > 0
                 ? "Log view cleared — new output will appear here."
                 : "No runtime logs captured yet. Start a runtime or run a terminal command to see output here."}
             </span>
           ) : (
             visibleLogs.map((entry, i) => (
-              <div key={i} style={{ color: KIND_COLOR[entry.kind] || "#ccc" }}>
-                <span style={{ color: "#8b949e" }}>[{new Date(entry.t).toLocaleTimeString()}]</span> {entry.line}
+              <div key={i} style={{ color: KIND_COLOR[entry.kind] || "#e5e7eb" }}>
+                <span style={{ color: "#9ca3af" }}>[{new Date(entry.t).toLocaleTimeString()}]</span> {entry.line}
               </div>
             ))
           )}

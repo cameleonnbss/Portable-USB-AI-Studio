@@ -2503,7 +2503,9 @@ textarea::placeholder,
   font-size: 0.88rem;
   font-weight: 550;
   font-family: inherit;
-  border: none;
+  border: 1px solid var(--border-color);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
   cursor: pointer;
   transition: all var(--md-transition-duration) var(--md-transition-easing);
   user-select: none;
@@ -2532,6 +2534,7 @@ textarea::placeholder,
 .m3-btn-filled {
   background: linear-gradient(135deg, var(--md-sys-color-primary), #8b5cf6);
   color: var(--md-sys-color-on-primary);
+  border: none;
   box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
 }
 
@@ -2544,6 +2547,7 @@ textarea::placeholder,
 .m3-btn-tonal {
   background-color: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
+  border: none;
 }
 
 .m3-btn-tonal:hover:not(:disabled) {
@@ -3022,7 +3026,6 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
   margin-top: 12px;
   text-align: center;
   line-height: 1.5;
-  opacity: 0.8;
 }
 
 .image-actions {
@@ -4416,8 +4419,7 @@ html[data-theme^="dark"] .settings-section-header:hover {
 .settings-option-desc {
   font-size: 0.75rem;
   color: var(--md-sys-color-outline);
-  font-weight: 300;
-  opacity: 0.85;
+  font-weight: 400;
   line-height: 1.4;
 }
 

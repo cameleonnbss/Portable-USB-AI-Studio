@@ -27,7 +27,7 @@
   border: 1px solid var(--md-sys-color-outline-variant);
 }
 .sc-hero h2 { margin: 0 0 4px; font-size: 1.25rem; display: flex; align-items: center; gap: 10px; }
-.sc-hero p { margin: 0; opacity: 0.75; font-size: 0.86rem; }
+.sc-hero p { margin: 0; color: var(--md-sys-color-on-surface); font-size: 0.86rem; }
 .sc-hero-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .sc-chip {
   max-width: 100%; overflow-wrap: anywhere;
@@ -38,7 +38,7 @@
   border: 1px solid var(--md-sys-color-outline-variant);
 }
 .sc-chip.live { border-color: color-mix(in srgb, var(--md-sys-color-success) 55%, transparent); color: var(--md-sys-color-success); }
-.sc-chip.off { opacity: 0.7; }
+.sc-chip.off { color: var(--md-sys-color-on-surface); }
 
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .sc-card {
@@ -58,9 +58,9 @@
   background: var(--md-sys-color-surface);
   display: flex; flex-direction: column; gap: 6px;
 }
-.sc-auto strong { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.65; }
+.sc-auto strong { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--md-sys-color-on-surface-variant); }
 .sc-auto .sc-auto-model { font-size: 0.84rem; font-weight: 600; word-break: break-word; }
-.sc-auto .sc-auto-reason { font-size: 0.72rem; opacity: 0.7; line-height: 1.35; }
+.sc-auto .sc-auto-reason { font-size: 0.72rem; color: var(--md-sys-color-on-surface-variant); line-height: 1.35; }
 .sc-score { font-size: 0.68rem; font-weight: 700; color: var(--md-sys-color-primary); }
 
 .sc-row {
@@ -72,7 +72,7 @@
 .sc-row.is-loaded { border-color: color-mix(in srgb, #22c55e 55%, transparent); }
 .sc-row-main { flex: 1; min-width: 0; }
 .sc-row-title { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-row-meta { font-size: 0.72rem; opacity: 0.7; display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-row-meta { font-size: 0.72rem; color: var(--md-sys-color-on-surface-variant); display: flex; flex-wrap: wrap; gap: 8px; }
 .sc-fit { font-weight: 700; }
 .sc-fit.gpu { color: var(--md-sys-color-success); }
 .sc-fit.ram { color: var(--md-sys-color-primary); }
@@ -96,11 +96,12 @@
 .sc-perm:last-child { border-bottom: none; }
 .sc-perm-label { flex: 1; }
 .sc-perm-label b { font-size: 0.84rem; }
-.sc-perm-label span { display: block; font-size: 0.74rem; opacity: 0.7; margin-top: 2px; }
+.sc-perm-label span { display: block; font-size: 0.74rem; color: var(--md-sys-color-on-surface-variant); margin-top: 2px; }
 .sc-risk { font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: 6px; }
-.sc-risk.high { background: color-mix(in srgb, var(--md-sys-color-error) 16%, transparent); color: var(--md-sys-color-error); }
-.sc-risk.medium { background: color-mix(in srgb, #d97706 16%, transparent); color: color-mix(in srgb, #d97706 60%, var(--md-sys-color-on-surface)); }
-.sc-risk.low { background: color-mix(in srgb, var(--md-sys-color-success) 16%, transparent); color: var(--md-sys-color-success); }
+.sc-risk.high { background: color-mix(in srgb, var(--md-sys-color-error) 16%, transparent); color: color-mix(in srgb, var(--md-sys-color-error) 82%, var(--md-sys-color-on-surface)); }
+.sc-risk.medium { background: color-mix(in srgb, #d97706 16%, transparent); color: color-mix(in srgb, #b45309 72%, var(--md-sys-color-on-surface)); }
+html[data-theme^="dark"] .sc-risk.medium { color: color-mix(in srgb, #f59e0b 78%, var(--md-sys-color-on-surface)); }
+.sc-risk.low { background: color-mix(in srgb, var(--md-sys-color-success) 16%, transparent); color: color-mix(in srgb, var(--md-sys-color-success) 82%, var(--md-sys-color-on-surface)); }
 
 .sc-switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
 .sc-switch input { opacity: 0; width: 0; height: 0; }
@@ -183,8 +184,9 @@
 .sc-suggestion { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-variant); }
 .sc-suggestion-main { flex: 1; min-width: 0; }
 .sc-suggestion-main b { font-size: 0.86rem; }
-.sc-suggestion-main span { display: block; font-size: 0.75rem; opacity: 0.72; }
-.sc-suggestion.disabled { opacity: 0.55; }
+.sc-suggestion-main span { display: block; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
+.sc-suggestion.disabled { background: var(--md-sys-color-surface-container-low); border-style: dashed; }
+.sc-suggestion.disabled .sc-suggestion-main b { color: var(--md-sys-color-on-surface-variant); }
 
 /* ── Jarvis ───────────────────────────────────────────────────────────────── */
 

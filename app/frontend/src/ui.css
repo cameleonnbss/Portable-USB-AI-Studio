@@ -592,6 +592,7 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
 .m3-btn-primary {
   background: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
+  border: none;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
 }
 
@@ -624,10 +625,14 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
    It keeps the quieter colour, at full opacity. */
 .sc-empty,
 .sc-row-meta,
-.sc-auto-reason,
-.sc-hero p {
+.sc-auto-reason {
   opacity: 1;
   color: var(--md-sys-color-on-surface-variant);
+}
+
+.sc-hero p {
+  opacity: 1;
+  color: var(--md-sys-color-on-surface);
 }
 
 .sc-auto strong {
@@ -1828,6 +1833,7 @@ html[data-theme^="dark"] .settings-workspace .workspace-title-section {
     color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent),
     color-mix(in srgb, #33c6ff 22%, transparent));
   border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+  color: var(--md-sys-color-on-surface);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
 }
 
@@ -1979,8 +1985,9 @@ html[data-theme^="dark"] .settings-workspace .workspace-title-section {
 
 .model-type-tabs .m3-btn-filled {
   background: linear-gradient(135deg,
-    color-mix(in srgb, var(--md-sys-color-primary) 92%, #14b8a6),
-    color-mix(in srgb, var(--md-sys-color-secondary) 78%, var(--md-sys-color-primary))) !important;
+    var(--md-sys-color-primary),
+    color-mix(in srgb, var(--md-sys-color-primary) 82%, var(--md-sys-color-on-surface))) !important;
+  color: var(--md-sys-color-on-primary) !important;
   box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--md-sys-color-primary) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35);
 }
 

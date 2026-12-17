@@ -87,7 +87,7 @@
   font-size: 0.6rem;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--md-sys-color-on-surface);
 }
 
 .coach-eyebrow {
@@ -96,7 +96,7 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--md-sys-color-primary);
+  color: color-mix(in srgb, var(--md-sys-color-primary) 55%, var(--md-sys-color-on-surface));
 }
 
 .coach-title {
@@ -109,7 +109,7 @@
 .coach-subtitle {
   margin: 4px 0 0;
   font-size: 0.85rem;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--md-sys-color-on-surface);
   max-width: 640px;
 }
 
@@ -135,21 +135,25 @@
 }
 
 .coach-chip--good {
-  background: rgba(46, 160, 67, 0.12);
-  border-color: rgba(46, 160, 67, 0.35);
-  color: #2e9a4a;
+  background: color-mix(in srgb, #2e9a4a 12%, transparent);
+  border-color: color-mix(in srgb, #2e9a4a 35%, transparent);
+  color: color-mix(in srgb, #1b7f3a 72%, var(--md-sys-color-on-surface));
 }
 
 .coach-chip--warn {
-  background: rgba(255, 171, 0, 0.14);
-  border-color: rgba(255, 171, 0, 0.4);
-  color: #b26a00;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  border-color: color-mix(in srgb, #f59e0b 40%, transparent);
+  color: color-mix(in srgb, #b45309 45%, var(--md-sys-color-on-surface));
+}
+
+html[data-theme^="dark"] .coach-chip--warn {
+  color: color-mix(in srgb, #f59e0b 45%, var(--md-sys-color-on-surface));
 }
 
 .coach-chip--accent {
-  background: rgba(45, 212, 191, 0.14);
-  border-color: rgba(45, 212, 191, 0.4);
-  color: #0f8f7d;
+  background: color-mix(in srgb, #2dd4bf 14%, transparent);
+  border-color: color-mix(in srgb, #2dd4bf 40%, transparent);
+  color: color-mix(in srgb, #0f766e 72%, var(--md-sys-color-on-surface));
 }
 
 .coach-hero-kpis {

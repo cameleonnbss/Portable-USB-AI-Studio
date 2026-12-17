@@ -117,7 +117,7 @@ function Install({ showAlert = async () => {}, plugins = null }) {
         ) : (
           <>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: "var(--md-shape-corner-small)", background: status.ready ? "rgba(46,125,50,0.12)" : "rgba(211,47,47,0.12)", color: status.ready ? "#2e7d32" : "#d32f2f", fontWeight: 600, fontSize: "0.8rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: "var(--md-shape-corner-small)", background: status.ready ? "color-mix(in srgb, var(--md-sys-color-success) 12%, transparent)" : "color-mix(in srgb, var(--md-sys-color-error) 12%, transparent)", color: status.ready ? "color-mix(in srgb, var(--md-sys-color-success) 85%, var(--md-sys-color-on-surface))" : "color-mix(in srgb, var(--md-sys-color-error) 82%, var(--md-sys-color-on-surface))", fontWeight: 600, fontSize: "0.8rem" }}>
                 {status.ready ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
                 {status.ready ? tr("All components installed") : `${status.installedCount}/${status.totalCount} ${tr("components installed")}`}
               </div>

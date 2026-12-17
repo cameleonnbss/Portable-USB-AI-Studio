@@ -249,9 +249,9 @@ function Agents({ showAlert, plugins = null }) {
             padding: "10px 14px",
             borderRadius: 12,
             fontSize: "0.8rem",
-            background: llm.ready ? "rgba(46,125,50,0.10)" : "rgba(255,171,0,0.10)",
-            border: `1px solid ${llm.ready ? "rgba(46,125,50,0.35)" : "rgba(255,171,0,0.35)"}`,
-            color: llm.ready ? "#2e7d32" : "#b26a00",
+            background: llm.ready ? "color-mix(in srgb, var(--md-sys-color-success) 12%, transparent)" : "color-mix(in srgb, #f59e0b 12%, transparent)",
+            border: `1px solid ${llm.ready ? "color-mix(in srgb, var(--md-sys-color-success) 35%, transparent)" : "color-mix(in srgb, #f59e0b 35%, transparent)"}`,
+            color: llm.ready ? "var(--md-sys-color-success)" : "color-mix(in srgb, #b45309 72%, var(--md-sys-color-on-surface))",
           }}
         >
           <PlugZap size={16} />
