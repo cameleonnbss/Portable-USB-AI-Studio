@@ -515,6 +515,11 @@
     min-height: 44px;
   }
 
+  .chat-conversations-close {
+    width: 44px;
+    min-width: 44px;
+  }
+
   .chat-conversation-actions button,
   .activity-center button,
   .text-chat-header button,
@@ -838,6 +843,11 @@
     min-height: 40px;
   }
 
+  /* The Export Markdown button carries an inline 32 px min-height. */
+  .chat-export-md-btn {
+    min-height: 40px !important;
+  }
+
   /* 1.90.0 — stacked drawer filters: 16 px text needs a taller box so the
      label and the full selected value both stay visible. */
   .chat-conversations-search-filter,
@@ -922,8 +932,29 @@
     min-height: 40px;
   }
 
+  /* 1.90.0 — remaining 40 px touch targets on tablets. */
+  .top-status-bar .local-server-action,
+  .top-status-bar .activity-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .chat-composer .chat-composer-attach-btn {
+    min-width: 40px;
+  }
+
+  .chat-conversation-settings-toggle {
+    min-height: 40px;
+  }
+
+  .chat-messages .chat-message-actions button,
+  .chat-messages .chat-bubble-actions button {
+    min-height: 40px;
+  }
+
   .chat-conversation-actions button {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
   }
 }

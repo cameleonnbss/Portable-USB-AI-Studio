@@ -56,3 +56,16 @@ test("Escape in the drawer search clears the text before closing the drawer", ()
   const panel = read("app", "frontend", "src", "components", "ConversationPanel.jsx");
   assert.match(panel, /onKeyDown=\{\(event\) => \{\s*\/\/ 1\.90\.0[\s\S]*?if \(event\.key !== "Escape" \|\| !query\) return;\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setQuery\(""\);\s*\}\}/);
 });
+
+test("remaining touch targets reach 40 px on tablets and the drawer close button reaches 44 px on phones", () => {
+  const mobile = read("app", "frontend", "src", "mobile.css");
+  const tablet = mobile.match(/@media \(hover: none\) and \(pointer: coarse\) and \(min-width: 821px\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.ok(tablet, "a touch tablet block exists");
+  assert.match(tablet, /\.top-status-bar \.local-server-action,\s*\.top-status-bar \.activity-btn\s*\{[\s\S]*?min-width:\s*40px;[\s\S]*?min-height:\s*40px;/);
+  assert.match(tablet, /\.chat-composer \.chat-composer-attach-btn\s*\{\s*min-width:\s*40px;/);
+  assert.match(tablet, /\.chat-conversation-settings-toggle\s*\{\s*min-height:\s*40px;/);
+  assert.match(tablet, /\.chat-messages \.chat-message-actions button,\s*\.chat-messages \.chat-bubble-actions button\s*\{\s*min-height:\s*40px;/);
+  assert.match(tablet, /\.chat-conversation-actions button\s*\{[\s\S]*?width:\s*40px;[\s\S]*?height:\s*40px;[\s\S]*?min-width:\s*40px;/);
+  assert.match(mobile, /@media \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.chat-export-md-btn\s*\{\s*min-height:\s*40px !important;/);
+  assert.match(mobile, /\.chat-conversations-close\s*\{\s*width:\s*44px;\s*min-width:\s*44px;/);
+});
