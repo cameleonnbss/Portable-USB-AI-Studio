@@ -6860,6 +6860,62 @@ html[data-theme="dark-originos"] .nav-item.active {
 }
 .chat-compare-note.is-error { color: var(--md-sys-color-error); }
 
+/* ─── 1.88.0 — saved comparisons ──────────────────────────────── */
+.chat-compare-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.chat-compare-saved-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.chat-compare-saved-pick > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chat-compare-saved-pick select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.chat-compare-saved .m3-btn {
+  height: 34px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  flex-shrink: 0;
+}
+.chat-compare-delete {
+  color: var(--md-sys-color-error);
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 40%, var(--border-color));
+}
+.chat-compare-saved-note {
+  margin: -4px 0 8px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--md-sys-color-primary);
+}
+
 @media (max-width: 760px) {
   .chat-compare-grid { grid-template-columns: 1fr; }
   .chat-compare-text { max-height: 30vh; }

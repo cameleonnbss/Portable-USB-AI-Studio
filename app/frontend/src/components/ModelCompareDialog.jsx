@@ -10,8 +10,9 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Columns2, LoaderCircle, Square, X } from "lucide-react";
+import { Check, Columns2, FolderOpen, LoaderCircle, Save, Square, Trash2, X } from "lucide-react";
 import { startCompareJob, getCompareJob, cancelCompareJob } from "../services/api";
+import { listSavedComparisons, removeSavedComparison, saveSavedComparison } from "../utils/savedComparisons.mjs";
 import { tr, useLanguage } from "../i18n";
 
 function formatTime(ms) {
@@ -25,6 +26,13 @@ const ACTIVE_STATUSES = ["queued", "loading", "generating", "restoring"];
 function sideStatus(item, jobStatus) {
   if (jobStatus === "cancelled" && ["queued", "loading", "generating"].includes(item.status)) return "cancelled";
   return item.status;
+}
+
+function savedOptionLabel(entry) {
+  const subject = String(entry.question || "").trim().slice(0, 70) || `${entry.modelA || "A"} vs ${entry.modelB || "B"}`;
+  const date = new Date(entry.savedAt);
+  const when = Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+  return when ? `${subject} · ${when}` : subject;
 }
 
 function sideStatusLabel(status) {
@@ -46,6 +54,9 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const [job, setJob] = useState(null);
+  const [saved, setSaved] = useState(() => listSavedComparisons(null, "models"));
+  const [savedId, setSavedId] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
   const resultRef = useRef(null);
   const activeJobRef = useRef("");
   const pollTimerRef = useRef(null);
@@ -132,6 +143,8 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
     setStarting(true);
     setError("");
     setJob(null);
+    setSavedId("");
+    setSavedNotice("");
     try {
       const started = await startCompareJob({ modelA, modelB, question });
       if (!mountedRef.current) return;
@@ -155,6 +168,55 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
     } catch (err) {
       setError(err.message || String(err));
     }
+  };
+
+  const loadSavedComparison = (id) => {
+    if (!id) return;
+    const entry = saved.find((item) => item.id === id);
+    if (!entry) return;
+    stopPolling();
+    activeJobRef.current = "";
+    pollErrorsRef.current = 0;
+    setStarting(false);
+    setError("");
+    setModelA(entry.modelA || modelA);
+    setModelB(entry.modelB || modelB);
+    setQuestion(entry.question || "");
+    setSavedId(entry.id);
+    setSavedNotice(tr("Saved comparison loaded."));
+    setJob({
+      id: entry.id,
+      status: entry.status || "done",
+      question: entry.question || "",
+      results: entry.results,
+      restoredModel: "",
+      savedAt: entry.savedAt,
+    });
+  };
+
+  const saveCurrentComparison = () => {
+    if (!job || !Array.isArray(job.results) || job.results.length === 0 || running) return;
+    const { item, list } = saveSavedComparison({
+      id: savedId || "",
+      kind: "models",
+      question: job.question || question,
+      modelA,
+      modelB,
+      status: job.status,
+      results: job.results,
+    });
+    if (!item) return;
+    setSaved(list.filter((entry) => entry.kind === "models"));
+    setSavedId(item.id);
+    setSavedNotice(tr("Comparison saved."));
+  };
+
+  const deleteSavedComparison = () => {
+    if (!savedId) return;
+    const list = removeSavedComparison(savedId);
+    setSaved(list.filter((entry) => entry.kind === "models"));
+    setSavedId("");
+    setSavedNotice(tr("Saved comparison removed."));
   };
 
   return (
@@ -191,6 +253,45 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
             </select>
           </label>
         </div>
+
+        <div className="chat-compare-saved">
+          <label className="chat-compare-saved-pick">
+            <span><FolderOpen size={13} /> {tr("Saved comparisons")}</span>
+            <select
+              value={savedId}
+              onChange={(event) => loadSavedComparison(event.target.value)}
+              disabled={generating}
+              aria-label={tr("Saved comparisons")}
+              className="chat-settings-select"
+            >
+              <option value="">{saved.length > 0 ? tr("Choose a saved comparison…") : tr("No saved comparison yet")}</option>
+              {saved.map((entry) => (
+                <option key={entry.id} value={entry.id}>{savedOptionLabel(entry)}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="m3-btn m3-btn-outlined"
+            onClick={saveCurrentComparison}
+            disabled={running || !job?.results?.length}
+            title={tr("Save this comparison")}
+          >
+            <Save size={13} /> {tr("Save comparison")}
+          </button>
+          {savedId && (
+            <button
+              type="button"
+              className="m3-btn m3-btn-outlined chat-compare-delete"
+              onClick={deleteSavedComparison}
+              aria-label={tr("Delete saved comparison")}
+              title={tr("Delete saved comparison")}
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+        {savedNotice && <div className="chat-compare-saved-note" role="status">{savedNotice}</div>}
 
         <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "0.74rem", fontWeight: 700 }}>
           {tr("Question for both")}

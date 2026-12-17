@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, LoaderCircle, Send, Trash2, Square, History, Search, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2, Reply } from "lucide-react";
+import { Bot, LoaderCircle, Send, Trash2, Square, History, Search, Paperclip, FileText, AlertTriangle, X, ChevronDown, ChevronUp, Globe2, Plus, Mic, Volume2, Copy, Check, Download, Upload, Cloud, SlidersHorizontal, BookOpen, RotateCcw, Pencil, BarChart3, Clock, Columns2, Reply, FolderOpen, Save } from "lucide-react";
 import { tr, useLanguage } from "../i18n";
 import {
   chatWithLlm,
@@ -34,6 +34,7 @@ import GuidedModels from "./GuidedModels";
 import ModelCompareDialog from "./ModelCompareDialog";
 import { buildStreamingStats, finalizeGenerationStats, formatDurationMs, formatGenerationTime, validFirstTokenMs } from "../utils/generationMetrics.mjs";
 import { buildConversationClipboard, buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
+import { listSavedComparisons, removeSavedComparison, saveSavedComparison } from "../utils/savedComparisons.mjs";
 import {
   effectiveExportInstruction,
   readExportImportInstruction,
@@ -268,6 +269,11 @@ const DEFAULT_CLOUD = {
   model: "gpt-4o-mini",
 };
 
+function savedComparisonDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+}
+
 function readCloudConfig() {
   try {
     const raw = sessionStorage.getItem("studio.cloud.config");
@@ -458,6 +464,8 @@ function TextChat({
   const settingsConversationRef = useRef(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
   const [compareState, setCompareState] = useState(null);
+  const [answerSavedList, setAnswerSavedList] = useState([]);
+  const [answerSavedNotice, setAnswerSavedNotice] = useState("");
   const [showModelCompare, setShowModelCompare] = useState(false);
   const [promptLibrary, setPromptLibrary] = useState(() => loadPromptLibrary());
   const [selectedPromptId, setSelectedPromptId] = useState("");
@@ -1291,6 +1299,11 @@ function TextChat({
   // The comparison dialog owns Escape and starts with focus inside it.
   useEffect(() => {
     if (!compareState) return undefined;
+    setAnswerSavedList(listSavedComparisons(null, "answers"));
+  }, [compareState]);
+
+  useEffect(() => {
+    if (!compareState) return undefined;
     const onKeyDown = (event) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -1480,12 +1493,49 @@ function TextChat({
   };
 
   const handleKeepAnswerVersion = (versionIndex) => {
-    if (!compareState) return;
+    if (!compareState || compareState.saved) return;
     const plan = keepAnswerVersion(messages, compareState.index, versionIndex);
     if (!plan) return;
     setMessages(plan.messages);
     if (activeConversationId) saveChatState(activeConversationId, plan.messages, conversationModel);
     setCompareState(null);
+  };
+
+  const loadAnswerComparison = (id) => {
+    if (!id) return;
+    const entry = answerSavedList.find((item) => item.id === id);
+    if (!entry) return;
+    setAnswerSavedNotice(tr("Saved comparison loaded."));
+    setCompareState({ saved: entry, savedId: entry.id });
+  };
+
+  const saveAnswerComparison = () => {
+    if (!compareState || compareState.saved) return;
+    const message = messages[compareState.index];
+    const previous = message?.previousVersions?.[compareState.versionIndex];
+    const current = message
+      ? answerSnapshot(message, { model: conversationModel, chatSettings: chatSettingsRef.current })
+      : null;
+    if (!previous || !current) return;
+    const { item, list } = saveSavedComparison({
+      kind: "answers",
+      columns: [
+        { key: "previous", model: previous.model || "", content: previous.content || "", chatSettings: previous.chatSettings || {}, generationStats: previous.generationStats || {} },
+        { key: "current", model: current.model || "", content: current.content || "", chatSettings: current.chatSettings || {}, generationStats: current.generationStats || {} },
+      ],
+    });
+    if (!item) return;
+    setAnswerSavedList(list.filter((entry) => entry.kind === "answers"));
+    setAnswerSavedNotice(tr("Comparison saved."));
+    setCompareState({ saved: item, savedId: item.id });
+  };
+
+  const deleteAnswerComparison = () => {
+    if (!compareState?.savedId) return;
+    const list = removeSavedComparison(compareState.savedId);
+    setAnswerSavedList(list.filter((entry) => entry.kind === "answers"));
+    if (compareState.saved) setCompareState(null);
+    else setCompareState({ ...compareState, savedId: "" });
   };
 
   const handleSend = () => {
@@ -3478,7 +3528,7 @@ function TextChat({
                                 <button
                                   type="button"
                                   className="m3-btn m3-btn-outlined chat-compare-open"
-                                  onClick={() => setCompareState({ index, versionIndex })}
+                                  onClick={() => { setAnswerSavedNotice(""); setCompareState({ index, versionIndex }); }}
                                 >
                                   <Columns2 size={13} /> {tr("Compare")}
                                 </button>
@@ -3895,16 +3945,33 @@ function TextChat({
         />
       )}
       {compareState && (() => {
-        const message = messages[compareState.index];
-        const previous = message?.previousVersions?.[compareState.versionIndex];
-        const current = message
-          ? answerSnapshot(message, { model: conversationModel, chatSettings: chatSettingsRef.current })
-          : null;
-        if (!previous || !current) return null;
-        const columns = [
-          { key: "previous", label: tr("Older answer"), version: previous, keepIndex: compareState.versionIndex },
-          { key: "current", label: tr("Current answer"), version: current, keepIndex: message.previousVersions.length },
-        ];
+        const savedView = compareState.saved || null;
+        let columns = [];
+        if (savedView) {
+          columns = (savedView.columns || []).map((column) => ({
+            key: column.key,
+            label: tr(column.key === "previous" ? "Older answer" : "Current answer"),
+            version: column,
+            keepIndex: null,
+          }));
+        } else {
+          const message = messages[compareState.index];
+          const previous = message?.previousVersions?.[compareState.versionIndex];
+          const current = message
+            ? answerSnapshot(message, { model: conversationModel, chatSettings: chatSettingsRef.current })
+            : null;
+          if (!previous || !current) return null;
+          columns = [
+            { key: "previous", label: tr("Older answer"), version: previous, keepIndex: compareState.versionIndex },
+            { key: "current", label: tr("Current answer"), version: current, keepIndex: message.previousVersions.length },
+          ];
+        }
+        if (columns.length === 0) return null;
+        const savedAnswerLabel = (entry) => {
+          const models = (entry.columns || []).map((column) => column.model).filter(Boolean);
+          const when = savedComparisonDate(entry.savedAt);
+          return `${models.join(" vs ") || tr("Answers")}${when ? ` · ${when}` : ""}`;
+        };
         return (
           <div
             className="app-dialog-backdrop chat-compare-backdrop"
@@ -3918,6 +3985,38 @@ function TextChat({
                   <X size={16} />
                 </button>
               </div>
+              <div className="chat-compare-saved">
+                <label className="chat-compare-saved-pick">
+                  <span><FolderOpen size={13} /> {tr("Saved comparisons")}</span>
+                  <select
+                    value={compareState.savedId || ""}
+                    onChange={(event) => loadAnswerComparison(event.target.value)}
+                    aria-label={tr("Saved comparisons")}
+                  >
+                    <option value="">{answerSavedList.length > 0 ? tr("Choose a saved comparison…") : tr("No saved comparison yet")}</option>
+                    {answerSavedList.map((entry) => (
+                      <option key={entry.id} value={entry.id}>{savedAnswerLabel(entry)}</option>
+                    ))}
+                  </select>
+                </label>
+                {!savedView && (
+                  <button type="button" className="m3-btn m3-btn-outlined" onClick={saveAnswerComparison}>
+                    <Save size={13} /> {tr("Save comparison")}
+                  </button>
+                )}
+                {compareState.savedId && (
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-outlined chat-compare-delete"
+                    onClick={deleteAnswerComparison}
+                    aria-label={tr("Delete saved comparison")}
+                    title={tr("Delete saved comparison")}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+              {answerSavedNotice && <div className="chat-compare-saved-note" role="status">{answerSavedNotice}</div>}
               <div className="chat-compare-grid">
                 {columns.map((column) => {
                   const params = column.version.chatSettings || {};
@@ -3934,13 +4033,15 @@ function TextChat({
                         </div>
                       </header>
                       <div className="chat-compare-text">{String(column.version.content || "")}</div>
-                      <button
-                        type="button"
-                        className="m3-btn m3-btn-filled chat-compare-keep"
-                        onClick={() => handleKeepAnswerVersion(column.keepIndex)}
-                      >
-                        <Check size={14} /> {tr("Keep this one")}
-                      </button>
+                      {column.keepIndex !== null && (
+                        <button
+                          type="button"
+                          className="m3-btn m3-btn-filled chat-compare-keep"
+                          onClick={() => handleKeepAnswerVersion(column.keepIndex)}
+                        >
+                          <Check size={14} /> {tr("Keep this one")}
+                        </button>
+                      )}
                     </section>
                   );
                 })}
