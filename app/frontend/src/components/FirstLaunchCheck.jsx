@@ -7,7 +7,7 @@
  * needs, and the exact gesture when one is missing. It only reads the report.
  */
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowRight, CheckCircle2, Cpu, Download, FolderDown, HardDrive,
   LoaderCircle, RefreshCw, X,
@@ -15,6 +15,7 @@ import {
 import { downloadLlmModel, getDownloadProgress, getInstallCheck } from "../services/api";
 import { firstLaunchView, formatBytes } from "../utils/firstLaunch.mjs";
 import { firstLaunchLanguage } from "../utils/firstLaunchCopy.mjs";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import "./FirstLaunchCheck.css";
 
 function savedLanguage(language) {
@@ -37,6 +38,9 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadMessage, setDownloadMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
+  const panelRef = useRef(null);
+  const closeRef = useRef(null);
+  const openerRef = useRef(null);
   const lang = savedLanguage(language);
 
   const load = useCallback(async () => {
@@ -63,13 +67,40 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
     return () => { cancelled = true; };
   }, [open]);
 
+  // 1.94.0 — focus starts on Close, Tab stays in the panel, Escape closes it
+  // and focus returns to the opener when there is one.
+  useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => closeRef.current?.focus(), 30);
+    return () => {
+      clearTimeout(timer);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => {
+          if (document.querySelector(".app-dialog")) return;
+          try { opener.focus(); } catch (_) {}
+        }, 0);
+      }
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, panelRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose?.();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open, onClose]);
 
   const startDownload = async (model) => {
@@ -112,6 +143,7 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
   return (
     <div className="first-launch-backdrop" role="presentation">
       <section
+        ref={panelRef}
         className="first-launch-panel"
         role="dialog"
         aria-modal="true"
@@ -124,7 +156,7 @@ export default function FirstLaunchCheck({ open = false, onClose = () => {}, pla
             <h2 id="first-launch-title">{copy.title}</h2>
             <p id="first-launch-intro">{copy.intro}</p>
           </div>
-          <button type="button" className="first-launch-close" onClick={onClose} aria-label={copy.close} title={copy.close}>
+          <button ref={closeRef} type="button" className="first-launch-close" onClick={onClose} aria-label={copy.close} title={copy.close}>
             <X size={19} />
           </button>
         </header>
