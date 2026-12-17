@@ -4,6 +4,83 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.90.0] — 2026-12-17
+
+### Readable drawer filters, tiny-phone header, opaque Safari dialogs, keyboard focus, search Escape and 40 px touch targets
+
+- **Drawer filters and sort values no longer clip.** The search type/source
+  filters, the sort select and the model filter now stack their label above a
+  full-width select instead of squeezing both on one line. Real WebKit at
+  **320×568**, **360×640**, **390×844** and **834×1112**: every selected value
+  fits (for example **Toutes les sources** 128 px in 156 px at 390×844 and 308
+  px at 360×640; **Date (plus récente)** 136 px in 155 px and 308 px). The
+  panel `scrollWidth` equals its width at all four sizes (before: 363 vs 360
+  at 360×640). Search and sort controls are 46 px tall on touch screens so the
+  16 px value and its label stay readable.
+- **Tiny and short phones keep a compact one-row chat header.** Phones up to
+  360 px wide, phone portraits up to 680 px tall and phone landscape use the
+  single-row scrollable chat header. At **320×568** the header drops from 259 px
+  to **53 px**, the messages area grows from 18 px to **132 px**, the chat no
+  longer starts scrolled 92 px down and the first message is visible. At
+  **360×640** the header goes from 209 px to 53 px and messages grow from 68 px
+  to **224 px**; at **375×667** messages grow from 95 px to **251 px**. At
+  320 px the model picker is 140 px so its name and arrow stay on screen (right
+  edge **298 of 320**, before 343). **390×844** keeps the full header (209 px,
+  272 px of messages) and landscape keeps its 49 px header.
+- **Dialogs are opaque and readable in Safari.** Safari here does not blur
+  behind a translucent dialog, so page text showed through the answer
+  comparison. Dialogs and sheets now layer the theme surface over the solid
+  theme background (`rgb(248, 250, 252)` in the default light theme, same tint
+  as before but fully opaque). Applied to `.app-dialog` (confirm/alert,
+  shortcuts, answer and model comparison, path browser), guided models,
+  first-launch, getting-started guide, coach sheet, setup wizard and Jarvis
+  panel. Comparison dialog measurements stay inside the screen: **366×645** at
+  390×844, **351×643** at 375×667, **786×429** at 834×1112, both **Garder
+  celle-ci** buttons in view.
+- **Keyboard focus stays inside open dialogs.** New shared helper
+  `utils/focusTrap.mjs` wraps `Tab`/`Shift+Tab` between the first and last
+  control, sends focus back inside if it escaped, and keeps focus on the dialog
+  when it has no control. Real WebKit (Safari 18.2 engine): the drawer opens
+  with focus inside at both sizes — on the dialog itself at 390×844 so the
+  phone keyboard stays closed, on the search field at 834×1112 — 6 Tab presses
+  stay inside the drawer, 7 stay inside the answer comparison and 5 stay inside
+  the shortcuts sheet. Closing gives focus back to the opener (**Open
+  conversations**, **Comparer**, or the composer textarea after `Ctrl+/`), and
+  `Escape` on a row menu returns focus to its `…` button. The model comparison
+  dialog and the app confirm/alert dialog use the same helper and focused
+  return path (covered by the four helper unit tests and the structure test;
+  they were not opened in this WebKit run).
+- **Escape clears the conversation search before closing the drawer.** In the
+  search field, `Escape` with text empties the field and hides the filters while
+  the drawer stays open; a second `Escape` closes the drawer and returns focus
+  to **Open conversations**. Measured on 390×844 and 834×1112.
+- **Remaining touch targets reach 40 px on tablets (44 px close on phones).**
+  Tablet touch now gives 40 px to the top-bar server action and Activity
+  button, **Export Markdown** (its inline 32 px minimum was winning), the
+  settings toggle, message actions (Copy/Edit/Regenerate were 18 px tall), the
+  attach button and drawer row actions (36 px → **40×40**). The phone drawer
+  close button is **44×44** (was 32×44); the tablet close button is 40×40. Real
+  WebKit: **0 visible button or select under 40 px** in the top bar and chat at
+  390×844, 834×1112, 1024×768 and 844×390, **0 button under 40 px** in the
+  drawer at 320×568, 360×640, 390×844 and 834×1112, and **0 clipped top-bar
+  button** at every size.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, 303 script files
+  and 12 JSON files. **820 tests pass** (10 more than 1.89.0: 6 in new
+  `ui-190.test.cjs` and 4 in new `focus-trap.test.cjs`). Frontend build passes.
+  Real WebKit runs at **320×568**, **360×640**, **375×667**, **390×844**,
+  **744×1133**, **768×1024**, **820×1180**, **834×1112**, **912×1368**,
+  **1024×768** and **844×390** landscape: **0 page error**, no horizontal
+  overflow and the version reads **Studio 1.90.0**. Captures:
+  `190-iphone-320x568-main.png`, `-search.png`; `190-iphone-360x640-main.png`,
+  `-search.png`; `190-iphone-se-375x667-main.png`, `-answer-compare.png`;
+  `190-iphone-390x844-main.png`, `-search.png`, `-answer-compare.png`;
+  `190-iphone-landscape-844x390-main.png`, `-drawer.png`;
+  `190-ipad-mini-744x1133-main.png`, `-drawer.png`;
+  `190-ipad-768x1024-main.png`, `-drawer.png`;
+  `190-ipad-820x1180-main.png`, `-drawer.png`;
+  `190-ipad-834x1112-main.png`, `-search.png`, `-answer-compare.png`;
+  `190-ipad-912x1368-main.png`; `190-ipad-1024x768-main.png`, `-drawer.png`.
+
 ## [1.89.0] — 2026-12-17
 
 ### Safari and tablet layout, readable phone model picker, drawers and dialogs that fit, one-tap search Clear
