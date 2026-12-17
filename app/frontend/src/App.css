@@ -65,7 +65,7 @@
   color-scheme: light;
   
   /* Text description variables - HIGH CONTRAST for readability */
-  --md-sys-color-outline: #64748b;            /* Used for description texts in JSX */
+  --md-sys-color-outline: #526074;            /* Used for description texts in JSX */
   --md-sys-color-outline-variant: #64748b;    /* Used for sub-description texts in JSX */
   
   /* Border variables - SOFT TRANSLUCENT borders */
@@ -1555,10 +1555,14 @@ html[data-theme^="dark"] .chat-avatar.ai {
   margin-bottom: 0;
 }
 
+/* 1.92.0 — placeholders use the muted text colour at full opacity so every
+   field keeps at least 4.5:1 in the light theme. */
+input::placeholder,
+textarea::placeholder,
 .chat-composer-textarea::placeholder {
-  color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-on-surface-variant);
   font-weight: 400;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .chat-composer textarea {
@@ -4802,6 +4806,18 @@ html[data-theme^="dark"] .settings-subsection:hover {
   outline-offset: 2px;
 }
 
+/* 1.92.0 — in the light themes the active sidebar pill uses two darkened
+   shades of the primary colour so its white label keeps 4.5:1. Material 3
+   Expressive keeps its own light pill with dark text. */
+html:not([data-theme^="dark"]) .app-container > .sidebar .nav-item.active {
+  background: linear-gradient(135deg, var(--md-sys-color-primary) 0%, color-mix(in srgb, var(--md-sys-color-primary) 74%, #000) 100%);
+}
+
+html[data-theme="material-expressive"] .app-container > .sidebar .nav-item.active {
+  background: linear-gradient(135deg, #ede4ff, #ffe0e9);
+  color: #3c168f;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -4985,7 +5001,8 @@ html[data-theme="material-expressive"] .chat-composer-inner {
 html[data-theme="material-expressive"] .m3-btn-filled,
 html[data-theme="material-expressive"] .chat-composer-send-btn {
   border-radius: 999px;
-  background: linear-gradient(135deg, #6d3df5, #a34bff 55%, #e84372);
+  /* 1.92.0 — deeper stops keep the white label at 4.5:1 or more. */
+  background: linear-gradient(135deg, #6d3df5, #8a35e0 55%, #b32d5a);
   box-shadow: 0 6px 18px rgba(109, 61, 245, 0.28);
 }
 
@@ -5120,7 +5137,8 @@ html[data-theme="light-originos"] .m3-btn-tonal {
 }
 
 html[data-theme="light-originos"] .m3-btn-filled {
-  background: linear-gradient(135deg, #2f4fd8, #4f7dff);
+  /* 1.92.0 — the second stop stays dark enough for the white label. */
+  background: linear-gradient(135deg, #2f4fd8, #3b63e8);
 }
 
 html[data-theme="dark-originos"] .m3-btn-filled,
@@ -7068,7 +7086,7 @@ html[data-theme="dark-originos"] .nav-item.active {
 .chat-compare-column.is-error .chat-compare-status { color: var(--md-sys-color-error); }
 .chat-compare-column.is-done .chat-compare-status { color: var(--md-sys-color-outline); }
 .chat-compare-text.is-streaming { border-color: color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent); }
-.chat-compare-placeholder { opacity: 0.62; font-style: italic; }
+.chat-compare-placeholder { color: var(--md-sys-color-on-surface-variant); font-style: italic; opacity: 1; }
 .chat-compare-restore,
 .chat-compare-note {
   margin: 10px 0 2px;
@@ -7748,7 +7766,7 @@ html[data-theme="dark-originos"] .nav-item.active {
 .health-chip.red {
   border-color: color-mix(in srgb, var(--md-sys-color-error) 55%, var(--border-color));
   background: color-mix(in srgb, var(--md-sys-color-error) 11%, var(--md-sys-color-surface-variant));
-  color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error-container);
   font-weight: 700;
 }
 
@@ -7784,7 +7802,7 @@ html[data-theme="dark-originos"] .nav-item.active {
 }
 
 .health-chip.red .health-state {
-  color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error-container);
 }
 
 /* ─── 1.88.0 — permanent instruction for exports and imports ───── */
