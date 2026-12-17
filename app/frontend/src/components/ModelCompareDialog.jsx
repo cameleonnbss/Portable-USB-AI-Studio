@@ -14,6 +14,7 @@ import { Check, Columns2, FolderOpen, LoaderCircle, Save, Square, Trash2, X } fr
 import { startCompareJob, getCompareJob, cancelCompareJob } from "../services/api";
 import { listSavedComparisons, removeSavedComparison, saveSavedComparison } from "../utils/savedComparisons.mjs";
 import { tr, useLanguage } from "../i18n";
+import { trapFocus } from "../utils/focusTrap.mjs";
 
 function formatTime(ms) {
   const value = Number(ms);
@@ -62,6 +63,7 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
   const pollTimerRef = useRef(null);
   const pollErrorsRef = useRef(0);
   const mountedRef = useRef(true);
+  const openerRef = useRef(null);
 
   const running = starting || ACTIVE_STATUSES.includes(job?.status);
   const generating = starting || ["queued", "loading", "generating"].includes(job?.status);
@@ -83,8 +85,29 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
     };
   }, []);
 
+  // 1.90.0 — the model comparison owns focus while it is open and gives it
+  // back to the Compare button when it closes.
+  useEffect(() => {
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => {
+      document.querySelector(".model-compare-dialog .chat-compare-close")?.focus();
+    }, 40);
+    return () => {
+      clearTimeout(timer);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => { try { opener.focus(); } catch (_) {} }, 0);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event) => {
+      if (event.key === "Tab") {
+        trapFocus(event, document.querySelector(".model-compare-dialog"));
+        return;
+      }
       if (event.key === "Escape" && !generating) onClose?.();
     };
     window.addEventListener("keydown", onKeyDown, true);

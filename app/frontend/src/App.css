@@ -5141,6 +5141,7 @@ html[data-theme="dark-originos"] .nav-item.active {
   display: flex;
   flex-direction: column;
   width: min(410px, 100%);
+  outline: none;
   height: 100%;
   height: 100dvh;
   height: var(--app-visible-height, 100dvh);

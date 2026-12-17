@@ -9,27 +9,45 @@
 import React, { useEffect, useRef } from "react";
 import { Keyboard, X } from "lucide-react";
 import { SHORTCUTS } from "../utils/shortcuts.mjs";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import { tr, useLanguage } from "../i18n";
 
 export default function ShortcutsSheet({ open, onClose }) {
   useLanguage();
   const closeRef = useRef(null);
+  const openerRef = useRef(null);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || "");
+
+  // 1.90.0 — focus starts on Close, Tab stays in the sheet, and closing gives
+  // focus back to the button or shortcut that opened it.
+  useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => closeRef.current?.focus(), 30);
+    return () => {
+      clearTimeout(timer);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => { try { opener.focus(); } catch (_) {} }, 0);
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
+      if (event.key === "Tab") {
+        trapFocus(event, document.querySelector(".shortcuts-sheet"));
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         onClose?.();
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
-    const timer = setTimeout(() => closeRef.current?.focus(), 30);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      clearTimeout(timer);
-    };
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open, onClose]);
 
   if (!open) return null;

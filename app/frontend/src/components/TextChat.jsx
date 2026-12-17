@@ -43,6 +43,7 @@ import {
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
 import { composerClearVisible, composerEscapeAction } from "../utils/composerInput.mjs";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
 import { messageWindowStart } from "../utils/conversationSearch.mjs";
 import { buildReplyContext, buildReplyPromptContext } from "../utils/conversationReply.mjs";
@@ -1317,15 +1318,22 @@ function TextChat({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [compareState, showModelCompare, guidedOpen, showChatSettings, showExportMenu, showModelMenu, showStats, editingIndex, input, isBusy]);
 
-  // The comparison dialog owns Escape and starts with focus inside it.
   useEffect(() => {
     if (!compareState) return undefined;
     setAnswerSavedList(listSavedComparisons(null, "answers"));
   }, [compareState]);
 
+  // The comparison dialog owns Escape and Tab, starts with focus inside it,
+  // and gives focus back to the button that opened it (1.90.0).
+  const compareOpen = Boolean(compareState);
   useEffect(() => {
-    if (!compareState) return undefined;
+    if (!compareOpen) return undefined;
+    const opener = typeof document !== "undefined" ? document.activeElement : null;
     const onKeyDown = (event) => {
+      if (event.key === "Tab") {
+        trapFocus(event, document.querySelector(".chat-compare-dialog"));
+        return;
+      }
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
@@ -1336,8 +1344,11 @@ function TextChat({
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       clearTimeout(timer);
+      if (opener && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => { try { opener.focus(); } catch (_) {} }, 0);
+      }
     };
-  }, [compareState]);
+  }, [compareOpen]);
 
   useEffect(() => {
     if (!isBusy) return undefined;

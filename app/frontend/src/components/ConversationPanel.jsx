@@ -74,6 +74,7 @@ import {
   sanitizeConversationTags,
 } from "../utils/conversationTags.mjs";
 import { tr } from "../i18n";
+import { trapFocus } from "../utils/focusTrap.mjs";
 
 function formatWhen(timestamp) {
   const value = Number(timestamp) || 0;
@@ -156,10 +157,40 @@ export default function ConversationPanel({
   const renameRef = useRef(null);
   const menuRef = useRef(null);
   const importInputRef = useRef(null);
+  const panelRef = useRef(null);
+  // Captured during the first render, before React's autoFocus moves focus to
+  // the search field, so closing the drawer returns focus to the opener.
+  const restoreFocusRef = useRef(typeof document !== "undefined" ? document.activeElement : null);
   // On a phone or a short landscape screen the search field must not pull the
   // keyboard up and scroll the drawer past its title when it opens.
   const focusSearchOnOpen = typeof window !== "undefined"
     && !window.matchMedia("(max-width: 820px), (max-height: 640px)").matches;
+
+  // 1.90.0 — focus starts inside the drawer (on the search field on a wide
+  // screen, on the dialog itself on a phone so the keyboard stays closed),
+  // Tab stays inside it, and closing gives focus back to the opener.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (!focusSearchOnOpen) {
+        panel.focus();
+        return;
+      }
+      const search = panel.querySelector(".chat-conversations-search input");
+      (search || panel).focus();
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      const target = restoreFocusRef.current;
+      restoreFocusRef.current = null;
+      if (target && typeof target.focus === "function" && document.contains(target)) {
+        setTimeout(() => { try { target.focus(); } catch (_) {} }, 0);
+      }
+    };
+    // The drawer mounts once per open; focusSearchOnOpen does not change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (renamingId) {
@@ -169,13 +200,19 @@ export default function ConversationPanel({
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      if (event.key === "Tab") {
+        trapFocus(event, panelRef.current);
+        return;
+      }
       if (event.key !== "Escape") return;
       // The confirmation dialog sits above this panel and owns Escape.
       if (document.querySelector(".app-dialog")) return;
       if (importPreview) {
         setImportPreview(null);
       } else if (menuId) {
+        const trigger = panelRef.current?.querySelector('.chat-conversation-actions button[aria-expanded="true"]');
         setMenuId(null);
+        if (trigger) setTimeout(() => { try { trigger.focus(); } catch (_) {} }, 0);
       } else if (taggingId) {
         setTaggingId(null);
         setTagDraft("");
@@ -670,7 +707,7 @@ export default function ConversationPanel({
         if (event.target === event.currentTarget) onClose?.();
       }}
     >
-      <section className="chat-conversations-panel" role="dialog" aria-modal="true" aria-label={tr("Conversations")}>
+      <section ref={panelRef} tabIndex={-1} className="chat-conversations-panel" role="dialog" aria-modal="true" aria-label={tr("Conversations")}>
         <header className="chat-conversations-header">
           <div className="chat-conversations-heading">
             <span className="chat-conversations-icon"><MessageSquare size={18} /></span>

@@ -34,6 +34,7 @@ import TerminalTab from "./components/TerminalTab";
 import Gallery from "./components/Gallery";
 import CommandPalette from "./components/CommandPalette";
 import ShortcutsSheet from "./components/ShortcutsSheet";
+import { trapFocus } from "./utils/focusTrap.mjs";
 import {
   Image as ImageIcon, MessageSquare, Mic, Volume2, Clapperboard, Images, FolderDown, Music,
   Server, Terminal, PackageCheck, Puzzle, Bot, Code2, Settings as SettingsIcon, Square, Sun,
@@ -108,13 +109,30 @@ function App() {
     });
   }, []);
 
-  // Dialogs can always be dismissed with Escape and a backdrop click.
+  // Dialogs can always be dismissed with Escape and a backdrop click. Focus
+  // stays inside the dialog while it is open and returns to its opener after
+  // (1.90.0).
+  const dialogOpen = Boolean(dialog);
+  useEffect(() => {
+    if (!dialogOpen) return undefined;
+    const opener = typeof document !== "undefined" ? document.activeElement : null;
+    return () => {
+      if (opener && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => { try { opener.focus(); } catch (_) {} }, 0);
+      }
+    };
+  }, [dialogOpen]);
+
   useEffect(() => {
     if (!dialog) return;
     if (dialogRef.current) {
       try { dialogRef.current.focus(); } catch (_) {}
     }
     const onKeyDown = (event) => {
+      if (event.key === "Tab") {
+        trapFocus(event, document.querySelector(".app-dialog"));
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         closeDialog(dialog.type === "confirm" ? false : true);
