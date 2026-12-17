@@ -14,6 +14,7 @@ import {
   Activity, AlertTriangle, CheckCircle2, Clapperboard, DatabaseBackup,
   Download, LoaderCircle, PackageCheck, X,
 } from "lucide-react";
+import { trapFocus } from "../utils/focusTrap.mjs";
 
 const POLL_MS = 2000;
 const SEEN_KEY = "studio.activity.seen";
@@ -68,6 +69,9 @@ export default function ActivityCenter({ onNavigate = null }) {
   const seenRef = useRef(new Set());
   const firstLoadRef = useRef(true);
   const rootRef = useRef(null);
+  const buttonRef = useRef(null);
+  const popoverRef = useRef(null);
+  const closeRef = useRef(null);
 
   // Remember which results were already announced, so a reload does not replay
   // every alert and a second poll does not repeat one.
@@ -140,26 +144,52 @@ export default function ActivityCenter({ onNavigate = null }) {
     document.title = state.active.length > 0 ? `(${state.active.length}) ${base}` : base;
   }, [state.active.length]);
 
+  const closeActivity = useCallback((restoreFocus = true) => {
+    setOpen(false);
+    if (restoreFocus) {
+      const target = buttonRef.current;
+      if (target && typeof target.focus === "function") {
+        setTimeout(() => {
+          if (typeof document !== "undefined" && !document.contains(target)) return;
+          try { target.focus(); } catch (_) {}
+        }, 0);
+      }
+    }
+  }, []);
+
+  // 1.94.0 — focus starts on Close, Tab stays in the popover, Escape closes
+  // it and gives focus back to the Activity button.
   useEffect(() => {
     if (!open) return undefined;
+    const timer = setTimeout(() => closeRef.current?.focus(), 30);
     const onPointerDown = (event) => {
       if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
     };
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setOpen(false);
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, popoverRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeActivity(true);
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
+      clearTimeout(timer);
       document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [open]);
+  }, [open, closeActivity]);
 
-  const openTab = useCallback((tab) => {
+  const openTab = useCallback((tab, restoreFocus = false) => {
     if (tab && onNavigate) onNavigate(tab);
-    setOpen(false);
-  }, [onNavigate]);
+    if (restoreFocus) closeActivity(true);
+    else setOpen(false);
+  }, [onNavigate, closeActivity]);
 
   const dismiss = useCallback((key) => {
     setToasts((current) => current.filter((item) => item.key !== key));
@@ -170,11 +200,13 @@ export default function ActivityCenter({ onNavigate = null }) {
   return (
     <div className="activity-center" ref={rootRef}>
       <button
+        ref={buttonRef}
         type="button"
         className={`activity-btn ${running > 0 ? "busy" : ""}`}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-controls="activity-popover"
         aria-label={running > 0 ? `${running} jobs running` : "Activity"}
         title={running > 0 ? `${running} jobs running` : "Activity"}
       >
@@ -183,10 +215,10 @@ export default function ActivityCenter({ onNavigate = null }) {
       </button>
 
       {open && (
-        <div className="activity-popover" role="dialog" aria-label="Activity">
+        <div ref={popoverRef} id="activity-popover" className="activity-popover" role="dialog" aria-labelledby="activity-title">
           <div className="activity-head">
-            <strong>Activity</strong>
-            <button type="button" className="activity-close" onClick={() => setOpen(false)} aria-label="Close activity">
+            <strong id="activity-title">Activity</strong>
+            <button ref={closeRef} type="button" className="activity-close" onClick={() => closeActivity(true)} aria-label="Close activity">
               <X size={14} />
             </button>
           </div>
@@ -199,7 +231,7 @@ export default function ActivityCenter({ onNavigate = null }) {
             <>
               <div className="activity-section">Running ({running})</div>
               {state.active.map((item) => (
-                <ActivityRow key={item.id} item={item} onOpen={openTab} />
+                <ActivityRow key={item.id} item={item} onOpen={(tab) => openTab(tab, true)} />
               ))}
             </>
           )}
@@ -208,7 +240,7 @@ export default function ActivityCenter({ onNavigate = null }) {
             <>
               <div className="activity-section">Finished</div>
               {state.recent.map((item) => (
-                <ActivityRow key={`${item.id}|${item.finishedAt}`} item={item} onOpen={openTab} />
+                <ActivityRow key={`${item.id}|${item.finishedAt}`} item={item} onOpen={(tab) => openTab(tab, true)} />
               ))}
             </>
           )}
