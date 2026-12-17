@@ -34,6 +34,7 @@ import {
   toggleCoachHabit,
   updateCoachProfile,
 } from "../services/api";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import "./CoachStudio.css";
 
 const FOCUS_OPTIONS = [
@@ -164,6 +165,9 @@ function CoachStudio({ showAlert }) {
   const noticeTimer = useRef(null);
   const checkinDateRef = useRef("");
   const planInitRef = useRef(false);
+  const profileSheetRef = useRef(null);
+  const profileHeadingRef = useRef(null);
+  const profileOpenerRef = useRef(null);
 
   const flash = useCallback((message) => {
     setNotice(message);
@@ -219,6 +223,38 @@ function CoachStudio({ showAlert }) {
       minutesPerSession: data.profile.minutesPerSession || previous.minutesPerSession,
     }));
   }, [data?.profile]);
+
+  // 1.94.0 — focus starts on the profile title, Tab stays in the sheet,
+  // Escape closes it and focus returns to the Edit profile button.
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    profileOpenerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => profileHeadingRef.current?.focus(), 30);
+    const onKeyDown = (event) => {
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, profileSheetRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKeyDown, true);
+      const opener = profileOpenerRef.current;
+      profileOpenerRef.current = null;
+      if (opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => {
+          if (document.querySelector(".app-dialog")) return;
+          try { opener.focus(); } catch (_) {}
+        }, 0);
+      }
+    };
+  }, [profileOpen]);
 
   useEffect(() => {
     const today = data?.stats?.today;
@@ -1031,8 +1067,8 @@ function CoachStudio({ showAlert }) {
 
       {profileOpen && profileDraft && (
         <div className="coach-sheet-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setProfileOpen(false); }}>
-          <div className="coach-sheet" role="dialog" aria-modal="true" aria-label="Coach profile">
-            <h2><User size={17} /> {tr("Your profile")}</h2>
+          <div ref={profileSheetRef} className="coach-sheet" role="dialog" aria-modal="true" aria-labelledby="coach-profile-title">
+            <h2 ref={profileHeadingRef} tabIndex={-1} id="coach-profile-title"><User size={17} /> {tr("Your profile")}</h2>
             <div className="coach-sheet-grid">
               <label className="coach-field">
                 <span className="coach-label">Name</span>

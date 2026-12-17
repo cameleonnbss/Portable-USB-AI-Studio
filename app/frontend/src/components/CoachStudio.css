@@ -1182,6 +1182,8 @@ textarea.coach-input {
   gap: 8px;
 }
 
+.coach-sheet h2:focus { outline: none; }
+
 .coach-sheet-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
