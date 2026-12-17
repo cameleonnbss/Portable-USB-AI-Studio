@@ -217,7 +217,7 @@ html[data-theme="dark-cyberpunk"] {
   --md-sys-color-outline-variant: #ff007f;
   --border-color: rgba(0, 240, 255, 0.2);
   --border-color-muted: rgba(255, 0, 127, 0.15);
-  --md-sys-color-error: #ff3333;
+  --md-sys-color-error: #ff4d4d;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #00ff66;
   --md-sys-color-on-success: #0d0714;
@@ -274,7 +274,7 @@ html[data-theme="dark-dracula"] {
   --md-sys-color-surface: rgba(33, 34, 44, 0.7);
   --md-sys-color-on-surface: #f8f8f2;
   --md-sys-color-surface-variant: rgba(40, 42, 54, 0.6);
-  --md-sys-color-on-surface-variant: #8b97bd;
+  --md-sys-color-on-surface-variant: #aab5d8;
   --md-sys-color-outline: #ff79c6;
   --md-sys-color-outline-variant: #8b97bd;
   --border-color: rgba(189, 147, 249, 0.18);
@@ -310,7 +310,7 @@ html[data-theme="dark-oled"] {
   --md-sys-color-outline-variant: #808080;
   --border-color: rgba(255, 255, 255, 0.15);
   --border-color-muted: rgba(255, 255, 255, 0.08);
-  --md-sys-color-error: #ef4444;
+  --md-sys-color-error: #f56565;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #10b981;
   --md-sys-color-on-success: #ffffff;
@@ -1299,6 +1299,12 @@ body {
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent),
     0 8px 20px color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+}
+
+/* 1.91.0 — in dark themes the avatar uses dark text, so both gradient stops
+   stay bright (mixed with the light text color) for at least 4.5:1. */
+html[data-theme^="dark"] .chat-avatar.ai {
+  background: linear-gradient(135deg, var(--md-sys-color-primary), color-mix(in srgb, var(--md-sys-color-primary) 78%, var(--md-sys-color-on-background)));
 }
 
 .chat-avatar.user {

@@ -99,20 +99,27 @@ test("every dark theme keeps 4.5:1 on text, muted text, primary and error colors
     const container = mix(onBackground, background, 0.03);
     const high = mix(onBackground, background, 0.05);
     const menu = mix(high, container, 0.88);
+    const onPrimary = parseColor(vars["--md-sys-color-on-primary"]);
+    const error = parseColor(vars["--md-sys-color-error"]);
+    const healthChip = mix(error, variant, 0.11);
+    const avatarEnd = mix(primary, onBackground, 0.78);
     const checks = [
       ["on-background on background", parseColor(vars["--md-sys-color-on-background"]), background],
       ["on-surface on surface", parseColor(vars["--md-sys-color-on-surface"]), surface],
       ["on-surface-variant on surface variant", parseColor(vars["--md-sys-color-on-surface-variant"]), variant],
       ["on-surface-variant on container", parseColor(vars["--md-sys-color-on-surface-variant"]), container],
+      ["on-surface-variant on menu", parseColor(vars["--md-sys-color-on-surface-variant"]), menu],
       ["outline on background", parseColor(vars["--md-sys-color-outline"]), background],
       ["outline on container", parseColor(vars["--md-sys-color-outline"]), container],
       ["outline-variant on surface variant", parseColor(vars["--md-sys-color-outline-variant"]), variant],
       ["primary on surface", primary, surface],
       ["primary on container", primary, container],
-      ["on-primary on primary", parseColor(vars["--md-sys-color-on-primary"]), primary],
-      ["error on background", parseColor(vars["--md-sys-color-error"]), background],
-      ["error on container", parseColor(vars["--md-sys-color-error"]), container],
-      ["error on menu", parseColor(vars["--md-sys-color-error"]), menu],
+      ["on-primary on primary", onPrimary, primary],
+      ["on-primary on avatar gradient end", onPrimary, avatarEnd],
+      ["error on background", error, background],
+      ["error on container", error, container],
+      ["error on health chip", error, healthChip],
+      ["error on menu", error, menu],
       ["success on background", parseColor(vars["--md-sys-color-success"]), background],
     ];
     for (const [label, foreground, behind] of checks) {
@@ -132,6 +139,7 @@ test("dark themes use a dark color scheme and define solid surface containers", 
   assert.match(darkBlock, /--md-sys-color-surface-container:\s*color-mix\(in srgb, var\(--md-sys-color-on-background\) 3%, var\(--md-sys-color-background\)\);/);
   assert.match(darkBlock, /--md-sys-color-surface-container-high:\s*color-mix\(in srgb, var\(--md-sys-color-on-background\) 5%, var\(--md-sys-color-background\)\);/);
   assert.match(css, /:root\s*\{[\s\S]*?color-scheme:\s*light;/);
+  assert.match(css, /html\[data-theme\^="dark"\] \.chat-avatar\.ai\s*\{[\s\S]*?color-mix\(in srgb, var\(--md-sys-color-primary\) 78%, var\(--md-sys-color-on-background\)\)/);
 });
 
 test("every Material color token used by the CSS is defined", () => {
