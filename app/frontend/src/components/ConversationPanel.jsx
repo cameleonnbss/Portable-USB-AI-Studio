@@ -35,7 +35,13 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { searchConversations as searchConversationsLocally } from "../utils/conversationSearch.mjs";
+import {
+  filterSearchResults,
+  normalizeSearchResultRole,
+  normalizeSearchResultType,
+  normalizeSearchText,
+  searchConversations as searchConversationsLocally,
+} from "../utils/conversationSearch.mjs";
 import { CONVERSATION_IMPORT_LIMIT_BYTES, parseConversationMarkdown } from "../utils/conversationImport.mjs";
 import {
   applyImportInstruction,
@@ -145,6 +151,8 @@ export default function ConversationPanel({
     try { return normalizeConversationSort(localStorage.getItem("chat.sortBy")); } catch (_) { return "date"; }
   });
   const [modelFilter, setModelFilter] = useState("");
+  const [searchType, setSearchType] = useState("all");
+  const [searchSource, setSearchSource] = useState("all");
   const renameRef = useRef(null);
   const menuRef = useRef(null);
   const importInputRef = useRef(null);
@@ -209,6 +217,7 @@ export default function ConversationPanel({
             timestamp: item.conversation.timestamp || 0,
             pinned: item.conversation.pinned === true,
             archived: item.conversation.archived === true,
+            titleMatch: item.titleMatch === true,
             messageIndex: item.passage?.messageIndex ?? 0,
             role: item.passage?.role || "",
             before: item.passage?.prefix || "",
@@ -243,24 +252,27 @@ export default function ConversationPanel({
       }));
     }
     if (!remoteResults) return [];
+    const needle = normalizeSearchText(clean);
     return remoteResults.map((result) => {
       const local = conversations.find((conversation) => conversation.id === result.id);
+      const hasPassage = Boolean(result.role || result.match || result.before || result.after);
       return {
         id: result.id,
         title: result.title,
         timestamp: result.timestamp,
         pinned: result.pinned === true,
         archived: result.archived === true,
+        titleMatch: result.titleMatch === true || normalizeSearchText(result.title || "").includes(needle),
         model: local?.model || result.model || "",
         sizeBytes: conversationSizeBytes(local || result),
         count: local && Array.isArray(local.messages) ? local.messages.length : null,
         tags: sanitizeConversationTags(local?.tags),
-        passage: {
+        passage: hasPassage ? {
           role: result.role,
           prefix: result.before,
           match: result.match,
           suffix: result.after,
-        },
+        } : null,
         messageIndex: result.messageIndex,
       };
     });
@@ -271,7 +283,10 @@ export default function ConversationPanel({
   useEffect(() => {
     if (modelFilter && !availableModels.includes(modelFilter)) setModelFilter("");
   }, [availableModels, modelFilter]);
-  const modelRows = filterConversationRows(rows, modelFilter);
+  const queryActive = Boolean(query.trim());
+  const searchFiltersActive = queryActive && (searchType !== "all" || searchSource !== "all");
+  const searchRows = queryActive ? filterSearchResults(rows, { type: searchType, role: searchSource }) : rows;
+  const modelRows = filterConversationRows(searchRows, modelFilter);
   const sortedRows = sortConversationRows(modelRows, sortBy);
   const visibleRows = filterConversationsByTag(sortedRows, tagFilter);
   const activeRows = visibleRows.filter((row) => !row.archived);
@@ -789,6 +804,44 @@ export default function ConversationPanel({
           {searching && <LoaderCircle size={13} className="progress-spinner" />}
         </label>
 
+        {queryActive && (
+          <div className="chat-conversations-search-filters" role="group" aria-label={tr("Filter search results")}>
+            <label className="chat-conversations-search-filter">
+              <span>{tr("Type")}</span>
+              <select
+                value={searchType}
+                onChange={(event) => setSearchType(normalizeSearchResultType(event.target.value))}
+                aria-label={tr("Filter results by type")}
+              >
+                <option value="all">{tr("All types")}</option>
+                <option value="title">{tr("Titles")}</option>
+                <option value="message">{tr("Messages")}</option>
+              </select>
+            </label>
+            <label className="chat-conversations-search-filter">
+              <span>{tr("Source")}</span>
+              <select
+                value={searchSource}
+                onChange={(event) => setSearchSource(normalizeSearchResultRole(event.target.value))}
+                aria-label={tr("Filter results by source")}
+              >
+                <option value="all">{tr("All sources")}</option>
+                <option value="user">{tr("Your messages")}</option>
+                <option value="assistant">{tr("Assistant replies")}</option>
+              </select>
+            </label>
+            {searchFiltersActive && (
+              <button
+                type="button"
+                className="chat-conversations-search-reset"
+                onClick={() => { setSearchType("all"); setSearchSource("all"); }}
+              >
+                {tr("Reset filters")}
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="chat-conversations-controls">
           <label className="chat-conversations-sort">
             <ArrowUpDown size={13} />
@@ -854,6 +907,19 @@ export default function ConversationPanel({
               <span>{tr("Start a new conversation to see it here.")}</span>
               <button type="button" className="m3-btn m3-btn-filled" onClick={onNew} disabled={busy}>
                 <Plus size={14} /> {tr("New conversation")}
+              </button>
+            </div>
+          ) : searchFiltersActive && visibleRows.length === 0 ? (
+            <div className="chat-conversations-empty">
+              <Search size={24} />
+              <b>{tr("No result with these filters")}</b>
+              <span>{tr("Choose another type or source, or reset the filters.")}</span>
+              <button
+                type="button"
+                className="m3-btn m3-btn-outlined"
+                onClick={() => { setSearchType("all"); setSearchSource("all"); }}
+              >
+                {tr("Reset filters")}
               </button>
             </div>
           ) : (modelFilter || tagFilter) && visibleRows.length === 0 ? (

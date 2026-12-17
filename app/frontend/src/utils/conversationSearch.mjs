@@ -8,11 +8,44 @@
  * and highlight the passage instead of only the conversation title.
  */
 
+export const SEARCH_RESULT_TYPES = Object.freeze(["all", "title", "message"]);
+export const SEARCH_RESULT_ROLES = Object.freeze(["all", "user", "assistant"]);
+
 export function normalizeSearchText(value) {
   return String(value ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u030f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g, "")
     .toLowerCase();
+}
+
+export function normalizeSearchResultType(value) {
+  const key = String(value || "").toLowerCase();
+  return SEARCH_RESULT_TYPES.includes(key) ? key : "all";
+}
+
+export function normalizeSearchResultRole(value) {
+  const key = String(value || "").toLowerCase();
+  return SEARCH_RESULT_ROLES.includes(key) ? key : "all";
+}
+
+/**
+ * Keep search rows by match type (title or message) and by source (author of
+ * the matched message). Rows without a passage only match the title filter.
+ */
+export function filterSearchResults(rows, { type = "all", role = "all" } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const kind = normalizeSearchResultType(type);
+  const source = normalizeSearchResultRole(role);
+  return list.filter((row) => {
+    const passage = row?.passage || null;
+    if (kind === "title" && row?.titleMatch !== true) return false;
+    if (kind === "message" && !passage) return false;
+    if (source !== "all") {
+      if (!passage) return false;
+      if (String(passage.role || "").toLowerCase() !== source) return false;
+    }
+    return true;
+  });
 }
 
 /** The first message to render so a search hit is inside the window. */
