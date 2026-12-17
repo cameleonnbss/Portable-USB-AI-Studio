@@ -44,6 +44,7 @@ import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } fr
 import { copyText } from "../utils/clipboard.mjs";
 import { composerClearVisible, composerEscapeAction } from "../utils/composerInput.mjs";
 import { trapFocus } from "../utils/focusTrap.mjs";
+import { focusMenuItem, handleMenuNavigation, menuOpenIndex } from "../utils/menuKeys.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
 import { messageWindowStart } from "../utils/conversationSearch.mjs";
 import { buildReplyContext, buildReplyPromptContext } from "../utils/conversationReply.mjs";
@@ -352,6 +353,9 @@ function TextChat({
   const [guidedOpen, setGuidedOpen] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef(null);
+  const exportTriggerRef = useRef(null);
+  const exportMenuListRef = useRef(null);
+  const exportFocusKeyRef = useRef("ArrowDown");
   const [showStats, setShowStats] = useState(false);
   const statsRef = useRef(null);
   useEffect(() => {
@@ -421,6 +425,22 @@ function TextChat({
 
   const [showModelMenu, setShowModelMenu] = useState(false);
   const modelMenuRef = useRef(null);
+  const modelTriggerRef = useRef(null);
+  const modelMenuListRef = useRef(null);
+  const modelFocusKeyRef = useRef("ArrowDown");
+
+  // 1.91.0 — opening the model menu moves focus on the chosen model (or the
+  // first one); ArrowUp opens on the last model.
+  useEffect(() => {
+    if (!showModelMenu) return undefined;
+    const timer = setTimeout(() => {
+      const menu = modelMenuListRef.current;
+      if (!menu) return;
+      focusMenuItem(menu, menuOpenIndex(menu, modelFocusKeyRef.current));
+      modelFocusKeyRef.current = "ArrowDown";
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [showModelMenu]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -1163,12 +1183,22 @@ function TextChat({
   }, [activeConversationId, conversations, messages, selectedModel, cloudActive, cloud.model]);
 
   useEffect(() => {
-    if (!showExportMenu) return;
+    if (!showExportMenu) return undefined;
     const closeOnOutsideClick = (event) => {
       if (!exportMenuRef.current?.contains(event.target)) setShowExportMenu(false);
     };
     document.addEventListener("mousedown", closeOnOutsideClick);
-    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+    // 1.91.0 — the keyboard enters the export menu on its first item.
+    const timer = setTimeout(() => {
+      const menu = exportMenuListRef.current;
+      if (!menu) return;
+      focusMenuItem(menu, menuOpenIndex(menu, exportFocusKeyRef.current));
+      exportFocusKeyRef.current = "ArrowDown";
+    }, 0);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      clearTimeout(timer);
+    };
   }, [showExportMenu]);
 
   const refresh = useCallback(async () => {
@@ -2730,10 +2760,23 @@ function TextChat({
 
             <div ref={modelMenuRef} className="chat-model-picker">
               <button
-                onClick={() => !isBusy && setShowModelMenu(!showModelMenu)}
+                ref={modelTriggerRef}
+                onClick={() => {
+                  if (isBusy) return;
+                  modelFocusKeyRef.current = "ArrowDown";
+                  setShowModelMenu(!showModelMenu);
+                }}
+                onKeyDown={(event) => {
+                  if (isBusy || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+                  event.preventDefault();
+                  modelFocusKeyRef.current = event.key;
+                  setShowModelMenu(true);
+                }}
                 className={`chat-model-select-trigger ${showModelMenu ? "active" : ""}`}
                 disabled={isBusy}
                 title="Select GGUF Model"
+                aria-haspopup="menu"
+                aria-expanded={showModelMenu}
               >
                 <span className="chat-model-select-label">
                   {cloudActive
@@ -2748,8 +2791,26 @@ function TextChat({
               </button>
 
               {showModelMenu && (
-                <div className="chat-model-dropdown-menu">
+                <div
+                  className="chat-model-dropdown-menu"
+                  role="menu"
+                  aria-label="Select GGUF Model"
+                  ref={modelMenuListRef}
+                  onKeyDown={(event) => {
+                    const menu = event.currentTarget;
+                    handleMenuNavigation(event, menu, {
+                      onClose: () => {
+                        setShowModelMenu(false);
+                        modelFocusKeyRef.current = "ArrowDown";
+                      },
+                      trigger: modelTriggerRef.current,
+                    });
+                  }}
+                >
                   <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={!selectedModel}
                     className={`chat-model-dropdown-item ${!selectedModel ? "selected" : ""}`}
                     onClick={() => {
                       handleModelChange("");
@@ -2763,6 +2824,9 @@ function TextChat({
                     const isSelected = m.filename === selectedModel;
                     return (
                       <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
                         key={m.filename}
                         className={`chat-model-dropdown-item ${isSelected ? "selected" : ""} ${isActive ? "active" : ""}`}
                         onClick={() => {
@@ -2912,9 +2976,19 @@ function TextChat({
 
             <div className="chat-export-wrap" ref={exportMenuRef}>
               <button
+                ref={exportTriggerRef}
                 className="m3-btn m3-btn-outlined chat-export-btn"
                 style={{ height: "32px", padding: "0 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)" }}
-                onClick={() => setShowExportMenu((value) => !value)}
+                onClick={() => {
+                  exportFocusKeyRef.current = "ArrowDown";
+                  setShowExportMenu((value) => !value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                  event.preventDefault();
+                  exportFocusKeyRef.current = event.key;
+                  setShowExportMenu(true);
+                }}
                 disabled={messages.length === 0 || isBusy}
                 aria-haspopup="menu"
                 aria-expanded={showExportMenu}
@@ -2926,7 +3000,22 @@ function TextChat({
                 <ChevronDown size={12} />
               </button>
               {showExportMenu && (
-                <div className="chat-export-menu" role="menu">
+                <div
+                  className="chat-export-menu"
+                  role="menu"
+                  aria-label={tr("Export this conversation")}
+                  ref={exportMenuListRef}
+                  onKeyDown={(event) => {
+                    const menu = event.currentTarget;
+                    handleMenuNavigation(event, menu, {
+                      onClose: () => {
+                        setShowExportMenu(false);
+                        exportFocusKeyRef.current = "ArrowDown";
+                      },
+                      trigger: exportTriggerRef.current,
+                    });
+                  }}
+                >
                   <button
                     type="button"
                     role="menuitem"

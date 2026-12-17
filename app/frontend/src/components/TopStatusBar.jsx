@@ -9,6 +9,7 @@ import { Square, RefreshCw, Sun, Moon, Palette, Check, PanelLeftClose, PanelLeft
 import { THEMES } from "../themes";
 import { tr, useLanguage } from "../i18n";
 import ActivityCenter from "./ActivityCenter";
+import { focusMenuItem, handleMenuNavigation, menuOpenIndex } from "../utils/menuKeys.mjs";
 
 const truncateModelName = (name) => {
   if (!name || typeof name !== "string") return "";
@@ -46,6 +47,22 @@ function TopStatusBar({
   useLanguage();
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const menuRef = useRef(null);
+  const themeTriggerRef = useRef(null);
+  const themeMenuListRef = useRef(null);
+  const themeFocusKeyRef = useRef("ArrowDown");
+
+  // 1.91.0 — opening the theme menu moves focus on the active theme (or the
+  // first one); ArrowUp opens on the last theme.
+  useEffect(() => {
+    if (!showThemeMenu) return undefined;
+    const timer = setTimeout(() => {
+      const menu = themeMenuListRef.current;
+      if (!menu) return;
+      focusMenuItem(menu, menuOpenIndex(menu, themeFocusKeyRef.current));
+      themeFocusKeyRef.current = "ArrowDown";
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [showThemeMenu]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -203,22 +220,53 @@ function TopStatusBar({
 
         <div ref={menuRef} style={{ position: "relative", display: "inline-block" }}>
           <button
+            ref={themeTriggerRef}
             className={`theme-toggle-btn ${showThemeMenu ? "active" : ""}`}
-            onClick={() => setShowThemeMenu(!showThemeMenu)}
+            onClick={() => {
+              themeFocusKeyRef.current = "ArrowDown";
+              setShowThemeMenu(!showThemeMenu);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              themeFocusKeyRef.current = event.key;
+              setShowThemeMenu(true);
+            }}
             title={tr("Choose a custom color theme")}
+            aria-label={tr("Choose a custom color theme")}
+            aria-haspopup="menu"
+            aria-expanded={showThemeMenu}
             style={{ marginRight: "12px" }}
           >
             <Palette size={18} />
           </button>
           
           {showThemeMenu && (
-            <div className="theme-dropdown-menu">
-              <div className="theme-dropdown-header">{tr("Select Theme")}</div>
-              <div className="theme-dropdown-divider"></div>
+            <div
+              ref={themeMenuListRef}
+              className="theme-dropdown-menu"
+              role="menu"
+              aria-label={tr("Select Theme")}
+              onKeyDown={(event) => {
+                const menu = event.currentTarget;
+                handleMenuNavigation(event, menu, {
+                  onClose: () => {
+                    setShowThemeMenu(false);
+                    themeFocusKeyRef.current = "ArrowDown";
+                  },
+                  trigger: themeTriggerRef.current,
+                });
+              }}
+            >
+              <div className="theme-dropdown-header" aria-hidden="true">{tr("Select Theme")}</div>
+              <div className="theme-dropdown-divider" aria-hidden="true"></div>
               {THEMES.map((t) => {
                 const isActive = theme === t.id;
                 return (
                   <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isActive}
                     key={t.id}
                     className={`theme-dropdown-item ${isActive ? "active" : ""}`}
                     onClick={() => {

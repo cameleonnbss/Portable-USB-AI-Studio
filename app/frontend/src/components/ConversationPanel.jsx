@@ -75,6 +75,7 @@ import {
 } from "../utils/conversationTags.mjs";
 import { tr } from "../i18n";
 import { trapFocus } from "../utils/focusTrap.mjs";
+import { focusMenuItem, handleMenuNavigation, menuOpenIndex } from "../utils/menuKeys.mjs";
 
 function formatWhen(timestamp) {
   const value = Number(timestamp) || 0;
@@ -156,6 +157,7 @@ export default function ConversationPanel({
   const [searchSource, setSearchSource] = useState("all");
   const renameRef = useRef(null);
   const menuRef = useRef(null);
+  const menuFocusKeyRef = useRef("ArrowDown");
   const importInputRef = useRef(null);
   const panelRef = useRef(null);
   // Captured during the first render, before React's autoFocus moves focus to
@@ -197,6 +199,19 @@ export default function ConversationPanel({
       setTimeout(() => renameRef.current?.focus(), 0);
     }
   }, [renamingId]);
+
+  // 1.91.0 — opening the row menu moves focus inside it so arrow keys work
+  // at once. Click opens on the first item, ArrowUp on the last one.
+  useEffect(() => {
+    if (!menuId) return undefined;
+    const timer = setTimeout(() => {
+      const menu = menuRef.current?.querySelector(".chat-row-menu");
+      if (!menu) return;
+      focusMenuItem(menu, menuOpenIndex(menu, menuFocusKeyRef.current));
+      menuFocusKeyRef.current = "ArrowDown";
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [menuId]);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -551,7 +566,16 @@ export default function ConversationPanel({
               )}
               <button
                 type="button"
-                onClick={() => setMenuId(menuId === row.id ? null : row.id)}
+                onClick={() => {
+                  menuFocusKeyRef.current = "ArrowDown";
+                  setMenuId(menuId === row.id ? null : row.id);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                  event.preventDefault();
+                  menuFocusKeyRef.current = event.key;
+                  setMenuId(row.id);
+                }}
                 disabled={busy}
                 aria-label={`${tr("Actions for")} ${row.title}`}
                 title={tr("Actions")}
@@ -562,7 +586,21 @@ export default function ConversationPanel({
                 <MoreHorizontal size={15} />
               </button>
               {menuId === row.id && (
-                <div className="chat-row-menu" role="menu">
+                <div
+                  className="chat-row-menu"
+                  role="menu"
+                  aria-label={`${tr("Actions for")} ${row.title}`}
+                  onKeyDown={(event) => {
+                    const menu = event.currentTarget;
+                    handleMenuNavigation(event, menu, {
+                      onClose: () => {
+                        setMenuId(null);
+                        menuFocusKeyRef.current = "ArrowDown";
+                      },
+                      trigger: menu.parentElement?.querySelector('button[aria-haspopup="menu"]'),
+                    });
+                  }}
+                >
                   <button type="button" role="menuitem" onClick={() => startRename(row)}>
                     <Pencil size={13} /> {tr("Rename")}
                   </button>

@@ -1,0 +1,46 @@
+/*
+ * Uncensored AI Studio — portable local AI studio
+ * Copyright (c) 2026 camzzz
+ * Licensed under the MIT License — see the LICENSE file for details.
+ *
+ * 1.91.0 UI polish: keyboard navigation in menus, contrast of the dark
+ * themes, and an easier export/import flow.
+ */
+
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const root = path.resolve(__dirname, "..", "..");
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), "utf8");
+
+test("conversation row menu, export menu, model menu and theme menu take keyboard focus and arrow keys", () => {
+  const panel = read("app", "frontend", "src", "components", "ConversationPanel.jsx");
+  const chat = read("app", "frontend", "src", "components", "TextChat.jsx");
+  const top = read("app", "frontend", "src", "components", "TopStatusBar.jsx");
+
+  assert.match(panel, /import \{ focusMenuItem, handleMenuNavigation, menuOpenIndex \} from "\.\.\/utils\/menuKeys\.mjs";/);
+  assert.match(panel, /menuFocusKeyRef/);
+  assert.match(panel, /focusMenuItem\(menu, menuOpenIndex\(menu, menuFocusKeyRef\.current\)\)/);
+  assert.match(panel, /className="chat-row-menu"[\s\S]{0,80}role="menu"[\s\S]*?handleMenuNavigation\(event, menu,/);
+  assert.match(panel, /if \(event\.key !== "ArrowDown" && event\.key !== "ArrowUp"\) return;[\s\S]*?menuFocusKeyRef\.current = event\.key;[\s\S]*?setMenuId\(row\.id\);/);
+
+  assert.match(chat, /const exportTriggerRef = useRef\(null\);/);
+  assert.match(chat, /const exportMenuListRef = useRef\(null\);/);
+  assert.match(chat, /const modelTriggerRef = useRef\(null\);/);
+  assert.match(chat, /const modelMenuListRef = useRef\(null\);/);
+  assert.match(chat, /ref=\{exportTriggerRef\}[\s\S]*?aria-haspopup="menu"[\s\S]*?aria-expanded=\{showExportMenu\}/);
+  assert.match(chat, /ref=\{modelTriggerRef\}[\s\S]*?aria-haspopup="menu"[\s\S]*?aria-expanded=\{showModelMenu\}/);
+  assert.match(chat, /className="chat-export-menu"[\s\S]{0,80}role="menu"[\s\S]*?handleMenuNavigation\(event, menu,/);
+  assert.match(chat, /className="chat-model-dropdown-menu"[\s\S]{0,80}role="menu"[\s\S]*?handleMenuNavigation\(event, menu,/);
+  assert.match(chat, /role="menuitemradio"[\s\S]*?aria-checked=/);
+
+  assert.match(top, /import \{ focusMenuItem, handleMenuNavigation, menuOpenIndex \} from "\.\.\/utils\/menuKeys\.mjs";/);
+  assert.match(top, /const themeTriggerRef = useRef\(null\);/);
+  assert.match(top, /ref=\{themeTriggerRef\}[\s\S]*?aria-haspopup="menu"[\s\S]*?aria-expanded=\{showThemeMenu\}/);
+  assert.match(top, /themeMenuListRef[\s\S]{0,80}className="theme-dropdown-menu"[\s\S]{0,80}role="menu"[\s\S]*?handleMenuNavigation\(event, menu,/);
+  assert.match(top, /role="menuitemradio"[\s\S]*?aria-checked=\{isActive\}/);
+});
