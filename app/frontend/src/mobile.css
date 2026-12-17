@@ -759,6 +759,17 @@
   }
 }
 
+/* At 320 px the three header buttons and a 180 px picker do not fit: a 140 px
+ * picker keeps the whole selector, including its arrow, on screen without a
+ * horizontal scroll. */
+@media (max-width: 340px) {
+  .chat-model-picker {
+    flex: 0 0 140px;
+    width: 140px;
+    min-width: 140px;
+  }
+}
+
 /* Real phones show the drawer full width up to 640 px wide. Above that (iPad
  * mini portrait, phone landscape) the 420 px side sheet keeps the context. */
 @media (max-width: 640px) {

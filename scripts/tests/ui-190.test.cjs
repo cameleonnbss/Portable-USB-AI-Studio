@@ -33,6 +33,11 @@ test("tiny and short phones use the compact scrollable chat header", () => {
   assert.match(mobile, /@media \(max-width: 820px\) and \(max-height: 560px\) \{\s*\.text-chat-header\s*\{\s*display:\s*none !important;/);
 });
 
+test("the 320 px phone keeps the whole model selector on screen", () => {
+  const mobile = read("app", "frontend", "src", "mobile.css");
+  assert.match(mobile, /@media \(max-width: 340px\) \{\s*\.chat-model-picker\s*\{[\s\S]*?flex:\s*0 0 140px;[\s\S]*?width:\s*140px;[\s\S]*?min-width:\s*140px;/);
+});
+
 test("dialog and sheet surfaces are opaque over the theme background", () => {
   const layers = /background-color:\s*var\(--md-sys-color-background[^;]*;\s*background-image:\s*linear-gradient\(var\(--md-sys-color-surface[^;]*\)/;
   for (const parts of [
