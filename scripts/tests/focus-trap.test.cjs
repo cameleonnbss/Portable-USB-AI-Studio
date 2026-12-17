@@ -90,12 +90,30 @@ test("a dialog with no focusable control keeps focus on itself", async () => {
   assert.equal(rootEl.focused, true);
 });
 
+test("a dialog focused on itself sends Tab to its first control and Shift+Tab to its last control", async () => {
+  const { trapFocus } = await import(utilUrl);
+  const first = makeButton("first");
+  const last = makeButton("last");
+  const rootEl = makeRoot([first, last]);
+
+  const forward = { key: "Tab", shiftKey: false, prevented: false, preventDefault() { this.prevented = true; } };
+  assert.equal(trapFocus(forward, rootEl, rootEl), true);
+  assert.equal(forward.prevented, true);
+  assert.equal(first.focused, true);
+
+  first.focused = false;
+  const backward = { key: "Tab", shiftKey: true, prevented: false, preventDefault() { this.prevented = true; } };
+  assert.equal(trapFocus(backward, rootEl, rootEl), true);
+  assert.equal(backward.prevented, true);
+  assert.equal(last.focused, true);
+});
+
 test("the drawer, comparison dialogs, shortcuts sheet and app dialog all use the focus trap", () => {
   const fs = require("node:fs");
   const read = (...parts) => fs.readFileSync(path.join(root, ...parts), "utf8");
   const panel = read("app", "frontend", "src", "components", "ConversationPanel.jsx");
   assert.match(panel, /import \{ trapFocus \} from "\.\.\/utils\/focusTrap\.mjs";/);
-  assert.match(panel, /trapFocus\(event, panelRef\.current\)/);
+  assert.match(panel, /trapFocus\(event, importPreview \? importPreviewRef\.current : panelRef\.current\)/);
   assert.match(panel, /const restoreFocusRef = useRef\(typeof document !== "undefined" \? document\.activeElement : null\);/);
   assert.match(panel, /<section ref=\{panelRef\} tabIndex=\{-1\} className="chat-conversations-panel"/);
   const chat = read("app", "frontend", "src", "components", "TextChat.jsx");

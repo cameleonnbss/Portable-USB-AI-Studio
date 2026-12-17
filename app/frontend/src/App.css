@@ -7471,6 +7471,11 @@ html[data-theme="dark-originos"] .nav-item.active {
   gap: 10px;
 }
 
+/* 1.91.0 — the preview dialog takes focus itself when it opens. */
+.chat-import-preview:focus {
+  outline: none;
+}
+
 .chat-import-header > div {
   display: flex;
   align-items: center;

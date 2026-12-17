@@ -44,6 +44,13 @@ export function trapFocus(event, root, activeElement = typeof document !== "unde
   }
   const first = items[0];
   const last = items[items.length - 1];
+  // A dialog that just opened on itself (tabIndex -1): Tab enters the first
+  // control and Shift+Tab enters the last one instead of leaving the dialog.
+  if (activeElement === root) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+    return true;
+  }
   const inside = Boolean(activeElement && typeof root.contains === "function" && root.contains(activeElement));
   if (!inside) {
     event.preventDefault();

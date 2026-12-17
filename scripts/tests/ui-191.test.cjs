@@ -55,3 +55,18 @@ test("open menus are opaque and stay visible below the phone and tablet top bars
   assert.match(mobile, /@media \(min-width: 821px\) and \(max-width: 1180px\) \{[\s\S]*?\.top-status-bar\s*\{[^}]*overflow:\s*visible;/);
   assert.match(css, /\.top-status-bar\s*\{[^}]*z-index:\s*60;/);
 });
+
+test("the import preview traps focus, closes with Escape and gives focus back to the Import button", () => {
+  const panel = read("app", "frontend", "src", "components", "ConversationPanel.jsx");
+  const css = read("app", "frontend", "src", "App.css");
+  const trap = read("app", "frontend", "src", "utils", "focusTrap.mjs");
+  assert.match(panel, /const importPreviewRef = useRef\(null\);/);
+  assert.match(panel, /const importButtonRef = useRef\(null\);/);
+  assert.match(panel, /trapFocus\(event, importPreview \? importPreviewRef\.current : panelRef\.current\)/);
+  assert.match(panel, /<section ref=\{importPreviewRef\} tabIndex=\{-1\} className="chat-import-preview"/);
+  assert.match(panel, /const closeImportPreview = \(\) => \{[\s\S]*?setImportPreview\(null\);\s*setTimeout\(\(\) => \{\s*const target = importButtonRef\.current;[\s\S]*?\}, 0\);\s*\};/);
+  assert.match(panel, /if \(importPreview\) \{\s*closeImportPreview\(\);\s*\} else if \(menuId\)/);
+  assert.match(panel, /ref=\{importButtonRef\}[\s\S]*?onClick=\{\(\) => importInputRef\.current\?\.click\(\)\}/);
+  assert.match(css, /\.chat-import-preview:focus\s*\{\s*outline:\s*none;\s*\}/);
+  assert.match(trap, /if \(activeElement === root\) \{[\s\S]*?\(event\.shiftKey \? last : first\)\.focus\(\);/);
+});

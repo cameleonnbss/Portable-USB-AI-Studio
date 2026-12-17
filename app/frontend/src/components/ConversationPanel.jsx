@@ -159,6 +159,8 @@ export default function ConversationPanel({
   const menuRef = useRef(null);
   const menuFocusKeyRef = useRef("ArrowDown");
   const importInputRef = useRef(null);
+  const importButtonRef = useRef(null);
+  const importPreviewRef = useRef(null);
   const panelRef = useRef(null);
   // Captured during the first render, before React's autoFocus moves focus to
   // the search field, so closing the drawer returns focus to the opener.
@@ -167,6 +169,20 @@ export default function ConversationPanel({
   // keyboard up and scroll the drawer past its title when it opens.
   const focusSearchOnOpen = typeof window !== "undefined"
     && !window.matchMedia("(max-width: 820px), (max-height: 640px)").matches;
+  const importPreviewOpen = Boolean(importPreview);
+
+  // 1.91.0 — the import preview is a modal above the drawer. Closing it with
+  // Cancel or Escape always gives focus back to the Import button, whether the
+  // file came from the file picker or from a drag and drop.
+  const closeImportPreview = () => {
+    setImportPreview(null);
+    setTimeout(() => {
+      const target = importButtonRef.current;
+      if (target && typeof target.focus === "function" && document.contains(target)) {
+        try { target.focus(); } catch (_) {}
+      }
+    }, 0);
+  };
 
   // 1.90.0 — focus starts inside the drawer (on the search field on a wide
   // screen, on the dialog itself on a phone so the keyboard stays closed),
@@ -200,6 +216,16 @@ export default function ConversationPanel({
     }
   }, [renamingId]);
 
+  // 1.91.0 — focus starts on the import preview dialog itself, then Tab and
+  // Shift+Tab stay inside it until it closes.
+  useEffect(() => {
+    if (!importPreviewOpen) return undefined;
+    const timer = setTimeout(() => {
+      try { importPreviewRef.current?.focus(); } catch (_) {}
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [importPreviewOpen]);
+
   // 1.91.0 — opening the row menu moves focus inside it so arrow keys work
   // at once. Click opens on the first item, ArrowUp on the last one.
   useEffect(() => {
@@ -216,14 +242,14 @@ export default function ConversationPanel({
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === "Tab") {
-        trapFocus(event, panelRef.current);
+        trapFocus(event, importPreview ? importPreviewRef.current : panelRef.current);
         return;
       }
       if (event.key !== "Escape") return;
       // The confirmation dialog sits above this panel and owns Escape.
       if (document.querySelector(".app-dialog")) return;
       if (importPreview) {
-        setImportPreview(null);
+        closeImportPreview();
       } else if (menuId) {
         const trigger = panelRef.current?.querySelector('.chat-conversation-actions button[aria-expanded="true"]');
         setMenuId(null);
@@ -397,9 +423,7 @@ export default function ConversationPanel({
       : undefined);
   };
 
-  const handleImportFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const previewImportFile = async (file) => {
     if (!file) return;
     if (file.size > CONVERSATION_IMPORT_LIMIT_BYTES) {
       setImportPreview({ ok: false, error: "The file is larger than 2 MB. Choose a smaller Markdown file." });
@@ -415,6 +439,12 @@ export default function ConversationPanel({
     } catch (err) {
       setImportPreview({ ok: false, error: "The file could not be read.", detail: err.message || String(err) });
     }
+  };
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) await previewImportFile(file);
   };
 
   const confirmImport = () => {
@@ -773,6 +803,7 @@ export default function ConversationPanel({
             <Download size={14} /> {tr("Export all (.md)")}
           </button>
           <button
+            ref={importButtonRef}
             type="button"
             className="m3-btn m3-btn-outlined"
             onClick={() => importInputRef.current?.click()}
@@ -1067,16 +1098,16 @@ export default function ConversationPanel({
         <div
           className="chat-import-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setImportPreview(null);
+            if (event.target === event.currentTarget) closeImportPreview();
           }}
         >
-          <section className="chat-import-preview" role="dialog" aria-modal="true" aria-label={tr("Preview before import")}>
+          <section ref={importPreviewRef} tabIndex={-1} className="chat-import-preview" role="dialog" aria-modal="true" aria-label={tr("Preview before import")}>
             <header className="chat-import-header">
               <div>
                 <Upload size={16} />
                 <h3>{importPreview.ok ? tr("Preview before import") : tr("Import impossible")}</h3>
               </div>
-              <button type="button" onClick={() => setImportPreview(null)} aria-label={tr("Cancel")} title={tr("Cancel")}>
+              <button type="button" onClick={closeImportPreview} aria-label={tr("Cancel")} title={tr("Cancel")}>
                 <X size={16} />
               </button>
             </header>
@@ -1113,7 +1144,7 @@ export default function ConversationPanel({
                   ))}
                 </div>
                 <footer className="chat-import-actions">
-                  <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setImportPreview(null)}>{tr("Cancel")}</button>
+                  <button type="button" className="m3-btn m3-btn-outlined" onClick={closeImportPreview}>{tr("Cancel")}</button>
                   <button type="button" className="m3-btn m3-btn-filled" onClick={confirmImport}>
                     <Check size={14} /> {tr("Import the conversation")}
                   </button>
@@ -1125,7 +1156,7 @@ export default function ConversationPanel({
                   {tr(importPreview.error)}{importPreview.detail ? ` (${importPreview.detail})` : ""}
                 </div>
                 <footer className="chat-import-actions">
-                  <button type="button" className="m3-btn m3-btn-outlined" onClick={() => setImportPreview(null)}>{tr("Close")}</button>
+                  <button type="button" className="m3-btn m3-btn-outlined" onClick={closeImportPreview}>{tr("Close")}</button>
                 </footer>
               </>
             )}
