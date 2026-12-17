@@ -4,6 +4,45 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.94.0] — 2026-12-17
+
+### Keyboard access for the remaining dialogs
+
+- **Eight remaining dialogs work from the keyboard.** The getting-started
+  guide, gallery lightbox, Jarvis, guided models picker, setup wizard,
+  first-launch check, activity centre and coach profile sheet now take focus
+  when they open, keep `Tab` and `Shift+Tab` inside, close with `Escape` and
+  return focus to the button, thumbnail, nav entry or field that opened them.
+  The activity centre closes from `Escape`, its close button or a row and
+  returns focus to the Activity button; the lightbox also returns focus after
+  a backdrop click and after its **Close** button. Dialogs expose
+  their visible title and description through `aria-labelledby` /
+  `aria-describedby`; Jarvis's FAB carries `aria-haspopup`, `aria-expanded`
+  and `aria-controls`; the setup wizard moves focus to the new step title on
+  every step change. The shared focus trap now sends `Tab` / `Shift+Tab` to
+  the first / last control when focus starts on a heading with `tabIndex=-1`.
+  Chat `Escape`, stop-generation `Escape` and `Ctrl/Cmd+Shift+K` ignore open
+  dialogs, so closing Jarvis or the activity centre no longer clears the draft
+  or opens the palette. The lightbox image is capped at
+  `min(78vh, calc(100dvh - 190px))` and its overlay scrolls on short landscape
+  screens, keeping **Download** and **Close** visible at 844×390.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **312 script files
+  and 12 JSON files**. **864 tests pass** (10 more than 1.93.0: new
+  `dialog-keys-194.test.cjs`). Frontend build passes.
+- **Real WebKit keyboard and multi-size check.** Real WebKit (Safari 18.2
+  engine) at 1280×800: **62/62 keyboard checks pass** — initial focus, full
+  `Tab` / `Shift+Tab` cycles, `Escape`, return focus after keyboard and mouse
+  opening, backdrop click on the lightbox and the setup wizard, and step-title
+  focus on wizard changes — with **0 page error**; closing Jarvis leaves the
+  chat draft intact. The eight dialogs were also measured at **320×568**,
+  **390×844**, **768×1024**, **1024×768**, **844×390** landscape and
+  **1280×800** desktop: every dialog fits the viewport, **0 interactive
+  control outside the screen**, `document.scrollWidth === innerWidth`, and the
+  lightbox keeps its 600×600 image with both controls visible and returns
+  focus to the thumbnail at all six sizes. Captures (48 files):
+  `194-{slug}-{first-launch,guide,jarvis,activity,guided-models,lightbox,setup,coach}.png`
+  for the six sizes.
+
 ## [1.93.0] — 2026-12-17
 
 ### Screen-by-screen contrast audit and keyboard access for the remaining dialogs
