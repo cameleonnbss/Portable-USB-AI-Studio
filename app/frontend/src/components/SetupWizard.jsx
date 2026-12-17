@@ -8,7 +8,7 @@
 // language, the model shelf, what the agent may do, and a checklist you can
 // return to later. The first-run chat panel handles the first model or API key.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Sparkles, ArrowRight, ArrowLeft, X, Download, CheckCircle2, Circle,
   Cpu, HardDrive, ExternalLink, LoaderCircle, ShieldCheck, Rocket, Baby,
@@ -26,6 +26,7 @@ import {
   saveSetupApiKeys,
 } from "../services/api";
 import { tr, useLanguage } from "../i18n";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import "./StudioControl.css";
 
 const STEPS = ["Welcome", "Language", "Models", "Permissions", "Ready"];
@@ -65,6 +66,9 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
   const [downloaded, setDownloaded] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const modalRef = useRef(null);
+  const headingRef = useRef(null);
+  const openerRef = useRef(null);
 
   const load = async () => {
     const [payload, permissions] = await Promise.all([getSetupWizard(), getStudioPermissions()]);
@@ -93,6 +97,46 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
     })();
     return () => { cancelled = true; };
   }, [open]);
+
+  // 1.94.0 — focus starts on the step title, Tab stays in the wizard,
+  // Escape closes it and focus returns to the button that opened it.
+  useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => {
+          if (document.querySelector(".app-dialog")) return;
+          try { opener.focus(); } catch (_) {}
+        }, 0);
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = setTimeout(() => headingRef.current?.focus(), 30);
+    return () => clearTimeout(timer);
+  }, [open, step]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, modalRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose?.(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -165,17 +209,17 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
 
   return (
     <div className="sc-modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(false); }}>
-      <div className="sc-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <div ref={modalRef} className="sc-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title" aria-describedby="setup-description">
         <div className="sc-modal-head">
           <div>
-            <h2 id="setup-title">
+            <h2 ref={headingRef} tabIndex={-1} id="setup-title">
               {step === 0 && <><Baby size={20} /> {tr("Welcome to your studio")}</>}
               {step === 1 && <><Globe size={20} /> {tr("Choose your language")}</>}
               {step === 2 && <><Download size={20} /> {tr("Build your model shelf")}</>}
               {step === 3 && <><ShieldCheck size={20} /> {tr("What the agent may do")}</>}
               {step === 4 && <><Rocket size={20} /> {tr("You're all set")}</>}
             </h2>
-            <p>
+            <p id="setup-description">
               {step === 0 && tr("Everything runs on this stick. No account, no cloud, no telemetry.")}
               {step === 1 && tr("The studio proposes models and voice that speak it, and speaks it back to you.")}
               {step === 2 && tr("Chat, code, uncensored, MoE, vision, images, speech and video — download what fits.")}
@@ -188,7 +232,7 @@ export default function SetupWizard({ open = false, onClose = () => {}, showAler
           </button>
         </div>
 
-        <div className="sc-steps">
+        <div className="sc-steps" aria-hidden="true">
           {STEPS.map((label, index) => (
             <div key={label} className={`sc-step-dot ${index <= step ? "done" : ""}`} title={tr(label)} />
           ))}

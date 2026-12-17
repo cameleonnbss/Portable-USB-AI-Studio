@@ -58,6 +58,13 @@ export function trapFocus(event, root, activeElement = typeof document !== "unde
     (event.shiftKey ? last : first).focus();
     return true;
   }
+  // A dialog can start on its heading (tabIndex -1): Tab enters the first
+  // control and Shift+Tab enters the last one instead of leaving the dialog.
+  if (items.indexOf(activeElement) === -1) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+    return true;
+  }
   if (event.shiftKey && activeElement === first) {
     event.preventDefault();
     last.focus();
