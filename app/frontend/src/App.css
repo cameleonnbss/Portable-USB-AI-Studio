@@ -7045,6 +7045,8 @@ html[data-theme="dark-originos"] .nav-item.active {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   min-height: 0;
+  /* 1.92.0 — keep both columns at full height so they never overlap on phones. */
+  flex-shrink: 0;
 }
 .chat-compare-column {
   display: flex;
@@ -7123,6 +7125,8 @@ html[data-theme="dark-originos"] .nav-item.active {
   gap: 4px;
   flex: 1 1 240px;
   min-width: 0;
+  /* 1.92.0 — a long saved title stays inside the dialog, never widens it. */
+  overflow: hidden;
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--md-sys-color-on-surface-variant);
@@ -7134,7 +7138,10 @@ html[data-theme="dark-originos"] .nav-item.active {
 }
 .chat-compare-saved-pick select {
   width: 100%;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--border-color);

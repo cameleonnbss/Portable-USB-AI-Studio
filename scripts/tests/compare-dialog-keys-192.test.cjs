@@ -47,3 +47,10 @@ test("comparison answer panes show a keyboard focus ring", () => {
   const css = read("app", "frontend", "src", "App.css");
   assert.match(css, /\.chat-compare-text:focus-visible\s*\{\s*outline:\s*2px solid var\(--md-sys-color-primary\);\s*outline-offset:\s*2px;\s*\}/);
 });
+
+test("comparison dialogs keep their columns and saved picker inside small screens", () => {
+  const css = read("app", "frontend", "src", "App.css");
+  assert.match(css, /\.chat-compare-grid\s*\{[\s\S]*?flex-shrink:\s*0;[\s\S]*?\}/);
+  assert.match(css, /\.chat-compare-saved-pick\s*\{[\s\S]*?overflow:\s*hidden;[\s\S]*?\}/);
+  assert.match(css, /\.chat-compare-saved-pick select\s*\{[\s\S]*?max-width:\s*100%;[\s\S]*?overflow:\s*hidden;[\s\S]*?text-overflow:\s*ellipsis;/);
+});
