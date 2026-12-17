@@ -26,3 +26,9 @@ test("drawer filters and sort selects stack their labels above full-width values
   assert.match(css, /\.chat-conversations-sort select,\s*\.chat-conversations-model-filter select\s*\{[\s\S]*?grid-column:\s*1 \/ -1;[\s\S]*?width:\s*100%;/);
   assert.match(mobile, /@media \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.chat-conversations-search-filter,\s*\.chat-conversations-sort,\s*\.chat-conversations-model-filter\s*\{[\s\S]*?min-height:\s*46px;[\s\S]*?height:\s*auto;/);
 });
+
+test("tiny and short phones use the compact scrollable chat header", () => {
+  const mobile = read("app", "frontend", "src", "mobile.css");
+  assert.match(mobile, /@media \(max-height: 520px\) and \(max-width: 950px\), \(max-width: 360px\), \(max-width: 820px\) and \(max-height: 680px\) \{[\s\S]*?\.text-chat-header\s*\{[\s\S]*?flex-wrap:\s*nowrap !important;[\s\S]*?overflow-x:\s*auto;/);
+  assert.match(mobile, /@media \(max-width: 820px\) and \(max-height: 560px\) \{\s*\.text-chat-header\s*\{\s*display:\s*none !important;/);
+});
