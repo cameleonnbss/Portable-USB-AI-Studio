@@ -1337,7 +1337,7 @@ function TextChat({
       if (!isMod || event.altKey || event.shiftKey || String(event.key || "").toLowerCase() !== "k") return;
       const layout = document.querySelector(".text-chat-layout");
       if (!layout || layout.offsetWidth === 0 || layout.offsetHeight === 0) return;
-      if (document.querySelector(".app-dialog, .guide-panel")) return;
+      if (document.querySelector(".app-dialog, .guide-panel, .jw-panel, .activity-popover, .guided-models, .first-launch-panel, .sc-modal, .coach-sheet, .gallery-lightbox")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       openConversationSearch();
@@ -1349,7 +1349,7 @@ function TextChat({
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel")) return;
+      if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel, .jw-panel, .activity-popover, .guided-models, .first-launch-panel, .sc-modal, .coach-sheet, .gallery-lightbox")) return;
       let closed = false;
       if (compareState) { setCompareState(null); closed = true; }
       else if (showModelCompare) { setShowModelCompare(false); closed = true; }
@@ -1412,7 +1412,7 @@ function TextChat({
     const onKeyDown = (event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       // A dialog or the conversation list owns Escape while it is open.
-      if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel")) return;
+      if (document.querySelector(".app-dialog, .guide-panel, .chat-conversations-panel, .jw-panel, .activity-popover, .guided-models, .first-launch-panel, .sc-modal, .coach-sheet, .gallery-lightbox")) return;
       if (!abortControllerRef.current) return;
       event.preventDefault();
       handleStopGeneration();
