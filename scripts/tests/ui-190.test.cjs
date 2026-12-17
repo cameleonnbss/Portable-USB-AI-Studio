@@ -51,3 +51,8 @@ test("dialog and sheet surfaces are opaque over the theme background", () => {
   assert.match(control, /\.sc-modal\s*\{[\s\S]*?background-color:\s*var\(--md-sys-color-background\);\s*background-image:/);
   assert.match(control, /\.jw-panel\s*\{[\s\S]*?background-color:\s*var\(--md-sys-color-background\);\s*background-image:/);
 });
+
+test("Escape in the drawer search clears the text before closing the drawer", () => {
+  const panel = read("app", "frontend", "src", "components", "ConversationPanel.jsx");
+  assert.match(panel, /onKeyDown=\{\(event\) => \{\s*\/\/ 1\.90\.0[\s\S]*?if \(event\.key !== "Escape" \|\| !query\) return;\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setQuery\(""\);\s*\}\}/);
+});

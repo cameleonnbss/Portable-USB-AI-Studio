@@ -838,6 +838,14 @@ export default function ConversationPanel({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // 1.90.0 — Escape clears the search text first; a second Escape
+              // closes the drawer through the panel handler.
+              if (event.key !== "Escape" || !query) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery("");
+            }}
             placeholder={tr("Search every message, without accents")}
             aria-label={tr("Search every message of this profile")}
             autoFocus={focusSearchOnOpen}
