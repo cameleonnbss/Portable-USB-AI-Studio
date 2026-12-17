@@ -7,9 +7,10 @@
 // First-run guide. It shows once per browser profile, then stays available
 // from the Help link. It follows the interface language: French or English.
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Usb, Play, Download, MessageSquare, X, ArrowRight } from "lucide-react";
 import { useLanguage } from "../i18n";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import "./GettingStartedGuide.css";
 
 const STEPS_FR = [
@@ -127,14 +128,44 @@ export default function GettingStartedGuide({ open = false, onClose = () => {}, 
   const language = useLanguage();
   const french = language === "fr";
   const copy = french ? COPY.fr : COPY.en;
+  const panelRef = useRef(null);
+  const closeRef = useRef(null);
+  const openerRef = useRef(null);
+
+  // 1.94.0 — focus starts on Close, Tab stays in the guide, Escape closes it
+  // and focus returns to the Help link or shortcut that opened it.
+  useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => closeRef.current?.focus(), 30);
+    return () => {
+      clearTimeout(timer);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => {
+          if (document.querySelector(".app-dialog")) return;
+          try { opener.focus(); } catch (_) {}
+        }, 0);
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, panelRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose?.();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open, onClose]);
 
   if (!open) return null;
@@ -142,18 +173,20 @@ export default function GettingStartedGuide({ open = false, onClose = () => {}, 
   return (
     <div className="guide-backdrop" role="presentation">
       <div
+        ref={panelRef}
         className="guide-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="getting-started-title"
+        aria-describedby="getting-started-intro"
       >
         <div className="guide-header">
           <div>
             <div className="guide-eyebrow">{copy.eyebrow}</div>
             <h2 className="guide-title" id="getting-started-title">{copy.title}</h2>
-            <p className="guide-intro">{copy.intro}</p>
+            <p className="guide-intro" id="getting-started-intro">{copy.intro}</p>
           </div>
-          <button className="guide-close" type="button" onClick={onClose} aria-label={copy.close}>
+          <button ref={closeRef} className="guide-close" type="button" onClick={onClose} aria-label={copy.close}>
             <X size={22} />
           </button>
         </div>
