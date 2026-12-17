@@ -652,6 +652,7 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
 
 /* The gallery lightbox sits on a black overlay in every theme, so its buttons
    use a white-on-alpha pair instead of the theme surfaces. */
+.gallery-lightbox:focus { outline: none; }
 .lightbox-btn {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.28);

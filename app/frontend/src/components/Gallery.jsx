@@ -8,6 +8,7 @@ import React, { memo, useState, useEffect, useCallback, useRef } from "react";
 import { Images, RefreshCw, Trash2, Search, X, Download, LoaderCircle, ImageOff } from "lucide-react";
 import { listGeneratedOutputs, deleteGeneratedOutputs, saveOutputThumbnail } from "../services/api";
 import { makeThumbnailDataUrl } from "../utils/thumbnail";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import { tr, useLanguage } from "../i18n";
 
 // The grid renders in pages, so a folder with 800 images does not create 800
@@ -82,11 +83,11 @@ function LazyImage({ item, onOpen }) {
           loading="lazy"
           decoding="async"
           className={`gallery-thumb-img ${loaded ? "loaded" : ""}`}
-          onClick={onOpen}
+          onClick={(event) => onOpen(event.currentTarget)}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
-              onOpen();
+              onOpen(event.currentTarget);
             }
           }}
           onLoad={handleLoad}
@@ -113,6 +114,9 @@ function Gallery({ showAlert = async () => {} }) {
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const sentinelRef = useRef(null);
+  const lightboxRef = useRef(null);
+  const lightboxCloseRef = useRef(null);
+  const lightboxOpenerRef = useRef(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -136,15 +140,45 @@ function Gallery({ showAlert = async () => {} }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  // Escape closes the full-size preview.
+  const openLightbox = useCallback((item, opener) => {
+    lightboxOpenerRef.current = opener || (typeof document !== "undefined" ? document.activeElement : null);
+    setLightbox(item);
+  }, []);
+
+  const closeLightbox = useCallback(() => {
+    setLightbox(null);
+    const opener = lightboxOpenerRef.current;
+    lightboxOpenerRef.current = null;
+    if (opener && typeof opener.focus === "function" && document.contains(opener)) {
+      setTimeout(() => {
+        if (document.querySelector(".app-dialog")) return;
+        try { opener.focus(); } catch (_) {}
+      }, 0);
+    }
+  }, []);
+
+  // 1.94.0 — focus starts on Close, Tab stays in the preview, Escape closes
+  // it and focus returns to the thumbnail that opened it.
   useEffect(() => {
-    if (!lightbox) return;
+    if (!lightbox) return undefined;
+    const timer = setTimeout(() => lightboxCloseRef.current?.focus(), 30);
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setLightbox(null);
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, lightboxRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeLightbox();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightbox]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [lightbox, closeLightbox]);
 
   const models = [...new Set(items.map((i) => i.model || "unknown").filter(Boolean))].sort();
   const filtered = items.filter((i) => {
@@ -274,7 +308,7 @@ function Gallery({ showAlert = async () => {} }) {
                 const isSel = selected.has(item.url);
                 return (
                   <div key={item.url} className={`gallery-card ${isSel ? "selected" : ""}`}>
-                    <LazyImage item={item} onOpen={() => setLightbox(item)} />
+                    <LazyImage item={item} onOpen={(opener) => openLightbox(item, opener)} />
                     <label className="gallery-check">
                       <input type="checkbox" checked={isSel} onChange={() => toggleSelect(item.url)} style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }} />
                     </label>
@@ -309,18 +343,21 @@ function Gallery({ showAlert = async () => {} }) {
 
       {lightbox && (
         <div
-          onClick={() => setLightbox(null)}
+          ref={lightboxRef}
+          className="gallery-lightbox"
+          tabIndex={-1}
+          onClick={closeLightbox}
           role="dialog"
           aria-modal="true"
           aria-label="Image preview"
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, padding: 24 }}
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, padding: 24, overflowY: "auto", overscrollBehavior: "contain" }}
         >
           {/* Stops clicks inside the preview from closing it (download / text selection). */}
           <div
             onClick={(event) => event.stopPropagation()}
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: "92%" }}
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: "92%", margin: "auto" }}
           >
-            <img src={lightbox.url} alt={lightbox.prompt || "generated image"} decoding="async" style={{ maxWidth: "100%", maxHeight: "78vh", borderRadius: 10, objectFit: "contain" }} />
+            <img src={lightbox.url} alt={lightbox.prompt || "generated image"} decoding="async" style={{ maxWidth: "100%", maxHeight: "min(78vh, calc(100dvh - 190px))", borderRadius: 10, objectFit: "contain" }} />
             <div style={{ maxWidth: 640, color: "#ccc", fontSize: 13, textAlign: "center" }}>{lightbox.prompt || "—"}</div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "center", fontSize: 12, color: "#999" }}>
               {lightbox.model && <span>Model: {lightbox.model}</span>}
@@ -329,7 +366,7 @@ function Gallery({ showAlert = async () => {} }) {
               <a className="m3-btn m3-btn-outlined lightbox-btn" href={lightbox.url} download style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12, textDecoration: "none" }}>
                 <Download size={13} /> Download
               </a>
-              <button className="m3-btn m3-btn-outlined" onClick={() => setLightbox(null)} style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
+              <button ref={lightboxCloseRef} className="m3-btn m3-btn-outlined" onClick={closeLightbox} style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
                 <X size={13} /> Close
               </button>
             </div>
