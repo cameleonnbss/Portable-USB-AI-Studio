@@ -4,6 +4,62 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.88.0] — 2026-12-17
+
+### Permanent export/import instruction, search filters, saved comparisons, 834 px counter and “Clé retirée”
+
+- **One permanent instruction for exports and imports.** The conversation drawer
+  has a **Consigne permanente pour l’export et l’import** field with an
+  **Instruction active** badge. It is stored in the browser
+  (`chat.exportImportInstruction`), added to every following Markdown, text,
+  JSON and clipboard export, and applied to every following import after the
+  preview. Real HeadlessChrome 131 run: typed `Réponds toujours en français.`,
+  the Markdown export of *Alpha recherche* contained `**Permanent instruction:**`
+  and the instruction (`Alpha-recherche-2026-12-17.md`, 356 B); importing
+  *Conversation importee 188* showed **CONSIGNE PERMANENTE** and the
+  **Consigne export/import** badge in **Aperçu avant import**, then saved the new
+  thread with 2 messages and `chatSettings.systemPrompt` set to the instruction.
+  The field kept its value after reload. Captures:
+  `188-export-import-preview-1280x800.png`,
+  `188-export-import-loaded-1280x800.png`.
+- **Search results filter by type and by source.** While a search is active, the
+  drawer shows **Type** (**Tous les types**, **Titres**, **Messages**) and
+  **Source** (**Toutes les sources**, **Vos messages**, **Réponses de
+  l’assistant**), plus **Réinitialiser les filtres** when one is active. Server
+  search now returns title-only matches too, with no invented message passage,
+  and keeps the message passage when both match. Real run with seeded chats:
+  `pomme` found *Alpha recherche* and *Chercher pomme dans le titre*; **Titres**
+  kept only the title match; **Réponses de l’assistant** showed **Aucun résultat
+  avec ces filtres**; **Vos messages** kept only *Alpha recherche*
+  (`188-search-filters-1280x800.png`).
+- **Saved comparisons reload without calling a model.** Answer comparisons and
+  model comparisons are stored locally (`studio.savedComparisons`, max 20) with
+  a selector, **Enregistrer la comparaison** and delete. Real run: comparison of
+  *Lyon est la capitale.* and *Paris est la capitale.* saved with **Comparaison
+  enregistrée.**, then reopened from the saved list with **Comparaison
+  enregistrée chargée.** and both answers restored
+  (`188-saved-comparison-1280x800.png`). A saved model comparison reloaded the
+  question and both model answers without running a model
+  (`188-saved-model-comparison-1280x800.png`).
+- **Compact token counter at 834 px.** The composer meta line stays on one
+  compact row between 821 and 900 px. Measured at 834×1112: page width 834,
+  document scroll width 834, token line `≈ 106 jetons` from x=342 to x=704 and
+  **Effacer Esc** from x=708 to x=790, with no overflow
+  (`188-counter-834x1112.png`).
+- **A removed API key is shown as “Clé retirée”.** Removing a cloud key in
+  **Chat start** clears it and shows **Clé retirée**, kept across reload; in
+  **Agent studio**, a saved key can be removed and is then shown as **Clé
+  retirée** while the server key is deleted (real run: `apiKeys` empty after
+  removal). The Code Agent server key label uses the same state. Captures:
+  `188-key-removed-chatstart-1280x800.png`,
+  `188-key-removed-agentstudio-1280x800.png`.
+- **Lint and tests.** `npm run lint` checks 299 script files and 12 JSON files
+  (OK). **802 tests pass**, 28 more than 1.87.0, including new
+  `export-import-instruction.test.cjs`, `search-filters.test.cjs`,
+  `saved-comparisons.test.cjs`, `compact-counter-834.test.cjs` and
+  `api-key-removed.test.cjs`. Frontend build passes. Real HeadlessChrome 131
+  check: **0 page error**.
+
 ## [1.87.0] — 2026-12-16
 
 ### Real Firefox runs, third-party Markdown import, permanent instruction, tab-close recovery and composer tools
