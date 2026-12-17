@@ -798,11 +798,11 @@ export default function ConversationPanel({
           </button>
           <label
             className="chat-cleanup-age"
-            style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.74rem" }}
             title={tr("Empty conversations and conversations older than this number of days are offered for cleanup.")}
           >
             {tr("Older than")}
             <input
+              className="chat-cleanup-age-input"
               type="number"
               min="1"
               max="3650"
@@ -814,7 +814,6 @@ export default function ConversationPanel({
                 try { localStorage.setItem("chat.cleanupDays", String(next)); } catch (_) {}
               }}
               aria-label={tr("Cleanup age in days")}
-              style={{ width: "64px", padding: "6px 4px", textAlign: "center" }}
             />
             {tr("days")}
           </label>

@@ -52,6 +52,17 @@
   --md-sys-color-on-surface: #0f172a;
   --md-sys-color-surface-variant: rgba(241, 245, 249, 0.8);
   --md-sys-color-on-surface-variant: #475569;
+
+  /* Solid container surfaces. Several screens already use these Material
+     tokens; defining them keeps cards and controls readable in every theme
+     instead of leaving their background transparent. */
+  --md-sys-color-surface-container-low: color-mix(in srgb, var(--md-sys-color-on-background) 2%, var(--md-sys-color-background));
+  --md-sys-color-surface-container: color-mix(in srgb, var(--md-sys-color-on-background) 4%, var(--md-sys-color-background));
+  --md-sys-color-surface-container-high: color-mix(in srgb, var(--md-sys-color-on-background) 7%, var(--md-sys-color-background));
+  --md-sys-color-error-container: color-mix(in srgb, var(--md-sys-color-error) 12%, var(--md-sys-color-background));
+  --md-sys-color-on-error-container: color-mix(in srgb, var(--md-sys-color-error) 80%, var(--md-sys-color-on-background));
+  --md-sys-color-warning: #f59e0b;
+  color-scheme: light;
   
   /* Text description variables - HIGH CONTRAST for readability */
   --md-sys-color-outline: #64748b;            /* Used for description texts in JSX */
@@ -108,6 +119,18 @@ html[data-theme="dark"] {
   --md-sys-color-card-border: rgba(255, 255, 255, 0.04);
   --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
   --glass-blur: blur(16px);
+}
+
+/* 1.91.0 — every dark theme: native selects, number inputs and scrollbars use
+   dark controls, and container surfaces stay solid and dark enough for light
+   text (the same lift as the light themes but much smaller). */
+html[data-theme^="dark"] {
+  color-scheme: dark;
+  --md-sys-color-surface-container-low: color-mix(in srgb, var(--md-sys-color-on-background) 2%, var(--md-sys-color-background));
+  --md-sys-color-surface-container: color-mix(in srgb, var(--md-sys-color-on-background) 3%, var(--md-sys-color-background));
+  --md-sys-color-surface-container-high: color-mix(in srgb, var(--md-sys-color-on-background) 5%, var(--md-sys-color-background));
+  --md-sys-color-error-container: color-mix(in srgb, var(--md-sys-color-error) 18%, var(--md-sys-color-background));
+  --md-sys-color-on-error-container: color-mix(in srgb, var(--md-sys-color-error) 55%, var(--md-sys-color-on-background));
 }
 
 /* Nord Light Theme */
@@ -256,7 +279,7 @@ html[data-theme="dark-dracula"] {
   --md-sys-color-outline-variant: #8b97bd;
   --border-color: rgba(189, 147, 249, 0.18);
   --border-color-muted: rgba(255, 121, 198, 0.1);
-  --md-sys-color-error: #ff5555;
+  --md-sys-color-error: #ff7a7a; /* lighter red: 4.5:1 on raised dark surfaces */
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-success: #50fa7b;
   --md-sys-color-on-success: #282a36;
@@ -5226,6 +5249,30 @@ html[data-theme="dark-originos"] .nav-item.active {
 .chat-conversations-clear {
   color: var(--md-sys-color-error);
   border-color: color-mix(in srgb, var(--md-sys-color-error) 35%, var(--border-color));
+}
+
+.chat-cleanup-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 1.91.0 — the cleanup age was a 16 px native number field with default white
+   colors, hard to read in dark themes and hard to tap. */
+.chat-cleanup-age-input {
+  width: 56px;
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-align: center;
 }
 
 .chat-conversations-search {
