@@ -134,7 +134,7 @@
   color: var(--md-sys-color-error);
   font-size: 0.68rem; font-weight: 700; white-space: nowrap;
 }
-.sc-key-remove { align-self: flex-start; height: 28px; padding: 0 9px; font-size: 0.72rem; }
+.sc-key-remove { align-self: flex-start; height: 28px; padding: 0 9px; font-family: inherit; font-size: 0.72rem; }
 .sc-error { color: var(--md-sys-color-error); font-size: 0.8rem; }
 .sc-ok { color: var(--md-sys-color-success); font-size: 0.8rem; }
 .sc-empty { font-size: 0.82rem; opacity: 0.65; padding: 8px 0; }
