@@ -4,6 +4,83 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.89.0] — 2026-12-17
+
+### Safari and tablet layout, readable phone model picker, drawers and dialogs that fit, one-tap search Clear
+
+- **Real WebKit (Safari 18.2) runs at phone, tablet and landscape sizes.**
+  Playwright WebKit 1.49.1 drove the built studio at **390×844**, **375×667**,
+  **744×1133**, **834×1112**, **1024×768** and **844×390** landscape: **0 page
+  error** on every size and `document.scrollWidth === window.innerWidth` each
+  time. The shell height now follows `--app-visible-height` (from
+  `visualViewport`) with `100dvh` fallbacks on `body`, `.app-container`, the
+  sidebar and the conversation drawer, so an iPad Safari toolbar no longer
+  hides the composer. The top bar, sidebar and drawer header keep their content
+  out of the status bar with `env(safe-area-inset-top)` (0 px change on a
+  desktop).
+- **Touch tablets get 16 px fields, so Safari no longer zooms on focus.**
+  Every input, select and textarea is 16 px under `(hover: none) and (pointer:
+  coarse)`. Real WebKit run with touch at 834×1112 and 1024×768: **0 field
+  under 16 px** (baseline 1.88.0: the composer language select at 834 px and
+  four drawer fields — search, sort, model filter, export/import
+  instruction). Touch tablets also get 40 px top-bar, chat-header and drawer
+  controls; the 834 px composer counter stays on one compact line.
+- **Phone model picker keeps the model name.** On 390×844 and 375×667 the
+  picker had collapsed to a chevron while the state chip and **Load Model**
+  stayed on the same line (the name was invisible and the chevron touched
+  **Not loaded**). The phone rule gives the picker `flex: 1 1 150px; min-width:
+  140px`. Measured label at 390×844: **176 px** (`qwen2.5-0.5b-instruct-q…`),
+  161 px at 375×667; `Load Model` moves to its own line and nothing overlaps
+  (`189-iphone-390x844-main.png`).
+- **Modals stay inside the viewport and scroll their whole content.**
+  `.app-dialog`, `.chat-compare-dialog`, `.shortcuts-sheet`, `.guided-models`
+  and `.path-browser-dialog` use a visible-viewport `max-height` with
+  `overflow-y: auto`; `.chat-compare-keep` no longer draws over the next
+  answer. Real WebKit: answer comparison **366×645 at y=100** on 390×844 and
+  **351×643 at y=12** on 375×667, both **Garder celle-ci** buttons fully in
+  view (1.88.0 at 375×667: the second button painted outside, bottom 669 vs
+  667); on 844×390 the **796×342** dialog scrolls inside the screen. The
+  comparison backdrop is now `z-index: 950`, above the floating Jarvis button
+  (`z-index: 940`): `elementFromPoint` on the Jarvis button returns the
+  backdrop, so the button no longer covers the comparison dialog. Setup
+  wizard, first-launch, guide, coach sheet and Jarvis panel also get
+  `100dvh`/visible-height limits and `-webkit-backdrop-filter`; 15 missing
+  `-webkit-backdrop-filter` declarations were added.
+- **Drawers adapt instead of clipping.** On phones up to 640 px the
+  conversation drawer is full screen (390×844: 390×844); above 640 px and in
+  the phone shell it is a **420 px side sheet** (744×1133: x=324, w=420;
+  844×390: x=424, w=420, rounded left edge) and a 410 px sheet in the tablet
+  shell (834/1024). On a short screen (height ≤640 px, phone landscape or
+  keyboard open) the whole drawer scrolls: at 844×390 the panel is 390 px tall
+  with **scrollHeight 807**, so search, filters and **Raccourcis** are
+  reachable. The search field is no longer auto-focused on phones/short
+  screens, so the keyboard does not pull the drawer past its title. Phone
+  landscape uses the phone shell: top bar **56 px on one row**, compact
+  **49 px** chat header that scrolls sideways, composer bottom at 390, no
+  document overflow; 932×430 also passes with 0 error.
+- **Visible fixes found while testing.** On phones the **Effacer Esc** pill
+  overlapped the floating Jarvis button once the draft was non-empty; the
+  phone composer meta now reserves 52 px on the right — measured at 390×844:
+  Clear x=228..321, Jarvis x=336..380, **no overlap**. On touch tablets the
+  composer hint reserves 64 px for Jarvis; the top bar with a loaded, generating
+  model has **0 clipped element** at 390, 834, 1024 and 844×390 (mocked
+  `/api/llm/status` generating).
+- **One-tap Clear in the conversation search.** As soon as the search has text,
+  a **Clear** button (translated **Effacer**, 40×40 px on touch) empties the
+  field and restores the full list; the duplicate native WebKit cancel button
+  is hidden. Real run: typing `pomme` showed the button, tapping it emptied
+  the field and brought back the 4 conversations
+  (`189-iphone-390x844-search-clear.png`, `189-ipad-834x1112-search-clear.png`).
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, 300 script files and
+  12 JSON files. **810 tests pass** (8 more than 1.88.0), including new
+  `safari-tablet-189.test.cjs`. Frontend build passes. Captures:
+  `189-iphone-390x844-main.png`, `-search-clear.png`, `-answer-compare.png`,
+  `-draft-clear.png`; `189-iphone-se-375x667-answer-compare.png`;
+  `189-iphone-landscape-844x390-main.png`, `-drawer.png`;
+  `189-ipad-mini-744x1133-main.png`, `-drawer.png`;
+  `189-ipad-834x1112-main.png`, `-answer-compare.png`, `-search-clear.png`;
+  `189-ipad-1024x768-main.png`, `-drawer.png`.
+
 ## [1.88.0] — 2026-12-17
 
 ### Permanent export/import instruction, search filters, saved comparisons, 834 px counter and “Clé retirée”
