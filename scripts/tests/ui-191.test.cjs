@@ -70,3 +70,21 @@ test("the import preview traps focus, closes with Escape and gives focus back to
   assert.match(css, /\.chat-import-preview:focus\s*\{\s*outline:\s*none;\s*\}/);
   assert.match(trap, /if \(activeElement === root\) \{[\s\S]*?\(event\.shiftKey \? last : first\)\.focus\(\);/);
 });
+
+test("Markdown files can be dropped on the drawer and the preview names the file and its size", () => {
+  const panel = read("app", "frontend", "src", "components", "ConversationPanel.jsx");
+  const css = read("app", "frontend", "src", "App.css");
+  const catalog = read("app", "frontend", "src", "i18n", "catalog.mjs");
+  assert.match(panel, /const \[draggingFile, setDraggingFile\] = useState\(false\);/);
+  assert.match(panel, /const onDrawerDragEnter = \(event\) => \{[\s\S]*?setDraggingFile\(true\);/);
+  assert.match(panel, /const onDrawerDrop = \(event\) => \{[\s\S]*?const file = event\.dataTransfer\?\.files\?\.\[0\];[\s\S]*?if \(file\) previewImportFile\(file\);/);
+  assert.match(panel, /className="chat-conversations-overlay"[\s\S]*?onDragEnter=\{onDrawerDragEnter\}[\s\S]*?onDragOver=\{onDrawerDragOver\}[\s\S]*?onDragLeave=\{onDrawerDragLeave\}[\s\S]*?onDrop=\{onDrawerDrop\}/);
+  assert.match(panel, /setImportPreview\(\{ \.\.\.next, fileName: file\.name, fileSize: file\.size \}\);/);
+  assert.match(panel, /className="chat-import-drop"[\s\S]*?tr\("Drop the Markdown file here"\)/);
+  assert.match(panel, /className="chat-import-file"[\s\S]*?\{importPreview\.fileName\}[\s\S]*?formatConversationSize\(importPreview\.fileSize\)/);
+  assert.match(panel, /className="chat-conversations-drop-hint"[\s\S]*?tr\("You can also drop a \.md file in this panel to preview an import\."\)/);
+  assert.match(css, /\.chat-import-drop\s*\{[\s\S]*?border:\s*2px dashed var\(--md-sys-color-primary\);[\s\S]*?pointer-events:\s*none;/);
+  assert.match(css, /\.chat-import-file\s*\{[\s\S]*?display:\s*flex;[\s\S]*?text-overflow:\s*ellipsis;/);
+  assert.match(catalog, /"Drop the Markdown file here": "Déposez le fichier Markdown ici"/);
+  assert.match(catalog, /"You can also drop a \.md file in this panel to preview an import\.": "Vous pouvez aussi déposer un fichier \.md dans ce panneau pour prévisualiser un import\."/);
+});

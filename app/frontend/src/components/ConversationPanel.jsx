@@ -149,6 +149,8 @@ export default function ConversationPanel({
   const [taggingId, setTaggingId] = useState(null);
   const [tagDraft, setTagDraft] = useState("");
   const [importPreview, setImportPreview] = useState(null);
+  const [draggingFile, setDraggingFile] = useState(false);
+  const dragDepthRef = useRef(0);
   const [sortBy, setSortBy] = useState(() => {
     try { return normalizeConversationSort(localStorage.getItem("chat.sortBy")); } catch (_) { return "date"; }
   });
@@ -426,18 +428,19 @@ export default function ConversationPanel({
   const previewImportFile = async (file) => {
     if (!file) return;
     if (file.size > CONVERSATION_IMPORT_LIMIT_BYTES) {
-      setImportPreview({ ok: false, error: "The file is larger than 2 MB. Choose a smaller Markdown file." });
+      setImportPreview({ ok: false, error: "The file is larger than 2 MB. Choose a smaller Markdown file.", fileName: file.name, fileSize: file.size });
       return;
     }
     try {
       const text = await file.text();
       const parsed = parseConversationMarkdown(text, { fallbackTitle: file.name });
       const configuredInstruction = readExportImportInstruction().trim();
-      setImportPreview(parsed.ok
+      const next = parsed.ok
         ? { ...parsed, conversation: applyImportInstruction(parsed.conversation, configuredInstruction), appliedInstruction: configuredInstruction }
-        : parsed);
+        : parsed;
+      setImportPreview({ ...next, fileName: file.name, fileSize: file.size });
     } catch (err) {
-      setImportPreview({ ok: false, error: "The file could not be read.", detail: err.message || String(err) });
+      setImportPreview({ ok: false, error: "The file could not be read.", detail: err.message || String(err), fileName: file.name, fileSize: file.size });
     }
   };
 
@@ -445,6 +448,37 @@ export default function ConversationPanel({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file) await previewImportFile(file);
+  };
+
+  // 1.91.0 — drop a Markdown export anywhere on the drawer to open the same
+  // preview as the Import button. The preview stays the only save step.
+  const hasDraggedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+  const canDropImport = !busy && !importPreview;
+  const onDrawerDragEnter = (event) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    if (!canDropImport) return;
+    dragDepthRef.current += 1;
+    setDraggingFile(true);
+  };
+  const onDrawerDragOver = (event) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    if (canDropImport && event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  };
+  const onDrawerDragLeave = (event) => {
+    if (!hasDraggedFiles(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDraggingFile(false);
+  };
+  const onDrawerDrop = (event) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDraggingFile(false);
+    if (!canDropImport) return;
+    const file = event.dataTransfer?.files?.[0];
+    if (file) previewImportFile(file);
   };
 
   const confirmImport = () => {
@@ -774,6 +808,10 @@ export default function ConversationPanel({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
       }}
+      onDragEnter={onDrawerDragEnter}
+      onDragOver={onDrawerDragOver}
+      onDragLeave={onDrawerDragLeave}
+      onDrop={onDrawerDrop}
     >
       <section ref={panelRef} tabIndex={-1} className="chat-conversations-panel" role="dialog" aria-modal="true" aria-label={tr("Conversations")}>
         <header className="chat-conversations-header">
@@ -1091,6 +1129,7 @@ export default function ConversationPanel({
 
         <footer className="chat-conversations-footer">
           {tr("Saved in this browser. A copy also goes to the app folder on the stick.")}
+          <span className="chat-conversations-drop-hint">{tr("You can also drop a .md file in this panel to preview an import.")}</span>
         </footer>
       </section>
 
@@ -1111,6 +1150,13 @@ export default function ConversationPanel({
                 <X size={16} />
               </button>
             </header>
+            {importPreview.fileName && (
+              <div className="chat-import-file">
+                <FileText size={12} />
+                <span>{importPreview.fileName}</span>
+                {Number.isFinite(importPreview.fileSize) && <em>{formatConversationSize(importPreview.fileSize)}</em>}
+              </div>
+            )}
             {importPreview.ok ? (
               <>
                 <div className="chat-import-summary">
@@ -1161,6 +1207,13 @@ export default function ConversationPanel({
               </>
             )}
           </section>
+        </div>
+      )}
+      {draggingFile && !importPreview && (
+        <div className="chat-import-drop" aria-hidden="true">
+          <Upload size={30} />
+          <b>{tr("Drop the Markdown file here")}</b>
+          <span>{tr("The import preview opens before anything is saved.")}</span>
         </div>
       )}
     </div>
