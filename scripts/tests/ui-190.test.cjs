@@ -32,3 +32,22 @@ test("tiny and short phones use the compact scrollable chat header", () => {
   assert.match(mobile, /@media \(max-height: 520px\) and \(max-width: 950px\), \(max-width: 360px\), \(max-width: 820px\) and \(max-height: 680px\) \{[\s\S]*?\.text-chat-header\s*\{[\s\S]*?flex-wrap:\s*nowrap !important;[\s\S]*?overflow-x:\s*auto;/);
   assert.match(mobile, /@media \(max-width: 820px\) and \(max-height: 560px\) \{\s*\.text-chat-header\s*\{\s*display:\s*none !important;/);
 });
+
+test("dialog and sheet surfaces are opaque over the theme background", () => {
+  const layers = /background-color:\s*var\(--md-sys-color-background[^;]*;\s*background-image:\s*linear-gradient\(var\(--md-sys-color-surface[^;]*\)/;
+  for (const parts of [
+    ["app", "frontend", "src", "App.css"],
+    ["app", "frontend", "src", "components", "FirstLaunchCheck.css"],
+    ["app", "frontend", "src", "components", "GettingStartedGuide.css"],
+    ["app", "frontend", "src", "components", "CoachStudio.css"],
+    ["app", "frontend", "src", "components", "StudioControl.css"],
+  ]) {
+    assert.match(read(...parts), layers, `${parts.join("/")} needs opaque dialog layers`);
+  }
+  const css = read("app", "frontend", "src", "App.css");
+  assert.match(css, /\.app-dialog\s*\{[\s\S]*?background-color:\s*var\(--md-sys-color-background\);\s*background-image:/);
+  assert.match(css, /\.guided-models\s*\{[\s\S]*?background-color:\s*var\(--md-sys-color-background\);\s*background-image:/);
+  const control = read("app", "frontend", "src", "components", "StudioControl.css");
+  assert.match(control, /\.sc-modal\s*\{[\s\S]*?background-color:\s*var\(--md-sys-color-background\);\s*background-image:/);
+  assert.match(control, /\.jw-panel\s*\{[\s\S]*?background-color:\s*var\(--md-sys-color-background\);\s*background-image:/);
+});

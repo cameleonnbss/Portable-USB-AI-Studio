@@ -158,7 +158,8 @@
   max-height: min(calc(var(--app-visible-height, 100dvh) - 48px), 900px);
   display: flex; flex-direction: column;
   border-radius: 24px; overflow: hidden;
-  background: var(--md-sys-color-surface);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   border: 1px solid var(--md-sys-color-outline-variant);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
 }
@@ -216,7 +217,8 @@
   max-height: min(72dvh, 640px);
   display: flex; flex-direction: column;
   border-radius: 22px; overflow: hidden;
-  background: color-mix(in srgb, var(--md-sys-color-surface) 94%, transparent);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--md-sys-color-outline-variant);

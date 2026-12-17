@@ -3338,7 +3338,8 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
 
 .app-dialog {
   width: min(460px, 100%);
-  background: color-mix(in srgb, var(--md-sys-color-surface) 96%, white 4%);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   color: var(--md-sys-color-on-surface);
   border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 55%, transparent);
   border-radius: var(--md-shape-corner-large);
@@ -3552,7 +3553,8 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
 
 .app-dialog {
   width: min(460px, 100%);
-  background: color-mix(in srgb, var(--md-sys-color-surface) 96%, white 4%);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   color: var(--md-sys-color-on-surface);
   border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 55%, transparent);
   border-radius: var(--md-shape-corner-large);
@@ -6301,7 +6303,8 @@ html[data-theme="dark-originos"] .nav-item.active {
   padding: 20px;
   border: 1px solid var(--border-color);
   border-radius: 18px;
-  background: var(--md-sys-color-surface);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   color: var(--md-sys-color-on-surface);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
 }

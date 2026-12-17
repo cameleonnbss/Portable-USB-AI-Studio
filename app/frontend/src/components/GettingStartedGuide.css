@@ -21,7 +21,8 @@
   padding: 30px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 26px;
-  background: var(--md-sys-color-surface);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   color: var(--md-sys-color-on-surface);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
 }

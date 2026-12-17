@@ -1160,7 +1160,8 @@ textarea.coach-input {
   max-height: 88dvh;
   overflow: auto;
   border-radius: 20px;
-  background: var(--md-sys-color-surface);
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   border: 1px solid var(--md-sys-color-outline-variant);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
   padding: 20px 22px;
