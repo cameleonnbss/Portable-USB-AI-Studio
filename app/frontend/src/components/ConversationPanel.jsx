@@ -38,6 +38,13 @@ import {
 import { searchConversations as searchConversationsLocally } from "../utils/conversationSearch.mjs";
 import { CONVERSATION_IMPORT_LIMIT_BYTES, parseConversationMarkdown } from "../utils/conversationImport.mjs";
 import {
+  applyImportInstruction,
+  EXPORT_IMPORT_INSTRUCTION_MAX,
+  readExportImportInstruction,
+  sanitizeExportImportInstruction,
+  writeExportImportInstruction,
+} from "../utils/exportImportInstruction.mjs";
+import {
   conversationModels,
   conversationSizeBytes,
   filterConversationRows,
@@ -118,6 +125,7 @@ export default function ConversationPanel({
   showAlert = async () => {},
 }) {
   const [query, setQuery] = useState("");
+  const [exportInstruction, setExportInstruction] = useState(() => readExportImportInstruction());
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [cleanupDays, setCleanupDays] = useState(() => {
     try { return Math.max(1, Math.min(3650, Number(localStorage.getItem("chat.cleanupDays")) || 90)); } catch (_) { return 90; }
@@ -328,7 +336,11 @@ export default function ConversationPanel({
     }
     try {
       const text = await file.text();
-      setImportPreview(parseConversationMarkdown(text, { fallbackTitle: file.name }));
+      const parsed = parseConversationMarkdown(text, { fallbackTitle: file.name });
+      const configuredInstruction = readExportImportInstruction().trim();
+      setImportPreview(parsed.ok
+        ? { ...parsed, conversation: applyImportInstruction(parsed.conversation, configuredInstruction), appliedInstruction: configuredInstruction }
+        : parsed);
     } catch (err) {
       setImportPreview({ ok: false, error: "The file could not be read.", detail: err.message || String(err) });
     }
@@ -741,6 +753,29 @@ export default function ConversationPanel({
           )}
         </div>
 
+        <div className="chat-export-instruction">
+          <label className="chat-export-instruction-head" htmlFor="chat-export-import-instruction">
+            <span>{tr("Permanent instruction for export and import")}</span>
+            {exportInstruction.trim() && <span className="chat-export-instruction-badge">{tr("Instruction active")}</span>}
+          </label>
+          <textarea
+            id="chat-export-import-instruction"
+            className="chat-export-instruction-input"
+            value={exportInstruction}
+            onChange={(event) => {
+              const next = sanitizeExportImportInstruction(event.target.value);
+              setExportInstruction(next);
+              writeExportImportInstruction(next);
+            }}
+            placeholder={tr("Empty by default. Example: Answer in French and keep code unchanged.")}
+            rows={2}
+            maxLength={EXPORT_IMPORT_INSTRUCTION_MAX}
+          />
+          <p className="chat-export-instruction-help">
+            {tr("Applied to every export and to imported conversations. Saved in this browser.")}
+          </p>
+        </div>
+
         <label className="chat-conversations-search">
           <Search size={14} />
           <input
@@ -889,7 +924,10 @@ export default function ConversationPanel({
                 </div>
                 {importPreview.conversation.chatSettings?.systemPrompt && (
                   <div className="chat-import-system">
-                    <b>{tr("Permanent instruction")}</b>
+                    <b>
+                      {tr("Permanent instruction")}
+                      {importPreview.appliedInstruction && <span className="chat-import-system-source">{tr("Export/import instruction")}</span>}
+                    </b>
                     <p>{importPreview.conversation.chatSettings.systemPrompt}</p>
                   </div>
                 )}

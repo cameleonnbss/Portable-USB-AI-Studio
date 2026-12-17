@@ -34,6 +34,11 @@ import GuidedModels from "./GuidedModels";
 import ModelCompareDialog from "./ModelCompareDialog";
 import { buildStreamingStats, finalizeGenerationStats, formatDurationMs, formatGenerationTime, validFirstTokenMs } from "../utils/generationMetrics.mjs";
 import { buildConversationClipboard, buildConversationHtml, conversationFilename } from "../utils/chatExport.mjs";
+import {
+  effectiveExportInstruction,
+  readExportImportInstruction,
+  withExportInstruction,
+} from "../utils/exportImportInstruction.mjs";
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
 import { composerClearVisible, composerEscapeAction } from "../utils/composerInput.mjs";
@@ -2380,7 +2385,7 @@ function TextChat({
       chatSettings: sanitizeChatSettings(chatSettingsRef.current),
     };
     try {
-      const exported = await exportLlmConversation({ conversation, format });
+      const exported = await exportLlmConversation({ conversation, format, instruction: readExportImportInstruction() });
       const mime = format === "json" ? "application/json;charset=utf-8"
         : format === "txt" ? "text/plain;charset=utf-8"
         : "text/markdown;charset=utf-8";
@@ -2395,7 +2400,7 @@ function TextChat({
   const exportSavedConversation = useCallback(async (id, format = "md") => {
     const saved = conversations.find((conversation) => conversation.id === id);
     try {
-      const exported = await exportLlmConversation({ conversation: saved, id, format });
+      const exported = await exportLlmConversation({ conversation: saved, id, format, instruction: readExportImportInstruction() });
       const mime = format === "txt" ? "text/plain;charset=utf-8" : "text/markdown;charset=utf-8";
       downloadTextFile(exported.content, exported.filename, mime);
       showAlert?.({ title: tr("Conversation exported"), message: `${exported.path} · ${exported.bytes} B` });
@@ -2409,7 +2414,7 @@ function TextChat({
 
   const exportAllMarkdownFile = useCallback(async () => {
     try {
-      const exported = await exportAllLlmConversationsMarkdown();
+      const exported = await exportAllLlmConversationsMarkdown(readExportImportInstruction());
       downloadTextFile(exported.content, exported.filename, "text/markdown;charset=utf-8");
       showAlert?.({
         title: tr("All conversations exported"),
@@ -2421,8 +2426,9 @@ function TextChat({
   }, [showAlert]);
 
   const copySavedConversation = useCallback(async (id) => {
-    const saved = conversations.find((conversation) => conversation.id === id);
-    if (!saved) return;
+    const found = conversations.find((conversation) => conversation.id === id);
+    if (!found) return;
+    const saved = withExportInstruction(found, readExportImportInstruction());
     const ok = await copyText(buildConversationClipboard(saved));
     showAlert?.({
       title: ok ? tr("Conversation copied") : tr("Copy failed"),
@@ -2434,7 +2440,7 @@ function TextChat({
   const exportAllMarkdown = useCallback(async () => {
     setShowExportMenu(false);
     try {
-      const exported = await exportAllLlmConversations();
+      const exported = await exportAllLlmConversations(readExportImportInstruction());
       const anchor = document.createElement("a");
       anchor.href = exported.downloadUrl;
       anchor.download = exported.filename;
@@ -2474,7 +2480,7 @@ function TextChat({
     const html = buildConversationHtml(messages, {
       title,
       fontDataUrl,
-      systemPrompt: chatSettingsRef.current.systemPrompt,
+      systemPrompt: effectiveExportInstruction(readExportImportInstruction(), chatSettingsRef.current.systemPrompt),
       process: (message) => processMessageContent(
         Array.isArray(message.content) ? "" : (message.content || ""),
         message.reasoning || "",

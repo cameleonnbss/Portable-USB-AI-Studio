@@ -101,7 +101,7 @@ test("the conversation list wires the all-export and copy buttons", () => {
   assert.match(panel, /tr\("Export all \(\.md\)"\)/);
   assert.match(panel, /onCopy\?\.\(row\.id\)/);
   assert.match(panel, /tr\("Copy conversation"\)/);
-  assert.match(chat, /exportAllLlmConversationsMarkdown\(\)/);
+  assert.match(chat, /exportAllLlmConversationsMarkdown\(readExportImportInstruction\(\)\)/);
   assert.match(chat, /buildConversationClipboard\(saved\)/);
   assert.match(chat, /onExportAll=\{exportAllMarkdownFile\}/);
   assert.match(chat, /onCopy=\{copySavedConversation\}/);

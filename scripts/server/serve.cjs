@@ -12235,10 +12235,12 @@ async function handleRequest(req, res) {
   }
 
   if (req.url === "/api/llm/export-all-markdown" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
     try {
       const conversations = listChatConversations(requestProfile.chatHistory);
       const exportDir = profileExportsDir(requestProfile);
-      const exported = chatExport.saveAllConversationsMarkdownExport(exportDir, conversations);
+      const exported = chatExport.saveAllConversationsMarkdownExport(exportDir, conversations, { permanentInstruction: body.permanentInstruction });
       const root = profileDisplayRoot(requestProfile);
       return json(res, 200, {
         ok: true,
@@ -12254,10 +12256,12 @@ async function handleRequest(req, res) {
   }
 
   if (req.url === "/api/llm/export-all" && req.method === "POST") {
+    const body = await readJsonBody(req, res);
+    if (!body) return;
     try {
       const conversations = listChatConversations(requestProfile.chatHistory);
       const exportDir = profileExportsDir(requestProfile);
-      const exported = chatExport.saveAllConversationsExport(exportDir, conversations);
+      const exported = chatExport.saveAllConversationsExport(exportDir, conversations, { permanentInstruction: body.permanentInstruction });
       const root = profileDisplayRoot(requestProfile);
       return json(res, 200, {
         ok: true,
@@ -12313,7 +12317,7 @@ async function handleRequest(req, res) {
         return json(res, 400, { ok: false, error: "A conversation or an id is required." });
       }
       const saved = sanitizeChatConversationForStorage(conversation);
-      const exported = chatExport.saveConversationExport(profileExportsDir(requestProfile), saved, body.format);
+      const exported = chatExport.saveConversationExport(profileExportsDir(requestProfile), saved, body.format, { permanentInstruction: body.permanentInstruction });
       const root = profileDisplayRoot(requestProfile);
       return json(res, 200, {
         ok: true,

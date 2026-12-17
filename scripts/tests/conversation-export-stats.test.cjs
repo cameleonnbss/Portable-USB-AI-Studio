@@ -112,7 +112,7 @@ test("the conversation list offers Markdown and plain-text exports and a clear e
   assert.match(panel, /tr\("No conversations yet"\)/);
   assert.match(panel, /tr\("Start a new conversation to see it here\."\)/);
   assert.match(chat, /const exportSavedConversation = useCallback\(async \(id, format = "md"\) => \{/);
-  assert.match(chat, /exportLlmConversation\(\{ conversation: saved, id, format \}\)/);
+  assert.match(chat, /exportLlmConversation\(\{ conversation: saved, id, format, instruction: readExportImportInstruction\(\) \}\)/);
   assert.match(chat, /onExport=\{exportSavedConversation\}/);
   assert.match(chat, /format === "txt" \? "text\/plain;charset=utf-8"/);
   assert.match(chat, /tr\("Plain text \(\.txt\)"\)/);

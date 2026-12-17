@@ -28,8 +28,26 @@ function exportTimestamp(exportedAt) {
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
 }
 
-function conversationSystemPrompt(conversation = {}) {
-  return String(conversation?.chatSettings?.systemPrompt ?? "").replace(/\r\n?/g, "\n").trim();
+function cleanInstruction(value) {
+  return String(value ?? "").replace(/\r\n?/g, "\n").trim();
+}
+
+function conversationSystemPrompt(conversation = {}, override = "") {
+  const chosen = cleanInstruction(override);
+  if (chosen) return chosen;
+  return cleanInstruction(conversation?.chatSettings?.systemPrompt);
+}
+
+function withPermanentInstruction(conversation = {}, override = "") {
+  const instruction = conversationSystemPrompt(conversation, override);
+  if (!instruction) return conversation;
+  return {
+    ...conversation,
+    chatSettings: {
+      ...(conversation.chatSettings && typeof conversation.chatSettings === "object" ? conversation.chatSettings : {}),
+      systemPrompt: instruction,
+    },
+  };
 }
 
 function conversationModel(conversation = {}) {
@@ -123,13 +141,13 @@ function exportedModelFor(message, conversation) {
   return "";
 }
 
-function buildConversationMarkdown(conversation = {}, { exportedAt = new Date(), headingLevel = 1, includeExported = true } = {}) {
+function buildConversationMarkdown(conversation = {}, { exportedAt = new Date(), headingLevel = 1, includeExported = true, permanentInstruction = "" } = {}) {
   const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
   const level = Math.max(1, Math.min(5, Number(headingLevel) || 1));
   const heading = "#".repeat(level);
   const roleHeading = "#".repeat(Math.min(6, level + 1));
-  const systemPrompt = conversationSystemPrompt(conversation);
+  const systemPrompt = conversationSystemPrompt(conversation, permanentInstruction);
   const lines = [
     `${heading} ${title}`,
     "",
@@ -189,7 +207,7 @@ function buildConversationMarkdown(conversation = {}, { exportedAt = new Date(),
 }
 
 /** One Markdown file with every saved conversation, its model and its stats. */
-function buildAllConversationsMarkdown(conversations = [], { exportedAt = new Date() } = {}) {
+function buildAllConversationsMarkdown(conversations = [], { exportedAt = new Date(), permanentInstruction = "" } = {}) {
   const list = Array.isArray(conversations) ? conversations : [];
   const models = [...new Set(list.map((conversation) => conversationModel(conversation)).filter((model) => model && model !== "Not recorded"))];
   const messageCount = list.reduce((total, conversation) => total + (Array.isArray(conversation.messages) ? conversation.messages.length : 0), 0);
@@ -205,7 +223,7 @@ function buildAllConversationsMarkdown(conversations = [], { exportedAt = new Da
     "",
   ];
   for (const conversation of list) {
-    lines.push(buildConversationMarkdown(conversation, { exportedAt, headingLevel: 2, includeExported: false }).trimEnd(), "", "---", "");
+    lines.push(buildConversationMarkdown(conversation, { exportedAt, headingLevel: 2, includeExported: false, permanentInstruction }).trimEnd(), "", "---", "");
   }
   return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
@@ -219,10 +237,10 @@ function exportStatsSummary(message, conversation) {
 }
 
 /** Plain text export: every message with its model and answer statistics. */
-function buildConversationText(conversation = {}, { exportedAt = new Date() } = {}) {
+function buildConversationText(conversation = {}, { exportedAt = new Date(), permanentInstruction = "" } = {}) {
   const title = String(conversation.title || "Conversation").replace(/\s+/g, " ").trim() || "Conversation";
   const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
-  const systemPrompt = conversationSystemPrompt(conversation);
+  const systemPrompt = conversationSystemPrompt(conversation, permanentInstruction);
   const lines = [
     title,
     "=".repeat(Math.min(72, Math.max(3, title.length))),
@@ -267,13 +285,14 @@ function buildConversationText(conversation = {}, { exportedAt = new Date() } = 
   return `${lines.join("\n").replace(/^\n+|\n+$/g, "")}\n`;
 }
 
-function buildConversationJson(conversation = {}, { exportedAt = new Date() } = {}) {
+function buildConversationJson(conversation = {}, { exportedAt = new Date(), permanentInstruction = "" } = {}) {
+  const exportedConversation = withPermanentInstruction(conversation, permanentInstruction);
   return `${JSON.stringify({
     format: "uncensored-ai-studio.chat",
     version: 2,
     exportedAt: exportTimestamp(exportedAt),
-    stats: conversationStats(conversation),
-    conversation,
+    stats: conversationStats(exportedConversation),
+    conversation: exportedConversation,
   }, null, 2)}\n`;
 }
 
@@ -303,14 +322,14 @@ function uniquePath(dir, filename) {
  * Write the export in app/exports/ (or <profile>/exports/). Never overwrites an
  * older export: a second export of the same title becomes "-2".
  */
-function saveConversationExport(dir, conversation, format = "md", { exportedAt = new Date() } = {}) {
+function saveConversationExport(dir, conversation, format = "md", { exportedAt = new Date(), permanentInstruction = "" } = {}) {
   const normalized = String(format || "md").toLowerCase();
   const extension = normalized === "json" ? "json" : (normalized === "txt" || normalized === "text") ? "txt" : "md";
   const content = extension === "json"
-    ? buildConversationJson(conversation, { exportedAt })
+    ? buildConversationJson(conversation, { exportedAt, permanentInstruction })
     : extension === "txt"
-      ? buildConversationText(conversation, { exportedAt })
-      : buildConversationMarkdown(conversation, { exportedAt });
+      ? buildConversationText(conversation, { exportedAt, permanentInstruction })
+      : buildConversationMarkdown(conversation, { exportedAt, permanentInstruction });
   fs.mkdirSync(dir, { recursive: true });
   const file = uniquePath(dir, conversationFilename(conversation?.title, exportedAt, extension));
   writeFileAtomic(file, content, { backup: false });
@@ -338,7 +357,7 @@ function uniqueFolder(dir, name) {
  * a ZIP of that folder for the browser download. Filenames are made unique so
  * two chats with the same title both survive.
  */
-function saveAllConversationsExport(dir, conversations = [], { exportedAt = new Date() } = {}) {
+function saveAllConversationsExport(dir, conversations = [], { exportedAt = new Date(), permanentInstruction = "" } = {}) {
   const date = exportedAt instanceof Date ? exportedAt : new Date(exportedAt);
   const stamp = (Number.isNaN(date.getTime()) ? new Date() : date).toISOString().slice(0, 10);
   fs.mkdirSync(dir, { recursive: true });
@@ -347,7 +366,7 @@ function saveAllConversationsExport(dir, conversations = [], { exportedAt = new 
   const entries = [];
   const used = new Set();
   for (const conversation of Array.isArray(conversations) ? conversations : []) {
-    const markdown = buildConversationMarkdown(conversation, { exportedAt: date });
+    const markdown = buildConversationMarkdown(conversation, { exportedAt: date, permanentInstruction });
     let filename = conversationFilename(conversation?.title, date, "md");
     let counter = 2;
     while (used.has(filename)) {
@@ -366,9 +385,9 @@ function saveAllConversationsExport(dir, conversations = [], { exportedAt = new 
 }
 
 /** Write every conversation in one Markdown file and return its bytes. */
-function saveAllConversationsMarkdownExport(dir, conversations = [], { exportedAt = new Date() } = {}) {
+function saveAllConversationsMarkdownExport(dir, conversations = [], { exportedAt = new Date(), permanentInstruction = "" } = {}) {
   const date = exportedAt instanceof Date ? exportedAt : new Date(exportedAt);
-  const content = buildAllConversationsMarkdown(conversations, { exportedAt: date });
+  const content = buildAllConversationsMarkdown(conversations, { exportedAt: date, permanentInstruction });
   fs.mkdirSync(dir, { recursive: true });
   const file = uniquePath(dir, conversationFilename("All conversations", date, "md"));
   writeFileAtomic(file, content, { backup: false });

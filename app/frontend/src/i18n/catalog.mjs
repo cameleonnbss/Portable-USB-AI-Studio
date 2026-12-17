@@ -1699,6 +1699,9 @@ const PHRASES = {
     "Filter conversations by model": "Filtrer les conversations par modèle",
     "No conversation with this model": "Aucune conversation avec ce modèle",
     "Pick another model or All models.": "Choisissez un autre modèle ou Tous les modèles.",
+    "Permanent instruction for export and import": "Consigne permanente pour l’export et l’import",
+    "Applied to every export and to imported conversations. Saved in this browser.": "Appliquée à chaque export et aux conversations importées. Enregistrée dans ce navigateur.",
+    "Export/import instruction": "Consigne export/import",
   },
   es: {
     "Offline motion renderer": "Renderizador sin modelo",

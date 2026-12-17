@@ -789,25 +789,25 @@ export async function searchLlmConversations(query) {
 }
 
 /** Write the export in the app folder and return its text for the download. */
-export async function exportLlmConversation({ conversation, id, format = "md" }) {
+export async function exportLlmConversation({ conversation, id, format = "md", instruction = "" }) {
   const res = await fetch("/api/llm/export-conversation", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ conversation, id, format }),
+    body: JSON.stringify({ conversation, id, format, permanentInstruction: String(instruction || "") }),
   });
   const data = await readJsonResponse(res, "The local server returned an invalid export.");
   return data.export;
 }
 
-export async function exportAllLlmConversations() {
-  const res = await fetch("/api/llm/export-all", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+export async function exportAllLlmConversations(instruction = "") {
+  const res = await fetch("/api/llm/export-all", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ permanentInstruction: String(instruction || "") }) });
   const data = await readJsonResponse(res, "The conversation folder export failed.");
   return data.export;
 }
 
 /** One Markdown file with every saved conversation, model and statistics. */
-export async function exportAllLlmConversationsMarkdown() {
-  const res = await fetch("/api/llm/export-all-markdown", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+export async function exportAllLlmConversationsMarkdown(instruction = "") {
+  const res = await fetch("/api/llm/export-all-markdown", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ permanentInstruction: String(instruction || "") }) });
   const data = await readJsonResponse(res, "The all-conversations Markdown export failed.");
   return data.export;
 }

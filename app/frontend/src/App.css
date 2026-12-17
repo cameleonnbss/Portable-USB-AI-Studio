@@ -7429,6 +7429,70 @@ html[data-theme="dark-originos"] .nav-item.active {
   color: var(--md-sys-color-error);
 }
 
+/* ─── 1.88.0 — permanent instruction for exports and imports ───── */
+.chat-export-instruction {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 16px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.chat-export-instruction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.chat-export-instruction-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  color: var(--md-sys-color-primary);
+  font-size: 0.62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chat-export-instruction-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.chat-export-instruction-help {
+  margin: 0;
+  color: var(--md-sys-color-outline);
+  font-size: 0.66rem;
+  line-height: 1.35;
+}
+
+.chat-import-system-source {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  font-size: 0.6rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 /* ─── 1.86.0 — sort and model filter in the conversation drawer ── */
 .chat-conversations-controls {
   display: grid;

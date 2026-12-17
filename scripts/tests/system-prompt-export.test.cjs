@@ -96,7 +96,7 @@ test("the settings field is labelled Consigne permanente, sent with each request
   assert.match(chat, /applyChatSettings\(\{ systemPrompt: event\.target\.value \}\)/);
   assert.match(chat, /resolveSystemPrompt\(chatSettings, textSettings\?\.systemPrompt\)/);
   assert.match(chat, /buildChatRequestMessages\(\{[\s\S]*?systemPrompt: combinedSystemPrompt/);
-  assert.match(chat, /systemPrompt: chatSettingsRef\.current\.systemPrompt/, "HTML export shows the instruction");
+  assert.match(chat, /systemPrompt: effectiveExportInstruction\(readExportImportInstruction\(\), chatSettingsRef\.current\.systemPrompt\)/, "HTML export shows the instruction");
   assert.match(chat, /chatSettings: sanitizeChatSettings\(chatSettingsRef\.current\),\n    \};/, "Markdown export sends the current instruction to the server export");
   assert.match(chat, /const importedSettings = imported\.chatSettings \? sanitizeChatSettings\(imported\.chatSettings\) : null;/);
   assert.match(chat, /saveConversationState\(id, imported\.messages, imported\.model \|\| "", title, importedSettings\)/);
