@@ -138,6 +138,21 @@ test("a rare word in two of three conversations returns two results, with the ri
     assert.equal(accent.data.results[0].id, "chat_cafe");
     assert.equal(accent.data.results[0].match, "café");
 
+    // A title match without a message match is returned for the title filter,
+    // with no invented passage.
+    const titleOnly = await request("GET", "/api/llm/conversations/search?q=notes");
+    assert.equal(titleOnly.status, 200);
+    assert.equal(titleOnly.data.count, 1);
+    assert.equal(titleOnly.data.results[0].id, "chat_cafe");
+    assert.equal(titleOnly.data.results[0].titleMatch, true);
+    assert.equal(titleOnly.data.results[0].messageIndex, null);
+    assert.equal(titleOnly.data.results[0].match, "");
+
+    // A title and message match keeps the message passage and marks the title.
+    const both = await request("GET", `/api/llm/conversations/search?q=${encodeURIComponent("cafe")}`);
+    assert.equal(both.data.results[0].titleMatch, true);
+    assert.equal(both.data.results[0].messageIndex, 0);
+
     const empty = await request("GET", "/api/llm/conversations/search?q=");
     assert.equal(empty.data.count, 0);
     assert.deepEqual(empty.data.results, []);

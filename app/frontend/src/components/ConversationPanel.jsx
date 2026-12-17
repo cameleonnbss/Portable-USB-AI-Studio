@@ -218,10 +218,10 @@ export default function ConversationPanel({
             pinned: item.conversation.pinned === true,
             archived: item.conversation.archived === true,
             titleMatch: item.titleMatch === true,
-            messageIndex: item.passage?.messageIndex ?? 0,
+            messageIndex: item.passage?.messageIndex ?? null,
             role: item.passage?.role || "",
             before: item.passage?.prefix || "",
-            match: item.passage?.match || clean,
+            match: item.passage?.match || "",
             after: item.passage?.suffix || "",
           })));
         }

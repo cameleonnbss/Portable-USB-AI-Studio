@@ -59,6 +59,29 @@ test("search results filter by type and by source", async () => {
   assert.equal(normalizeSearchResultRole("robot"), "all");
 });
 
+test("server search returns a title-only match and prefers a message passage when both match", () => {
+  const { searchConversations } = require("../server/conversation-search.cjs");
+  const chats = [
+    { id: "chat_title", title: "Cuisine rapide", timestamp: 1, messages: [{ role: "user", content: "Bonjour" }] },
+    { id: "chat_body", title: "Voyage", timestamp: 2, messages: [{ role: "assistant", content: "Parlons cuisine." }] },
+    { id: "chat_both", title: "Cuisine et courses", timestamp: 3, messages: [{ role: "user", content: "La cuisine italienne" }] },
+  ];
+  const results = searchConversations(chats, "cuisine");
+  assert.equal(results.length, 3);
+  const titleOnly = results.find((row) => row.id === "chat_title");
+  assert.equal(titleOnly.titleMatch, true);
+  assert.equal(titleOnly.messageIndex, null);
+  assert.equal(titleOnly.match, "");
+  assert.equal(titleOnly.role, "");
+  const body = results.find((row) => row.id === "chat_body");
+  assert.equal(body.titleMatch, false);
+  assert.equal(body.match, "cuisine");
+  const both = results.find((row) => row.id === "chat_both");
+  assert.equal(both.titleMatch, true);
+  assert.equal(both.messageIndex, 0);
+  assert.equal(both.match, "cuisine");
+});
+
 test("a local title match carries its title flag for the type filter", async () => {
   const { searchConversations, normalizeSearchText } = await load();
   const chats = [
@@ -81,6 +104,7 @@ test("the conversation drawer shows the type and source filters only while searc
   const css = read("app", "frontend", "src", "App.css");
   const catalog = read("app", "frontend", "src", "i18n", "catalog.mjs");
   assert.match(panel, /filterSearchResults\(rows, \{ type: searchType, role: searchSource \}\)/);
+  assert.match(panel, /match: item\.passage\?\.match \|\| "",/);
   assert.match(panel, /\{queryActive && \(\s*<div className="chat-conversations-search-filters"/);
   assert.match(panel, /aria-label=\{tr\("Filter results by type"\)\}/);
   assert.match(panel, /aria-label=\{tr\("Filter results by source"\)\}/);

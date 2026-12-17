@@ -55,7 +55,10 @@ function clipSnippet(raw, at, length, context) {
  * @param {Array} conversations  Saved conversations, newest first.
  * @param {string} query
  * @param {{context?: number, limit?: number}} options
- * @returns {Array<{id, title, timestamp, pinned, archived, messageIndex, role, before, match, after}>}
+ * @returns {Array<{id, title, titleMatch, timestamp, pinned, archived, messageIndex, role, before, match, after}>}
+ *
+ * A title match without a message match is still returned, with
+ * `titleMatch: true` and no passage (`messageIndex: null`, empty snippet).
  */
 function searchConversations(conversations, query, { context = 64, limit = 60 } = {}) {
   const needle = normalizeText(query).trim();
@@ -65,7 +68,10 @@ function searchConversations(conversations, query, { context = 64, limit = 60 } 
   const results = [];
   for (const conversation of list) {
     if (!conversation || typeof conversation !== "object") continue;
+    const title = String(conversation.title || "Chat Session");
+    const titleMatch = normalizeText(title).includes(needle);
     const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+    let matchedMessage = false;
     for (let index = 0; index < messages.length; index += 1) {
       const raw = messageText(messages[index]).replace(/\s+/g, " ").trim();
       if (!raw) continue;
@@ -74,7 +80,8 @@ function searchConversations(conversations, query, { context = 64, limit = 60 } 
       const snippet = clipSnippet(raw, at, needle.length, Math.max(12, Number(context) || 64));
       results.push({
         id: String(conversation.id || ""),
-        title: String(conversation.title || "Chat Session"),
+        title,
+        titleMatch,
         timestamp: Number(conversation.timestamp) || 0,
         pinned: conversation.pinned === true,
         archived: conversation.archived === true,
@@ -82,7 +89,23 @@ function searchConversations(conversations, query, { context = 64, limit = 60 } 
         role: String(messages[index]?.role || "message"),
         ...snippet,
       });
+      matchedMessage = true;
       break;
+    }
+    if (!matchedMessage && titleMatch) {
+      results.push({
+        id: String(conversation.id || ""),
+        title,
+        titleMatch: true,
+        timestamp: Number(conversation.timestamp) || 0,
+        pinned: conversation.pinned === true,
+        archived: conversation.archived === true,
+        messageIndex: null,
+        role: "",
+        before: "",
+        match: "",
+        after: "",
+      });
     }
     if (results.length >= limit) break;
   }
