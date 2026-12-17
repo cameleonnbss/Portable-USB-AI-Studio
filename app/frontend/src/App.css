@@ -7075,6 +7075,11 @@ html[data-theme="dark-originos"] .nav-item.active {
   line-height: 1.5;
   color: var(--md-sys-color-on-surface);
 }
+/* 1.92.0 — comparison answer panes scroll from the keyboard and show focus. */
+.chat-compare-text:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
 .chat-compare-keep { margin-top: 10px; align-self: flex-start; height: 34px; }
 .chat-compare-status {
   display: inline-flex;

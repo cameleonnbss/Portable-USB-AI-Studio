@@ -96,9 +96,11 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
       clearTimeout(timer);
       const opener = openerRef.current;
       openerRef.current = null;
-      if (opener && typeof opener.focus === "function" && document.contains(opener)) {
-        setTimeout(() => { try { opener.focus(); } catch (_) {} }, 0);
-      }
+      // 1.92.0 — fall back to the composer when the opener is no longer in the page.
+      setTimeout(() => {
+        const target = opener && document.contains(opener) ? opener : document.querySelector(".chat-composer-textarea");
+        try { target?.focus?.(); } catch (_) {}
+      }, 0);
     };
   }, []);
 
@@ -248,7 +250,7 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
       role="presentation"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !generating) onClose?.(); }}
     >
-      <div className="app-dialog chat-compare-dialog model-compare-dialog" role="dialog" aria-modal="true" aria-labelledby="model-compare-title">
+      <div className="app-dialog chat-compare-dialog model-compare-dialog" role="dialog" aria-modal="true" aria-labelledby="model-compare-title" aria-describedby="model-compare-description">
         <div className="chat-compare-head">
           <h3 id="model-compare-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Columns2 size={18} /> {tr("Compare two models")}
@@ -258,7 +260,7 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
           </button>
         </div>
 
-        <p style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
+        <p id="model-compare-description" style={{ margin: "0 0 12px", fontSize: "0.78rem", color: "var(--md-sys-color-on-surface-variant)" }}>
           {tr("The same question goes to both models at the same time. Both answers and both speeds appear live, side by side.")}
         </p>
 
@@ -365,14 +367,15 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
               <div className="chat-compare-note is-error" role="alert">{job.error}</div>
             )}
             <div className="chat-compare-grid" ref={resultRef}>
-              {job.results.map((item) => {
+              {job.results.map((item, index) => {
                 const status = sideStatus(item, job.status);
                 const active = status === "generating";
+                const headingId = `model-compare-answer-${index}`;
                 return (
-                  <section className={`chat-compare-column is-${status}`} key={item.model} aria-label={item.model}>
+                  <section className={`chat-compare-column is-${status}`} key={item.model} aria-labelledby={headingId}>
                     <header>
-                      <h4 title={item.model}>{item.model}</h4>
-                      <div className="chat-compare-status">
+                      <h4 id={headingId} title={item.model}>{item.model}</h4>
+                      <div className="chat-compare-status" role="status" aria-live="polite" aria-atomic="true">
                         {active && <LoaderCircle size={12} className="progress-spinner" />}
                         <span>{sideStatusLabel(status)}</span>
                       </div>
@@ -384,9 +387,15 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
                       </div>
                     </header>
                     {item.error ? (
-                      <div className="chat-compare-text" style={{ color: "var(--md-sys-color-error)" }}>{item.error}</div>
+                      <div className="chat-compare-text" role="alert" aria-labelledby={headingId} tabIndex={0} style={{ color: "var(--md-sys-color-error)" }}>{item.error}</div>
                     ) : (
-                      <div className={`chat-compare-text${active ? " is-streaming" : ""}`}>
+                      <div
+                        className={`chat-compare-text${active ? " is-streaming" : ""}`}
+                        role="region"
+                        aria-labelledby={headingId}
+                        aria-busy={active}
+                        tabIndex={0}
+                      >
                         {item.content || (
                           <span className="chat-compare-placeholder">
                             {status === "loading" || status === "queued" ? tr("Loading model…") : active ? tr("Waiting for the first token…") : status === "cancelled" ? tr("Stopped before any text.") : ""}
@@ -399,6 +408,7 @@ export default function ModelCompareDialog({ models = [], currentModel = "", ini
                       className="m3-btn m3-btn-filled chat-compare-keep"
                       disabled={!item.content || generating}
                       title={tr("Keep this answer in the conversation")}
+                      aria-label={`${tr("Keep this answer")}: ${item.model}`}
                       onClick={() => onKeep?.({ selected: item, other: job.results.find((other) => other.model !== item.model) || null, question: job.question })}
                     >
                       <Check size={14} /> {tr("Keep this answer")}

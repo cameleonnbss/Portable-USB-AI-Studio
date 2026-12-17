@@ -1374,9 +1374,11 @@ function TextChat({
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       clearTimeout(timer);
-      if (opener && typeof opener.focus === "function" && document.contains(opener)) {
-        setTimeout(() => { try { opener.focus(); } catch (_) {} }, 0);
-      }
+      // 1.92.0 — when keeping a version removes the opener, focus goes to the composer.
+      setTimeout(() => {
+        const target = opener && document.contains(opener) ? opener : document.querySelector(".chat-composer-textarea");
+        try { target?.focus?.(); } catch (_) {}
+      }, 0);
     };
   }, [compareOpen]);
 
@@ -4141,12 +4143,13 @@ function TextChat({
               </div>
               {answerSavedNotice && <div className="chat-compare-saved-note" role="status">{answerSavedNotice}</div>}
               <div className="chat-compare-grid">
-                {columns.map((column) => {
+                {columns.map((column, columnIndex) => {
                   const params = column.version.chatSettings || {};
+                  const headingId = `chat-compare-answer-${column.key}-${columnIndex}`;
                   return (
-                    <section className="chat-compare-column" key={column.key} aria-label={column.label}>
+                    <section className="chat-compare-column" key={column.key} aria-labelledby={headingId}>
                       <header>
-                        <h4>{column.label}</h4>
+                        <h4 id={headingId}>{column.label}</h4>
                         <div className="chat-compare-meta">
                           <span>{column.version.model || tr("Model not recorded")}</span>
                           {Number.isFinite(Number(params.temperature)) && <span>temp {Number(params.temperature).toFixed(2)}</span>}
@@ -4155,11 +4158,12 @@ function TextChat({
                           {Number.isFinite(Number(column.version.generationStats?.tokens)) && <span>{Number(column.version.generationStats.tokens).toLocaleString()} used</span>}
                         </div>
                       </header>
-                      <div className="chat-compare-text">{String(column.version.content || "")}</div>
+                      <div className="chat-compare-text" role="region" aria-labelledby={headingId} tabIndex={0}>{String(column.version.content || "")}</div>
                       {column.keepIndex !== null && (
                         <button
                           type="button"
                           className="m3-btn m3-btn-filled chat-compare-keep"
+                          aria-label={`${tr("Keep this one")}: ${column.label}`}
                           onClick={() => handleKeepAnswerVersion(column.keepIndex)}
                         >
                           <Check size={14} /> {tr("Keep this one")}
