@@ -66,6 +66,10 @@ import "./ui.css";
 // Loaded last: the phone layout must win over the desktop rules.
 import "./mobile.css";
 
+// The phone shell also covers phones in landscape (844x390, 932x430): the
+// width alone would put them in the desktop/tablet layout with no room left.
+const PHONE_LAYOUT_QUERY = "(max-width: 820px), (max-height: 520px) and (max-width: 950px)";
+
 // Runs before the first useState initializer: after a profile switch the old
 // user's browser mirror must not reach the new profile's screens.
 consumeProfileReset();
@@ -392,14 +396,14 @@ function App() {
     return saved !== "false";
   });
   const [isPhoneLayout, setIsPhoneLayout] = useState(() => (
-    typeof window !== "undefined" && window.matchMedia("(max-width: 820px)").matches
+    typeof window !== "undefined" && window.matchMedia(PHONE_LAYOUT_QUERY).matches
   ));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Keep the app exactly as tall as the visible page. On a phone the visual
   // viewport shrinks when the keyboard opens, so the composer stays above it.
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 820px)");
+    const media = window.matchMedia(PHONE_LAYOUT_QUERY);
     const onLayout = () => {
       setIsPhoneLayout(media.matches);
       if (!media.matches) setMobileNavOpen(false);

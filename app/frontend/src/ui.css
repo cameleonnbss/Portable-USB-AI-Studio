@@ -1482,7 +1482,9 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   position: relative;
   width: 288px;
   height: calc(100vh - 20px);
-  margin: 10px 0 10px 10px;
+  height: calc(100dvh - 20px);
+  height: calc(var(--app-visible-height, 100dvh) - 20px - env(safe-area-inset-top, 0px));
+  margin: calc(10px + env(safe-area-inset-top, 0px)) 0 10px 10px;
   padding: 18px 12px 14px;
   border: 1px solid color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
   border-radius: 30px;

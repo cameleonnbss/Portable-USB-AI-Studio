@@ -156,6 +156,10 @@ export default function ConversationPanel({
   const renameRef = useRef(null);
   const menuRef = useRef(null);
   const importInputRef = useRef(null);
+  // On a phone or a short landscape screen the search field must not pull the
+  // keyboard up and scroll the drawer past its title when it opens.
+  const focusSearchOnOpen = typeof window !== "undefined"
+    && !window.matchMedia("(max-width: 820px), (max-height: 640px)").matches;
 
   useEffect(() => {
     if (renamingId) {
@@ -799,8 +803,23 @@ export default function ConversationPanel({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={tr("Search every message, without accents")}
             aria-label={tr("Search every message of this profile")}
-            autoFocus
+            autoFocus={focusSearchOnOpen}
           />
+          {query && (
+            <button
+              type="button"
+              className="chat-conversations-search-clear"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }}
+              aria-label={tr("Clear")}
+              title={tr("Clear")}
+            >
+              <X size={14} />
+            </button>
+          )}
           {searching && <LoaderCircle size={13} className="progress-spinner" />}
         </label>
 

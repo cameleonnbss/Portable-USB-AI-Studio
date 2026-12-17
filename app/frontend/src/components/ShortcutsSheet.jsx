@@ -45,7 +45,6 @@ export default function ShortcutsSheet({ open, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="shortcuts-title"
-        style={{ maxWidth: "min(520px, calc(100vw - 24px))", maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}
       >
         <div className="chat-compare-head">
           <h3 id="shortcuts-title" style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>

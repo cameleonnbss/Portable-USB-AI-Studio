@@ -10,11 +10,15 @@
   padding: 18px;
   background: rgba(8, 10, 16, 0.62);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .first-launch-panel {
   width: min(620px, 100%);
   max-height: min(88vh, 760px);
+  max-height: min(88dvh, 760px);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -239,7 +243,7 @@
 
 @media (max-width: 520px) {
   .first-launch-backdrop { padding: 8px; align-items: flex-start; }
-  .first-launch-panel { padding: 16px; max-height: 94vh; border-radius: 14px; }
+  .first-launch-panel { padding: 16px; max-height: 94vh; max-height: 94dvh; border-radius: 14px; }
   .first-launch-head h2 { font-size: 1.1rem; }
   .first-launch-footer .m3-btn { flex: 1 1 100%; justify-content: center; }
 }

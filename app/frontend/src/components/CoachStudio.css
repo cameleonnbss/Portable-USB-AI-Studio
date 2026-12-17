@@ -1149,11 +1149,15 @@ textarea.coach-input {
   padding: 20px;
   z-index: 60;
   backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .coach-sheet {
   width: min(620px, 100%);
   max-height: 88vh;
+  max-height: 88dvh;
   overflow: auto;
   border-radius: 20px;
   background: var(--md-sys-color-surface);

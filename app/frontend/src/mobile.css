@@ -3,12 +3,13 @@
  * Copyright (c) 2026 camzzz
  * Licensed under the MIT License — see the LICENSE file for details.
  *
- * Phone shell (up to 820 px): the sidebar is a real off-canvas drawer with a
- * menu button, the composer stays above the keyboard, and every touch control
- * reaches at least 44 px. No rule here changes the desktop layout.
+ * Phone shell (up to 820 px, plus phones in landscape up to 950 px wide and
+ * 520 px tall): the sidebar is a real off-canvas drawer with a menu button,
+ * the composer stays above the keyboard, and every touch control reaches at
+ * least 44 px. No rule here changes the desktop layout.
  */
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (max-height: 520px) and (max-width: 950px) {
   html,
   body,
   #root {
@@ -43,7 +44,7 @@
     max-width: min(86vw, 320px) !important;
     height: var(--app-visible-height, 100dvh) !important;
     max-height: none !important;
-    padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)) !important;
+    padding: calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)) !important;
     flex-direction: column !important;
     align-items: stretch;
     justify-content: space-between;
@@ -67,7 +68,7 @@
     width: min(86vw, 320px) !important;
     min-width: min(86vw, 320px) !important;
     max-width: min(86vw, 320px) !important;
-    padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)) !important;
+    padding: calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)) !important;
     border-right-color: var(--border-color) !important;
     opacity: 1 !important;
     pointer-events: none;
@@ -175,14 +176,18 @@
     margin: 0;
     background: rgba(2, 6, 23, 0.58);
     backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
     cursor: pointer;
   }
 
   /* ── Top bar: keep the menu and the important status only ───── */
   .top-status-bar {
     height: auto !important;
-    min-height: 56px;
-    padding: 4px 8px !important;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding-top: calc(4px + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 4px !important;
+    padding-left: calc(8px + env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(8px + env(safe-area-inset-right, 0px)) !important;
     gap: 4px 8px;
     flex-wrap: wrap;
     flex-shrink: 0;
@@ -329,7 +334,13 @@
     display: none;
   }
 
+  /* Keep the selected model readable on a phone: its picker gets its own
+     minimum width instead of collapsing to the chevron while the state chip
+     and Load Model stay on the same line. */
   .chat-model-picker {
+    flex: 1 1 150px;
+    width: auto;
+    min-width: 140px;
     max-width: none;
   }
 
@@ -400,6 +411,12 @@
   .chat-composer-inner {
     padding: 8px;
     border-radius: 14px;
+  }
+
+  /* The floating Jarvis button sits above the composer's right edge. Keep the
+     draft counter and its Clear pill clear of it when the meta line grows. */
+  .chat-composer-meta {
+    padding: 1px 52px 0 4px;
   }
 
   .chat-composer-textarea {
@@ -516,9 +533,42 @@
     min-height: 44px;
   }
 
+  /* The conversation drawer is a full screen sheet on a phone, a 420 px side
+     sheet on a tablet in the phone shell (iPad mini portrait, phone
+     landscape), and it always fits the visible viewport. */
   .chat-conversations-panel {
-    width: 100vw !important;
+    width: min(420px, 100vw) !important;
     max-width: 100vw;
+    height: var(--app-visible-height, 100dvh) !important;
+    max-height: var(--app-visible-height, 100dvh);
+    border-radius: 18px 0 0 18px;
+  }
+
+  .chat-conversations-header {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+    padding-left: calc(16px + env(safe-area-inset-left, 0px));
+    padding-right: calc(16px + env(safe-area-inset-right, 0px));
+  }
+
+  .chat-conversations-footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .chat-conversations-search button.chat-conversations-search-clear {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+
+  .chat-compare-close,
+  .chat-import-header > button,
+  .guided-models-close {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   /* A long GGUF name keeps a full line; the load and delete buttons move
@@ -563,7 +613,11 @@
  * and its button stay whole instead of spilling under the telemetry. */
 @media (min-width: 821px) and (max-width: 1180px) {
   .top-status-bar {
-    padding: 0 12px;
+    height: calc(64px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: 0;
+    padding-left: 12px;
+    padding-right: 12px;
     gap: 8px;
     overflow: hidden;
   }
@@ -646,8 +700,9 @@
   }
 }
 
-/* With the on-screen keyboard open the page is short. Drop the secondary
- * chat header so the composer and its send button stay fully above it. */
+/* With the on-screen keyboard open on a phone held upright, the page is short.
+ * Drop the secondary chat header so the composer and its send button stay
+ * fully above the keyboard. */
 @media (max-width: 820px) and (max-height: 560px) {
   .text-chat-header {
     display: none !important;
@@ -659,5 +714,189 @@
 
   .chat-conversation-settings-toggle {
     min-height: 44px;
+  }
+}
+
+/* A phone held sideways keeps its chat header as one compact row that scrolls
+ * sideways, so the drawer, model picker and tools stay reachable. */
+@media (max-height: 520px) and (max-width: 950px) {
+  .text-chat-header {
+    flex-wrap: nowrap !important;
+    padding: 4px 8px !important;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .text-chat-header::-webkit-scrollbar {
+    display: none;
+  }
+
+  .text-chat-header-left,
+  .text-chat-header-right {
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .chat-model-picker {
+    flex: 0 0 180px;
+    width: 180px;
+    min-width: 140px;
+  }
+
+  .chat-messages {
+    min-height: 0;
+  }
+}
+
+/* Real phones show the drawer full width up to 640 px wide. Above that (iPad
+ * mini portrait, phone landscape) the 420 px side sheet keeps the context. */
+@media (max-width: 640px) {
+  .chat-conversations-panel {
+    width: 100% !important;
+    max-width: 100%;
+    border-left: none;
+    border-radius: 0;
+  }
+}
+
+/* On a short screen (phone landscape, keyboard open) the drawer scrolls as a
+ * whole so the search, filters and every conversation stay reachable. */
+@media (max-height: 640px) {
+  .chat-conversations-panel {
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chat-conversations-list {
+    flex: 0 0 auto;
+    overflow-y: visible;
+  }
+}
+
+/* Phone landscape keeps the top bar on one row: the server strip joins the
+ * model status instead of eating a second row above the messages. */
+@media (max-height: 520px) and (max-width: 950px) {
+  .top-status-bar {
+    flex-wrap: nowrap !important;
+  }
+
+  .local-server-info {
+    order: 0;
+    flex: 0 1 auto;
+    margin: 2px 0 0 !important;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .engine-model-name {
+    max-width: 90px;
+  }
+
+  /* The 821-1180 px tablet rules also match a phone in landscape; keep the
+     phone top bar compact without the extra palette button or health chip. */
+  .top-status-bar .top-palette-btn,
+  .top-status-bar .telemetry-chip,
+  .top-status-bar .telemetry-chip.health-chip,
+  .top-status-bar .telemetry-group > .m3-btn-error {
+    display: none !important;
+  }
+}
+
+/* Safari zooms the page when a field smaller than 16 px receives focus.
+ * Tablets and other touch screens keep every field at 16 px. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .chat-compare-close,
+  .chat-import-header > button,
+  .guided-models-close {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .chat-compare-saved .m3-btn,
+  .chat-compare-keep,
+  .chat-import-actions .m3-btn {
+    min-height: 40px;
+  }
+
+  .chat-compare-saved-pick select,
+  .model-compare-dialog select,
+  .model-compare-dialog input,
+  .model-compare-dialog textarea {
+    min-height: 40px;
+  }
+}
+
+/* Touch tablets keep the 821-1180 px desktop shell but get comfortable touch
+ * targets in the top bar, chat header and conversation drawer. */
+@media (hover: none) and (pointer: coarse) and (min-width: 821px) {
+  .top-status-bar .sidebar-toggle-btn,
+  .top-status-bar .theme-toggle-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .text-chat-header-left > .m3-btn {
+    min-width: 40px;
+  }
+
+  .text-chat-header .m3-btn,
+  .text-chat-header .chat-model-select-trigger {
+    min-height: 40px;
+  }
+
+  .chat-composer button,
+  .chat-composer select {
+    min-height: 40px;
+  }
+
+  .chat-composer .chat-composer-send-btn,
+  .chat-composer .chat-composer-stop-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .chat-conversations-close,
+  .chat-compare-close {
+    width: 40px;
+    height: 40px;
+  }
+
+  .chat-conversations-tools .m3-btn {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .chat-conversations-search {
+    height: 44px;
+  }
+
+  .chat-conversations-search-clear {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+  }
+
+  .chat-conversations-search-filter,
+  .chat-conversations-search-reset,
+  .chat-conversations-sort,
+  .chat-conversations-model-filter {
+    height: 40px;
+  }
+
+  .chat-conversation-actions button {
+    width: 36px;
+    height: 36px;
   }
 }
