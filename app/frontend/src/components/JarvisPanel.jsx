@@ -12,6 +12,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, X, Sparkles, Power, LoaderCircle, Volume2, VolumeX } from "lucide-react";
 import { getJarvisStatus, sendJarvisCommand } from "../services/api";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import "./StudioControl.css";
 
 const QUICK = [
@@ -40,6 +41,9 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
   });
   const recognitionRef = useRef(null);
   const feedRef = useRef(null);
+  const panelRef = useRef(null);
+  const inputRef = useRef(null);
+  const openerRef = useRef(null);
 
   const push = useCallback((role, text, extra = {}) => {
     setFeed((previous) => [...previous.slice(-40), { role, text: String(text || ""), ...extra }]);
@@ -90,6 +94,42 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
   useEffect(() => {
     if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
   }, [feed]);
+
+  // 1.94.0 — focus starts in the command field, Tab stays in the panel,
+  // Escape closes it and focus returns to the button or field that opened it.
+  useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => inputRef.current?.focus(), 30);
+    return () => {
+      clearTimeout(timer);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => {
+          if (document.querySelector(".app-dialog")) return;
+          try { opener.focus(); } catch (_) {}
+        }, 0);
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (document.querySelector(".app-dialog, .sc-modal, .guide-panel, .first-launch-panel, .guided-models, .coach-sheet, .gallery-lightbox, .activity-popover")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, panelRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
 
   useEffect(() => {
     const SpeechRecognition = typeof window !== "undefined"
@@ -163,7 +203,7 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
 
   return (
     <>
-      <div className="jw-panel" role="dialog" aria-label="Jarvis">
+      <div ref={panelRef} id="jarvis-panel" className="jw-panel" role="dialog" aria-modal="true" aria-label="Jarvis">
         <div className="jw-head">
           <div className={`jw-orb ${listening ? "listening" : ""}`}>
             <div className="jw-orb-inner"><Sparkles size={14} /></div>
@@ -186,7 +226,7 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
           <div className="jw-stat"><b>{hardware.vramGb ? gb(hardware.vramGb) : gb(hardware.ramGb)}</b><span>{hardware.vramGb ? "VRAM" : "RAM"}</span></div>
         </div>
 
-        <div className="jw-feed" ref={feedRef}>
+        <div className="jw-feed" ref={feedRef} role="log" aria-live="polite" aria-label="Jarvis conversation">
           {feed.map((message, index) => (
             <div key={index} className={`jw-msg ${message.role} ${message.error ? "error" : ""}`}>
               {message.text}
@@ -209,8 +249,10 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
 
         <div className="jw-input-row">
           <input
+            ref={inputRef}
             className="sc-field"
             placeholder="Ask Jarvis…"
+            aria-label="Ask Jarvis"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -225,7 +267,7 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
               {listening ? <MicOff size={16} /> : <Mic size={16} />}
             </button>
           )}
-          <button type="button" className="sc-btn primary" onClick={() => run(draft)} disabled={busy || !draft.trim()}>
+          <button type="button" className="sc-btn primary" onClick={() => run(draft)} disabled={busy || !draft.trim()} aria-label="Send command">
             <Send size={15} />
           </button>
         </div>
@@ -236,7 +278,7 @@ export default function JarvisPanel({ open = false, onClose = () => {}, onNaviga
 
 export function JarvisFab({ onClick, open }) {
   return (
-    <button type="button" className="jw-fab" onClick={onClick} aria-label="Jarvis" title="Jarvis (Ctrl+J)">
+    <button type="button" className="jw-fab" onClick={onClick} aria-label="Jarvis" title="Jarvis (Ctrl+J)" aria-haspopup="dialog" aria-expanded={Boolean(open)} aria-controls="jarvis-panel">
       {open ? <X size={22} /> : <Power size={22} />}
     </button>
   );
