@@ -27,6 +27,7 @@ export function focusableElements(root) {
   return Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter((element) => {
     if (!element || typeof element.getBoundingClientRect !== "function") return false;
     if (element.disabled) return false;
+    if (typeof element.tabIndex === "number" && element.tabIndex < 0) return false;
     if (element.getAttribute?.("aria-hidden") === "true") return false;
     if (element.closest?.("[hidden]")) return false;
     const rect = element.getBoundingClientRect();
