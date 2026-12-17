@@ -1458,6 +1458,11 @@ html[data-theme^="dark"] .chat-avatar.ai {
 .chat-generation-stats.complete {
   color: var(--md-sys-color-primary);
 }
+/* 1.92.0 — Cyberpunk pink needs a lighter tone on the small stats pill. */
+html[data-theme="dark-cyberpunk"] .chat-generation-stats.complete,
+html[data-theme="dark-cyberpunk"] .chat-generation-stats.streaming {
+  color: #ff5ca8;
+}
 
 .chat-generation-stats.starting {
   animation: statsBlink 1.1s ease-in-out infinite;

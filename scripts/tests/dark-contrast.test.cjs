@@ -174,3 +174,11 @@ test("the cleanup age field has a readable theme style and stats separators are 
   assert.doesNotMatch(chat, /<span style=\{\{ opacity: 0\.5 \}\}>•<\/span>/);
   assert.match(chat, /<span style=\{\{ opacity: 0\.92 \}\}>•<\/span>/);
 });
+
+test("cyberpunk stats pill keeps at least 4.5:1 with its 0.92 separators", () => {
+  const css = read("app", "frontend", "src", "App.css");
+  assert.match(css, /html\[data-theme="dark-cyberpunk"\] \.chat-generation-stats\.complete,\s*html\[data-theme="dark-cyberpunk"\] \.chat-generation-stats\.streaming\s*\{\s*color:\s*#ff5ca8;\s*\}/);
+  const bg = { r: 29, g: 13, b: 42, a: 1 };
+  const sep = blend({ ...parseColor("#ff5ca8"), a: 0.92 }, bg);
+  assert.ok(contrast(sep, bg) >= 4.5, `Cyberpunk stats separator is ${contrast(sep, bg).toFixed(2)}:1`);
+});
