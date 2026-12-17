@@ -4,6 +4,80 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.92.0] — 2026-12-17
+
+### Readable light themes, keyboard-ready comparison dialogs and small-screen dialog fixes
+
+- **Light themes keep 4.5:1 contrast.** The light outline token is now
+  `#526074` (**5.65:1** on `#eff1f4`, **5.95:1** on `#f4f7fa`, **6.39:1** on
+  white) and every placeholder uses `--md-sys-color-on-surface-variant`
+  (`#475569`, **6.70:1** / **7.05:1**) at opacity 1, including the composer,
+  drawer search, export instruction and comparison placeholder. The active
+  sidebar pill in non-dark themes uses a gradient from `primary` to a 74%
+  black mix so its label stays readable, with a soft lavender/pink exception
+  for Material 3 Expressive (`#ede4ff` → `#ffe0e9`, label `#3c168f`,
+  **10.06:1** and **10.03:1**). Filled button gradients keep white labels
+  readable in OriginOS (`#2f4fd8` → `#3b63e8`, lowest stop **5.08:1**) and
+  Material 3 Expressive (`#6d3df5` → `#8a35e0` → `#b32d5a`, lowest stop
+  **5.73:1**). The red health chip and its state label use
+  `--md-sys-color-on-error-container`. Real WebKit audit of all **6 light
+  themes** — Light Default, Nord Light, Sakura Blossom, Liquid Glass (Apple),
+  OriginOS (vivo), Material 3 Expressive (Google) — across the main view,
+  conversation drawer, theme menu, model menu and answer comparison:
+  **0 text contrast defect under 4.5:1**, 0 page error. The Cyberpunk small
+  stats pill uses a lighter pink (`#ff5ca8`) so its 0.92 separators stay
+  readable; the audit of all **7 dark themes** keeps **0 contrast defect**.
+- **Comparison dialogs work from the keyboard.** In both **Comparer les
+  modèles** and **Comparer les réponses**, each answer pane is a labelled
+  scroll region (`role="region"`, `aria-labelledby` the column heading,
+  `tabIndex=0`, `aria-busy` while streaming) with a 2 px focus ring; error
+  panes use `role="alert"`; live status uses `role="status"`,
+  `aria-live="polite"` and `aria-atomic="true"`; the model dialog is linked
+  to its description with `aria-describedby`; and the keep buttons now name
+  their answer (**Garder cette réponse: model** / **Garder celle-ci: Ancienne
+  réponse** / **Réponse actuelle**). Real WebKit at 1024×768 and 390×844
+  with saved long comparisons (3060 px scroll height, 413 px / 218 px visible
+  pane): **8 Tab presses** in the model dialog and **3** in the answer dialog
+  reach the first pane; `↑` scrolls **55 px** / **36 px** and `PageDown`
+  reaches **385 px** / **210 px**; `Shift+Tab` stays inside; `Escape` returns
+  focus to **Comparer les modèles** or **Comparer**; keeping a model answer
+  returns focus to **Comparer les modèles** and keeping an older answer
+  returns it to the composer when the opener disappears. `Tab`/`Shift+Tab`
+  stay inside both dialogs, no page error and **0 contrast issue** in either
+  dialog.
+- **Comparison dialogs fit small screens.** On phones the two columns keep
+  their full height (`flex-shrink: 0`) so the second model heading no longer
+  overlaps the first **Garder cette réponse** button at **390×844**; a long
+  saved comparison title stays inside its picker (`max-width: 100%`,
+  `overflow: hidden`, ellipsis), so the dialog `scrollWidth` equals its
+  `clientWidth` (**364 px** at 390×844, **974 px** at 1024×768) in both
+  dialogs, including the long saved answer view.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **309 script files
+  and 12 JSON files**. **844 tests pass** (9 more than 1.91.0: 4 in new
+  `light-contrast-192.test.cjs`, 4 in new `compare-dialog-keys-192.test.cjs`
+  and 1 new case in `dark-contrast.test.cjs`). Frontend build passes.
+- **Real WebKit multi-size check and captures.** Real WebKit (Safari 18.2
+  engine) runs at **320×568**, **360×640**, **375×667**, **390×844**,
+  **744×1133**, **768×1024**, **820×1180**, **834×1112**, **912×1368**,
+  **1024×768**, **844×390** landscape and **1280×800** desktop: **0
+  page/console error**, `document.scrollWidth === innerWidth`, **0 clipped
+  top-bar button** and the version reads **Studio 1.92.0** at every size;
+  main view, drawer and theme menu have **0 contrast issue**. The theme menu
+  fits the viewport with **Light Default** checked at 320×568, 390×844,
+  768×1024, 834×1112, 1024×768 and 844×390, and `Escape` returns focus to its
+  trigger; the drawer keeps `scrollWidth === clientWidth` and **0 button
+  under 40 px** at 320×568, 390×844, 744×1133, 768×1024, 820×1180, 834×1112,
+  1024×768 and 844×390 (close button 44×44 on phones, 40×40 on tablets and
+  desktop). Captures (47 files): `192-{slug}-main.png` for the 12 sizes;
+  `-drawer.png` at 320×568, 390×844, 744×1133, 768×1024, 820×1180, 834×1112,
+  1024×768 and 844×390; `-theme-menu.png` at 320×568, 390×844, 768×1024,
+  834×1112, 1024×768 and 844×390 plus `192-ipad-1024x768-theme-menu-dark.png`;
+  `192-light-{main,drawer}.png` and
+  `192-{light-nord,light-sakura,light-liquid-glass,light-originos,material-expressive}-{main,drawer}.png`;
+  and `192-{1024x768,iphone-390x844}-{model-compare,model-compare-focus,answer-compare,answer-compare-focus}.png`.
+- **GitHub issues:** no open issue was waiting for an answer during this
+  release.
+
 ## [1.91.0] — 2026-12-17
 
 ### Keyboard menus, readable dark themes, import preview focus and Markdown drag-and-drop
