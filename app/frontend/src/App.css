@@ -6914,6 +6914,7 @@ html[data-theme="dark-originos"] .nav-item.active {
 
 .chat-stats-wrap { position: relative; z-index: 30; }
 .chat-stats-btn { height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; border-radius: var(--md-shape-corner-medium); }
+.chat-stats-popover:focus { outline: none; }
 .chat-stats-popover {
   position: absolute;
   top: calc(100% + 7px);

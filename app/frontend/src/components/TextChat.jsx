@@ -358,6 +358,8 @@ function TextChat({
   const exportFocusKeyRef = useRef("ArrowDown");
   const [showStats, setShowStats] = useState(false);
   const statsRef = useRef(null);
+  const statsButtonRef = useRef(null);
+  const statsPopoverRef = useRef(null);
   useEffect(() => {
     const onPointerDown = (event) => {
       if (statsRef.current && !statsRef.current.contains(event.target)) setShowStats(false);
@@ -365,6 +367,22 @@ function TextChat({
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
+  // 1.93.0 — the statistics popover is a small dialog: focus moves into it
+  // when it opens and Tab stays inside until it closes.
+  useEffect(() => {
+    if (!showStats) return undefined;
+    const timer = setTimeout(() => {
+      try { statsPopoverRef.current?.focus(); } catch (_) {}
+    }, 0);
+    const onKeyDown = (event) => {
+      if (event.key === "Tab") trapFocus(event, statsPopoverRef.current);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [showStats]);
   const [jumpTarget, setJumpTarget] = useState(null);
   const [replyContext, setReplyContext] = useState(null);
   const messageRefs = useRef([]);
@@ -1339,7 +1357,14 @@ function TextChat({
       else if (showChatSettings) { setShowChatSettings(false); closed = true; }
       else if (showExportMenu) { setShowExportMenu(false); closed = true; }
       else if (showModelMenu) { setShowModelMenu(false); closed = true; }
-      else if (showStats) { setShowStats(false); closed = true; }
+      else if (showStats) {
+        setShowStats(false);
+        closed = true;
+        const target = statsButtonRef.current;
+        if (target && typeof target.focus === "function") {
+          setTimeout(() => { try { target.focus(); } catch (_) {} }, 0);
+        }
+      }
       else if (editingIndex !== null) { cancelEditMessage(); closed = true; }
       else if (composerEscapeAction({ draft: input, busy: isBusy, editing: editingIndex !== null }) === "clear") { setInput(""); closed = true; }
       if (closed) event.preventDefault();
@@ -2925,6 +2950,7 @@ function TextChat({
               return (
                 <div className="chat-stats-wrap" ref={statsRef}>
                   <button
+                    ref={statsButtonRef}
                     type="button"
                     className="m3-btn m3-btn-outlined chat-stats-btn"
                     onClick={() => setShowStats((value) => !value)}
@@ -2932,14 +2958,15 @@ function TextChat({
                     aria-label={tr("Conversation statistics")}
                     aria-haspopup="dialog"
                     aria-expanded={showStats}
+                    aria-controls="chat-stats-popover"
                     title={tr("Conversation statistics")}
                   >
                     <BarChart3 size={14} />
                     <span>{tr("Stats")}</span>
                   </button>
                   {showStats && (
-                    <div className="chat-stats-popover" role="dialog" aria-label={tr("Conversation statistics")}>
-                      <div className="chat-stats-title">{tr("This conversation")}</div>
+                    <div ref={statsPopoverRef} id="chat-stats-popover" tabIndex={-1} className="chat-stats-popover" role="dialog" aria-labelledby="chat-stats-title">
+                      <div id="chat-stats-title" className="chat-stats-title">{tr("This conversation")}</div>
                       <div className="chat-stats-row"><span>{tr("Messages")}</span><b>{stats.messages}</b></div>
                       <div className="chat-stats-row"><span>{tr("Approximate tokens")}</span><b>≈ {stats.tokens.toLocaleString()}</b></div>
                       <div className="chat-stats-row"><span>{tr("Total generation time")}</span><b><Clock size={11} /> {duration}</b></div>
