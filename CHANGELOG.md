@@ -4,6 +4,67 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.93.0] — 2026-12-17
+
+### Screen-by-screen contrast audit and keyboard access for the remaining dialogs
+
+- **Every screen keeps 4.5:1 contrast in all 13 themes.** Real WebKit audit of
+  the 18 sidebar screens (top and scrolled content) in Light Default and Dark
+  Default, then all 13 themes, found and fixed: generator placeholder
+  (opacity 0.8, **4.48:1** → **7.44:1**); coach warning chips (**2.99:1** /
+  **3.56:1** light, **2.48:1** / **3.55:1** dark) and hero copy; control center
+  auto-reason (**3.58:1**), risk badges (**4.30:1** low, **4.31:1** high),
+  disabled suggestions (**2.49:1** light, **3.54:1** dark), hero paragraph
+  (**3.81:1** Sakura) and off chips (**4.26:1**); model type tabs
+  (**3.38:1** → lowest gradient stop **5.25:1** across all 13 themes); server
+  log colours on `#111` (terminal **2.01:1** → **10.22:1**, LLM **10.07:1**,
+  info **15.25:1**, timestamp **7.44:1**); install status badge (**4.08:1**
+  light, **3.53:1** dark); agents warning banner (**3.81:1** light,
+  **4.02:1** dark); settings value badge (**3.97:1**) and descriptions
+  (**4.06:1** Sakura / **4.30:1** Nord); bare `.m3-btn` buttons in dark themes
+  (**1.82:1** → readable surface and text). Final audit: **0 text contrast
+  defect under 4.5:1** on all 18 screens in all 13 themes; scrolled content and
+  the statistics, import preview, palette, guide and shortcuts overlays also
+  measure 0 in Light Default and Dark Default.
+- **Statistics popover, import preview and command palette work from the
+  keyboard.** The statistics popover takes focus when it opens, keeps `Tab`
+  and `Shift+Tab` inside, closes on `Escape` and returns focus to **Stats**;
+  it is linked to its title with `aria-labelledby` and to its button with
+  `aria-controls`. The import preview now uses `aria-labelledby` for its
+  visible title (**Aperçu avant import** or **Import impossible**) and
+  `aria-describedby` for the file, summary or error message instead of a fixed
+  label. The command palette traps `Tab` in its search field, returns focus to
+  the button or field that opened it, exposes the search field as a combobox
+  (`aria-controls`, `aria-activedescendant`) over a listbox, removes the
+  options from the tab order (`tabIndex=-1`), and shows the real
+  **Ctrl/Cmd+Shift+K** shortcut in its footer. The shared focus trap now
+  ignores controls with `tabIndex=-1`. Real WebKit at 1024×768 and 390×844:
+  focus starts in each dialog, `Tab`/`Shift+Tab` stay inside, `Escape` returns
+  focus to **Stats**, **Import (.md)** or the palette opener, `↑`/`↓` moves the
+  active option, `Enter` runs it and returns focus, and the import error state
+  announces **Import impossible** with its reason.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **311 script files
+  and 12 JSON files**. **854 tests pass** (10 more than 1.92.0: 6 in new
+  `screen-contrast-193.test.cjs` and 4 in new `dialog-keys-193.test.cjs`).
+  Frontend build passes.
+- **Real WebKit multi-size check and captures.** Real WebKit (Safari 18.2
+  engine) runs at **320×568**, **360×640**, **375×667**, **390×844**,
+  **744×1133**, **768×1024**, **820×1180**, **834×1112**, **912×1368**,
+  **1024×768**, **844×390** landscape and **1280×800** desktop: **0
+  page/console error**, `document.scrollWidth === innerWidth`, **0 clipped
+  top-bar button** and the version reads **Studio 1.93.0** at every size;
+  main view, drawer and theme menu have **0 contrast issue**. The drawer keeps
+  `scrollWidth === clientWidth` and **0 button under 40 px**; the theme menu
+  fits the viewport at 320×568, 390×844, 768×1024, 834×1112, 1024×768 and
+  844×390. Captures (51 files): `193-{slug}-main.png` for the 12 sizes;
+  `-drawer.png` at 320×568, 390×844, 744×1133, 768×1024, 820×1180, 834×1112,
+  1024×768 and 844×390; `-theme-menu.png` at 320×568, 390×844, 768×1024,
+  834×1112, 1024×768 and 844×390 plus `193-ipad-1024x768-theme-menu-dark.png`;
+  `193-screen-00…17-*.png` for the 18 screens; and
+  `193-{1024x768,iphone-390x844}-{stats,palette,import-preview}.png`.
+- **GitHub issues:** no open issue was waiting for an answer during this
+  release.
+
 ## [1.92.0] — 2026-12-17
 
 ### Readable light themes, keyboard-ready comparison dialogs and small-screen dialog fixes
