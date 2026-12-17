@@ -5,7 +5,7 @@
  */
 
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
-import { t } from "../i18n";
+import { t, tr } from "../i18n";
 import {
   Bot, Send, Square, RotateCcw, FolderOpen, ShieldCheck, ShieldAlert,
   Terminal, FileText, Search, Globe, CheckCircle2, XCircle, LoaderCircle, Sparkles,
@@ -243,6 +243,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {}, workFo
   const [previewLoading, setPreviewLoading] = useState(false);
   const [serverOpen, setServerOpen] = useState(false);
   const [serverStatus, setServerStatus] = useState(null);
+  const [serverKeyRemoved, setServerKeyRemoved] = useState(false);
   const [serverForm, setServerForm] = useState({ baseUrl: "", model: "", apiKey: "" });
   const [serverSaving, setServerSaving] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -444,6 +445,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {}, workFo
     setServerSaving(true);
     setServerError("");
     try {
+      const hadKey = Boolean(serverStatus?.config?.apiKeySet);
       const payload = patch || {
         baseUrl: serverForm.baseUrl,
         model: serverForm.model,
@@ -451,6 +453,8 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {}, workFo
       };
       const data = await saveAgentSettings(payload);
       setServerStatus(data);
+      if (data?.config?.apiKeySet) setServerKeyRemoved(false);
+      else if (hadKey) setServerKeyRemoved(true);
       setServerForm({ baseUrl: data?.config?.baseUrl || "", model: data?.config?.model || "", apiKey: "" });
       const refreshed = await getAgentInfo();
       if (refreshed?.ok !== false) setInfo(refreshed);
@@ -681,7 +685,7 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {}, workFo
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "flex-end" }}>
               <div className="m3-text-field" style={{ flex: 1, minWidth: "240px", margin: 0 }}>
                 <label className="m3-text-field-label">
-                  API key {serverStatus?.config?.apiKeySet ? `(saved ${serverStatus.config.apiKeyHint})` : "(optional)"}
+                  API key {serverStatus?.config?.apiKeySet ? `(saved ${serverStatus.config.apiKeyHint})` : serverKeyRemoved ? `(${tr("Key removed")})` : "(optional)"}
                 </label>
                 <input
                   className="m3-input"

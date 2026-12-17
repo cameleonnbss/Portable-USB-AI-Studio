@@ -123,6 +123,18 @@
   border: 1px solid var(--md-sys-color-outline-variant);
   background: var(--md-sys-color-surface); color: inherit; font: inherit; font-size: 0.86rem;
 }
+.sc-key-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sc-key-field .sc-sub { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.sc-key-field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.sc-key-removed {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 45%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-error) 9%, transparent);
+  color: var(--md-sys-color-error);
+  font-size: 0.68rem; font-weight: 700; white-space: nowrap;
+}
+.sc-key-remove { align-self: flex-start; height: 28px; padding: 0 9px; font-size: 0.72rem; }
 .sc-error { color: var(--md-sys-color-error); font-size: 0.8rem; }
 .sc-ok { color: var(--md-sys-color-success); font-size: 0.8rem; }
 .sc-empty { font-size: 0.82rem; opacity: 0.65; padding: 8px 0; }

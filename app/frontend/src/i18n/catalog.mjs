@@ -1726,6 +1726,10 @@ const PHRASES = {
     "Saved comparison removed.": "Comparaison enregistrée supprimée.",
     "Delete saved comparison": "Supprimer la comparaison enregistrée",
     "Answers": "Réponses",
+    "Key removed": "Clé retirée",
+    "Remove key": "Retirer la clé",
+    "Remove": "Retirer",
+    "Keys saved locally.": "Clés enregistrées localement.",
   },
   es: {
     "Offline motion renderer": "Renderizador sin modelo",

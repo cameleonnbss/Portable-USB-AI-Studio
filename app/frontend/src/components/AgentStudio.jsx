@@ -41,6 +41,8 @@ import {
   chatOnCluster,
   runDesktopAction,
 } from "../services/api";
+import { tr } from "../i18n";
+import { nextRemovedApiKeys } from "../utils/apiKeyState.mjs";
 import "./StudioControl.css";
 
 const TABS = [
@@ -98,6 +100,7 @@ export default function AgentStudio({ showAlert = async () => {} }) {
   const [telegramToken, setTelegramToken] = useState("");
   const [telegramChats, setTelegramChats] = useState("");
   const [apiKeys, setApiKeys] = useState({});
+  const [removedApiKeys, setRemovedApiKeys] = useState([]);
   const [maxSteps, setMaxSteps] = useState(8);
   const [maxMinutes, setMaxMinutes] = useState(45);
   const [goal, setGoal] = useState("Ship the next studio release");
@@ -172,6 +175,29 @@ export default function AgentStudio({ showAlert = async () => {} }) {
     } finally {
       setBusy("");
     }
+  };
+
+  const saveApiKeys = async () => {
+    const before = overview?.apiKeys || {};
+    const payload = { ...apiKeys };
+    const result = await act("keys", () => saveSetupApiKeys(payload), tr("Keys saved locally."));
+    if (!result) return;
+    const after = result.keys && typeof result.keys === "object" ? result.keys : {};
+    setRemovedApiKeys((previous) => nextRemovedApiKeys(previous, before, after));
+    setApiKeys({});
+  };
+
+  const removeApiKey = async (id) => {
+    const before = overview?.apiKeys || {};
+    const result = await act(`key-${id}`, () => saveSetupApiKeys({ [id]: "" }), tr("Key removed"));
+    if (!result) return;
+    const after = result.keys && typeof result.keys === "object" ? result.keys : {};
+    setRemovedApiKeys((previous) => nextRemovedApiKeys(previous, before, after));
+    setApiKeys((previous) => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
   };
 
   const saveNote = async () => {
@@ -696,25 +722,47 @@ export default function AgentStudio({ showAlert = async () => {} }) {
 
       <Section title="API keys" subtitle="Optional cloud providers. Keys are stored locally, applied to the server environment, and never shown again.">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
-          {API_KEY_FIELDS.map(([id, label]) => (
-            <label key={id} className="sc-sub">
-              {label} {(overview?.apiKeys || {})[id] ? "· set" : ""}
-              <input
-                className="sc-field"
-                style={{ width: "100%" }}
-                type="password"
-                placeholder={(overview?.apiKeys || {})[id] ? "•••• set" : "sk-…"}
-                value={apiKeys[id] || ""}
-                onChange={(event) => setApiKeys((previous) => ({ ...previous, [id]: event.target.value }))}
-              />
-            </label>
-          ))}
+          {API_KEY_FIELDS.map(([id, label]) => {
+            const isSet = Boolean((overview?.apiKeys || {})[id]);
+            const removed = !isSet && removedApiKeys.includes(id);
+            return (
+              <div key={id} className="sc-key-field">
+                <label className="sc-sub">
+                  <span className="sc-key-field-head">
+                    <span>{label} {isSet ? "· set" : ""}</span>
+                    {removed && <span className="sc-key-removed" role="status">{tr("Key removed")}</span>}
+                  </span>
+                  <input
+                    className="sc-field"
+                    style={{ width: "100%" }}
+                    type="password"
+                    placeholder={isSet ? "•••• set" : "sk-…"}
+                    value={apiKeys[id] || ""}
+                    onChange={(event) => setApiKeys((previous) => ({ ...previous, [id]: event.target.value }))}
+                  />
+                </label>
+                {isSet && (
+                  <button
+                    type="button"
+                    className="sc-btn sc-key-remove"
+                    onClick={() => removeApiKey(id)}
+                    disabled={busy === `key-${id}`}
+                    title={`${tr("Remove key")} ${label}`}
+                    aria-label={`${tr("Remove key")} ${label}`}
+                  >
+                    {busy === `key-${id}` ? <LoaderCircle size={13} className="progress-spinner" /> : <Trash2 size={13} />} {tr("Remove")}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
         <button
           type="button"
           className="sc-btn primary"
           style={{ marginTop: 10 }}
-          onClick={() => act("keys", () => saveSetupApiKeys(apiKeys), "Keys saved locally.")}
+          onClick={saveApiKeys}
+          disabled={busy === "keys"}
         >
           <KeyRound size={14} /> Save keys
         </button>

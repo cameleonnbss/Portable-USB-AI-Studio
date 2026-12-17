@@ -42,10 +42,12 @@ export default function ChatStart({
   status = {},
   cloud = {},
   cloudKey = "",
+  cloudKeyRemoved = false,
   cloudActive = false,
   busy = false,
   onCloudChange = () => {},
   onCloudKeyChange = () => {},
+  onRemoveCloudKey = () => {},
   onLoadModel = () => {},
   onOpenModels = () => {},
   onOpenSettings = () => {},
@@ -395,18 +397,37 @@ export default function ChatStart({
                     disabled={busy}
                   />
                 </label>
-                <label className="chat-start-field">
-                  {tr("API key")}
-                  <input
-                    className="m3-input"
-                    type="password"
-                    value={cloudKey}
-                    onChange={(event) => { onCloudKeyChange(event.target.value); setResult(null); }}
-                    placeholder="sk-..."
-                    autoComplete="off"
-                    disabled={busy}
-                  />
-                </label>
+                <div className="chat-start-field">
+                  <label className="chat-start-field-head" htmlFor="chat-start-api-key">
+                    <span>{tr("API key")}</span>
+                    {cloudKeyRemoved && !String(cloudKey || "").trim() && (
+                      <span className="chat-start-key-removed" role="status">{tr("Key removed")}</span>
+                    )}
+                  </label>
+                  <div className="chat-start-key-row">
+                    <input
+                      id="chat-start-api-key"
+                      className="m3-input"
+                      type="password"
+                      value={cloudKey}
+                      onChange={(event) => { onCloudKeyChange(event.target.value); setResult(null); }}
+                      placeholder="sk-..."
+                      autoComplete="off"
+                      disabled={busy}
+                    />
+                    {String(cloudKey || "").trim() && (
+                      <button
+                        type="button"
+                        className="chat-start-remove-key"
+                        onClick={() => { onRemoveCloudKey(); setResult(null); }}
+                        disabled={busy}
+                        title={tr("Remove key")}
+                      >
+                        {tr("Remove key")}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
               <p className="chat-start-note">
                 {tr("The key stays in this browser tab. It is sent only to the URL above.")}

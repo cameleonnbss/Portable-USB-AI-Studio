@@ -328,6 +328,9 @@ function TextChat({
   const [cloudKey, setCloudKey] = useState(() => {
     try { return sessionStorage.getItem("studio.cloud.key") || ""; } catch (_) { return ""; }
   });
+  const [cloudKeyRemoved, setCloudKeyRemoved] = useState(() => {
+    try { return sessionStorage.getItem("studio.cloud.keyRemoved") === "1"; } catch (_) { return false; }
+  });
   const [cloudActive, setCloudActive] = useState(() => {
     try {
       return sessionStorage.getItem("studio.cloud.active") === "1"
@@ -392,6 +395,24 @@ function TextChat({
       else sessionStorage.removeItem("studio.cloud.key");
     } catch (_) {}
   }, [cloudKey]);
+
+  useEffect(() => {
+    try {
+      if (cloudKeyRemoved) sessionStorage.setItem("studio.cloud.keyRemoved", "1");
+      else sessionStorage.removeItem("studio.cloud.keyRemoved");
+    } catch (_) {}
+  }, [cloudKeyRemoved]);
+
+  const handleCloudKeyChange = (value) => {
+    setCloudKey(value);
+    if (String(value || "").trim()) setCloudKeyRemoved(false);
+  };
+
+  const removeCloudKey = () => {
+    setCloudKey("");
+    setCloudActive(false);
+    setCloudKeyRemoved(true);
+  };
 
   useEffect(() => {
     try { sessionStorage.setItem("studio.cloud.active", cloudActive ? "1" : "0"); } catch (_) {}
@@ -3254,10 +3275,12 @@ function TextChat({
                   status={status}
                   cloud={cloud}
                   cloudKey={cloudKey}
+                  cloudKeyRemoved={cloudKeyRemoved}
                   cloudActive={cloudActive}
                   busy={isBusy}
                   onCloudChange={(patch) => setCloud((current) => ({ ...current, ...patch }))}
-                  onCloudKeyChange={setCloudKey}
+                  onCloudKeyChange={handleCloudKeyChange}
+                  onRemoveCloudKey={removeCloudKey}
                   onLoadModel={handleModelChange}
                   onOpenModels={() => onNavigate?.("models")}
                   onOpenSettings={() => onNavigate?.("settings")}
