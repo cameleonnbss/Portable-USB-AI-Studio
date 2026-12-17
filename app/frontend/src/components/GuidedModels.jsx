@@ -8,9 +8,10 @@
  * benchmark was actually recorded on this computer.
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Gauge, HardDrive, LoaderCircle, MemoryStick, X } from "lucide-react";
 import { benchmarkLlm, getGuidedModels } from "../services/api";
+import { trapFocus } from "../utils/focusTrap.mjs";
 import { tr } from "../i18n";
 
 export default function GuidedModels({ open = false, onClose = () => {}, onLoad = () => {}, onDownload = () => {}, onOpenModels = () => {}, showAlert = async () => {} }) {
@@ -19,6 +20,45 @@ export default function GuidedModels({ open = false, onClose = () => {}, onLoad 
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const panelRef = useRef(null);
+  const closeRef = useRef(null);
+  const openerRef = useRef(null);
+
+  // 1.94.0 — focus starts on Close, Tab stays in the picker, Escape closes it
+  // and focus returns to the control that opened it.
+  useEffect(() => {
+    if (!open) return undefined;
+    openerRef.current = typeof document !== "undefined" ? document.activeElement : null;
+    const timer = setTimeout(() => closeRef.current?.focus(), 30);
+    return () => {
+      clearTimeout(timer);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener)) {
+        setTimeout(() => {
+          if (document.querySelector(".app-dialog")) return;
+          try { opener.focus(); } catch (_) {}
+        }, 0);
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (document.querySelector(".app-dialog")) return;
+      if (event.key === "Tab") {
+        trapFocus(event, panelRef.current);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -87,13 +127,13 @@ export default function GuidedModels({ open = false, onClose = () => {}, onLoad 
 
   return (
     <div className="guided-models-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="guided-models" role="dialog" aria-modal="true" aria-label={tr("Choose a model to start")}>
+      <section ref={panelRef} className="guided-models" role="dialog" aria-modal="true" aria-labelledby="guided-models-title" aria-describedby="guided-models-intro">
         <header className="guided-models-head">
           <div>
-            <h2>{tr("Choose a model to start")}</h2>
-            <p>{tr("Three models picked for a first chat. Disk sizes are real, and a speed appears only after a measurement on this machine.")}</p>
+            <h2 id="guided-models-title">{tr("Choose a model to start")}</h2>
+            <p id="guided-models-intro">{tr("Three models picked for a first chat. Disk sizes are real, and a speed appears only after a measurement on this machine.")}</p>
           </div>
-          <button type="button" className="guided-models-close" onClick={onClose} aria-label={tr("Close")}><X size={18} /></button>
+          <button ref={closeRef} type="button" className="guided-models-close" onClick={onClose} aria-label={tr("Close")}><X size={18} /></button>
         </header>
 
         {hardware?.totalBytes > 0 && (
