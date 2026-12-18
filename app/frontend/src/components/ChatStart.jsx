@@ -313,7 +313,7 @@ export default function ChatStart({
                           className="m3-btn m3-btn-filled chat-start-download-btn"
                           onClick={() => startStarterDownload(entry)}
                           disabled={Boolean(downloading) || busy}
-                          aria-label={`Download ${entry.name}, ${formatModelSize(entry.sizeGb)}`}
+                          aria-label={`${isDownloading ? tr("Downloading") : tr("Download")} ${entry.name}, ${formatModelSize(entry.sizeGb)}`}
                         >
                           {isDownloading
                             ? <><LoaderCircle size={14} className="progress-spinner" /> {tr("Downloading")}</>
