@@ -4,6 +4,49 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.95.0] — 2026-12-18
+
+### Accessibility audit: zero axe-core violations on every screen
+
+- **Audit of all 18 screens and overlays with axe-core (WCAG 2.0/2.1 A/AA).**
+  The baseline run at 1280×800 and 390×844 found 7 rule types: sidebar
+  `nested-interactive` (3 per screen: Chat, Speech and TTS rows held their
+  history toggle inside the row; history rows held Delete inside Open),
+  `label-content-name-mismatch` on Chat (4: Export Markdown and the three
+  model download buttons), `aria-required-children` and `select-name` on
+  Coach, `button-name` on Agents IA (5 chevron buttons), `color-contrast` on
+  Terminal (5 First steps lines at 4.34:1) and
+  `scrollable-region-focusable` on Agent code at 390 px. Final run:
+  **0 violation** on all 18 screens at both sizes, on the Skills and Tools
+  panels, with all three histories expanded, on the fresh Chat start screen,
+  with Agent details open, and on the first-launch, conversations, shortcuts
+  and Jarvis overlays. No horizontal overflow and 0 page error at both sizes.
+- **Fixes.** Sidebar rows with history now hold two sibling buttons (Select
+  and history toggle with `aria-expanded` / `aria-controls`); history items
+  hold Open and a named Delete button. Coach tabs are a real
+  `tablist` / `tab` / `tabpanel` set with `aria-selected`, `aria-controls`,
+  `aria-labelledby`, roving `tabIndex` and `←` / `→` / `Home` / `End`
+  navigation (`utils/tabKeys.mjs`); the Focus, Memory kind and MCP selects are
+  named. Agents IA chevrons name the agent, expose `aria-expanded` /
+  `aria-controls` and keep their details mounted with `hidden`. Chat Export
+  and download buttons keep their visible words in their accessible name.
+  The First steps card is an opaque `<aside>` (no `role="dialog"`), and the
+  Code Agent transcript is a labelled, focusable region.
+- **Keyboard checks in WebKit.** The Coach tabs move focus and selection with
+  `→`, `←` (with wrap), `Home` and `End`; one `Tab` stop reaches the active
+  panel. In the sidebar, `Tab` moves from the Chat button to its history
+  toggle and `Enter` opens and closes the list; the three history lists
+  resolve their `aria-controls` targets and a saved conversation shows Open
+  and Delete as separate buttons. The Agents IA chevron opens its details and
+  updates its label and `aria-expanded`. The mobile drawer opens inside
+  390 px, closes after choosing a screen and keeps 0 page error.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **314 script files
+  and 12 JSON files**. **870 tests pass** (6 more than 1.94.0: new
+  `a11y-195.test.cjs`). Frontend build passes.
+- **Captures.** `195-sidebar-desktop.png`, `195-sidebar-mobile.png`,
+  `195-coach-tabs.png`, `195-coach-card-{plan,skills}-{desktop,mobile}.png`,
+  `195-agents-details.png` and `195-chat-start.png`.
+
 ## [1.94.0] — 2026-12-17
 
 ### Keyboard access for the remaining dialogs
