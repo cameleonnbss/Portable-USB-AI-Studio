@@ -171,8 +171,15 @@
     flex-shrink: 0;
   }
 
+  /* 1.96.0 — expanded histories stay visible in the phone drawer. */
   .sidebar-history-list {
-    display: none !important;
+    max-height: 168px !important;
+    margin: 4px 0 8px !important;
+    padding-left: 10px !important;
+  }
+
+  .sidebar-history-delete {
+    margin-left: 4px !important;
   }
 
   .mobile-nav-scrim {
