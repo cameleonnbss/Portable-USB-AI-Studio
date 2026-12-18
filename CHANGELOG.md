@@ -4,6 +4,38 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.97.0] — 2026-12-18
+
+### Sidebar history keeps its state, focus and language
+
+- **Open history sections stay open across reloads.** The three sidebar
+  sections (**Chat**, **Speech**, **TTS**) are saved in `localStorage` under
+  `studio.sidebar.chatHistory`, `studio.sidebar.speechHistory` and
+  `studio.sidebar.ttsHistory`. A fresh profile still starts collapsed; invalid
+  values or blocked storage fall back to closed.
+- **Focus stays in the history list after a delete.** After a confirmed delete,
+  focus moves to the next (or previous) row's **Open** button, and to the
+  section arrow when the list becomes empty. Cancelling returns focus to the
+  same **Delete** button. The dialog focus return and phone drawer stay intact.
+- **Delete confirmations follow the chosen language.** Chat conversation,
+  **Delete all**, speech transcription and TTS output dialogs now use
+  translated titles, messages, confirm buttons and failure alerts in the nine
+  languages; the fallback row and error names are translated too.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **318 script files
+  and 12 JSON files**. **881 tests pass** (5 more than 1.96.0: new
+  `history-197.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: all three history sections opened, their
+  three `localStorage` keys became `true`, all three stayed open after reload;
+  the Chat delete dialog showed the French title, message and buttons; Cancel
+  returned focus to the same **Delete** button; confirming the first of two
+  chats moved focus to the remaining chat's **Open** button and kept the
+  drawer open; deleting the last chat moved focus to the Chat history arrow,
+  showed the translated empty note and kept the drawer open; axe-core reports
+  **0 violation** after each delete, with 0 page error. At 1280×800 a saved
+  open section started expanded (axe 0, 0 page error). The 1.95.0 and 1.96.0
+  WebKit checks still pass. Captures: `197-phone-history-persist.png` and
+  `197-phone-history-focus.png`.
+
 ## [1.96.0] — 2026-12-18
 
 ### Phone drawer, Coach tab memory and composer label
