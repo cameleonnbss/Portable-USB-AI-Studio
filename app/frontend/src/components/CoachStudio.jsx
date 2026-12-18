@@ -35,7 +35,14 @@ import {
   updateCoachProfile,
 } from "../services/api";
 import { trapFocus } from "../utils/focusTrap.mjs";
+import { nextTabIndex } from "../utils/tabKeys.mjs";
 import "./CoachStudio.css";
+
+const COACH_TABS = [
+  { id: "plan", label: "Plan" },
+  { id: "skills", label: "Skills" },
+  { id: "toolkit", label: "Tools" },
+];
 
 const FOCUS_OPTIONS = [
   { key: "strength", label: "Strength & muscle" },
@@ -168,6 +175,20 @@ function CoachStudio({ showAlert }) {
   const profileSheetRef = useRef(null);
   const profileHeadingRef = useRef(null);
   const profileOpenerRef = useRef(null);
+  const coachTabRefs = useRef({});
+
+  // 1.95.0 — a real tab list: arrows, Home and End move the selection and
+  // focus together, so one Tab stop reaches the active panel.
+  const onCoachTabKeyDown = (event, currentId) => {
+    const currentIndex = COACH_TABS.findIndex((tab) => tab.id === currentId);
+    const nextIndex = nextTabIndex(event.key, currentIndex, COACH_TABS.length);
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = COACH_TABS[nextIndex];
+    setPanel(nextTab.id);
+    const target = coachTabRefs.current[nextTab.id];
+    if (target && typeof target.focus === "function") target.focus();
+  };
 
   const flash = useCallback((message) => {
     setNotice(message);
@@ -777,14 +798,27 @@ function CoachStudio({ showAlert }) {
 
           <section className="coach-card">
             <div className="coach-card-body">
-              <div className="coach-tabs" role="tablist">
-                <button className={`coach-tab ${panel === "plan" ? "is-active" : ""}`} onClick={() => setPanel("plan")}>Plan</button>
-                <button className={`coach-tab ${panel === "skills" ? "is-active" : ""}`} onClick={() => setPanel("skills")}>Skills</button>
-                <button className={`coach-tab ${panel === "toolkit" ? "is-active" : ""}`} onClick={() => setPanel("toolkit")}>Tools</button>
+              <div className="coach-tabs" role="tablist" aria-label="Coach sections">
+                {COACH_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    ref={(node) => { coachTabRefs.current[tab.id] = node; }}
+                    type="button"
+                    role="tab"
+                    id={`coach-tab-${tab.id}`}
+                    aria-selected={panel === tab.id}
+                    aria-controls={`coach-panel-${tab.id}`}
+                    tabIndex={panel === tab.id ? 0 : -1}
+                    className={`coach-tab ${panel === tab.id ? "is-active" : ""}`}
+                    onClick={() => setPanel(tab.id)}
+                    onKeyDown={(event) => onCoachTabKeyDown(event, tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
 
-              {panel === "plan" && (
-                <>
+              <div role="tabpanel" id="coach-panel-plan" aria-labelledby="coach-tab-plan" tabIndex={0} hidden={panel !== "plan"} className="coach-panel">
                   {activePlan ? (
                     <>
                       <div>
@@ -840,7 +874,7 @@ function CoachStudio({ showAlert }) {
 
                   {(!activePlan || showPlanForm) && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-                      <select className="coach-input" value={planForm.focus} onChange={(event) => setPlanForm((previous) => ({ ...previous, focus: event.target.value }))}>
+                      <select className="coach-input" aria-label="Focus" value={planForm.focus} onChange={(event) => setPlanForm((previous) => ({ ...previous, focus: event.target.value }))}>
                         {FOCUS_OPTIONS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
                       </select>
                       <div className="coach-sheet-grid">
@@ -863,11 +897,9 @@ function CoachStudio({ showAlert }) {
                       </button>
                     </div>
                   )}
-                </>
-              )}
+              </div>
 
-              {panel === "skills" && (
-                <>
+              <div role="tabpanel" id="coach-panel-skills" aria-labelledby="coach-tab-skills" tabIndex={0} hidden={panel !== "skills"} className="coach-panel">
                   <p className="coach-hint" style={{ margin: 0 }}>
                     Playbooks the coach loads into its prompt. Disable one to change how it thinks.
                   </p>
@@ -915,11 +947,9 @@ function CoachStudio({ showAlert }) {
                       <Plus size={14} /> Add a skill
                     </button>
                   )}
-                </>
-              )}
+              </div>
 
-              {panel === "toolkit" && (
-                <>
+              <div role="tabpanel" id="coach-panel-toolkit" aria-labelledby="coach-tab-toolkit" tabIndex={0} hidden={panel !== "toolkit"} className="coach-panel">
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <Plug size={14} color="#2dd4bf" />
                     <strong style={{ fontSize: "0.84rem" }}>MCP servers</strong>
@@ -933,7 +963,7 @@ function CoachStudio({ showAlert }) {
                   {showMcpForm && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
                       <input className="coach-input" placeholder="Name, e.g. Calendar" value={mcpDraft.name} onChange={(event) => setMcpDraft((previous) => ({ ...previous, name: event.target.value }))} />
-                      <select className="coach-input" value={mcpDraft.transport} onChange={(event) => setMcpDraft((previous) => ({ ...previous, transport: event.target.value }))}>
+                      <select className="coach-input" aria-label="MCP transport" value={mcpDraft.transport} onChange={(event) => setMcpDraft((previous) => ({ ...previous, transport: event.target.value }))}>
                         <option value="stdio">stdio — local process</option>
                         <option value="http">HTTP — remote server</option>
                       </select>
@@ -990,6 +1020,7 @@ function CoachStudio({ showAlert }) {
                       <span className="coach-label">Test a tool</span>
                       <select
                         className="coach-input"
+                        aria-label="MCP server"
                         value={mcpTest.serverId}
                         onChange={(event) => setMcpTest({ serverId: event.target.value, tool: "", args: "{}" })}
                       >
@@ -1001,6 +1032,7 @@ function CoachStudio({ showAlert }) {
                       {testServer && (
                         <select
                           className="coach-input"
+                          aria-label="MCP tool"
                           value={mcpTest.tool}
                           onChange={(event) => setMcpTest((previous) => ({ ...previous, tool: event.target.value }))}
                         >
@@ -1040,7 +1072,7 @@ function CoachStudio({ showAlert }) {
                       onChange={(event) => setMemoryDraft((previous) => ({ ...previous, text: event.target.value }))}
                       onKeyDown={(event) => event.key === "Enter" && memoryDraft.text.trim() && saveMemory()}
                     />
-                    <select className="coach-input" style={{ maxWidth: 118 }} value={memoryDraft.kind} onChange={(event) => setMemoryDraft((previous) => ({ ...previous, kind: event.target.value }))}>
+                    <select className="coach-input" aria-label="Memory kind" style={{ maxWidth: 118 }} value={memoryDraft.kind} onChange={(event) => setMemoryDraft((previous) => ({ ...previous, kind: event.target.value }))}>
                       {MEMORY_KINDS.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
                     </select>
                     <button className="m3-btn m3-btn-tonal" onClick={saveMemory} disabled={!memoryDraft.text.trim() || busy === "memory-add"} title="Remember">
@@ -1056,8 +1088,7 @@ function CoachStudio({ showAlert }) {
                       ))}
                     </div>
                   </div>
-                </>
-              )}
+              </div>
             </div>
           </section>
         </aside>

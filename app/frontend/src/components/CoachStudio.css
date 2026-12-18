@@ -882,6 +882,14 @@ textarea.coach-input {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
+/* 1.95.0 — each tab controls its own panel. Only the active panel is laid out;
+   the hidden ones keep their id so aria-controls always resolves. */
+.coach-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* ---------------------------------------------------------------- plan */
 
 .coach-plan-progress {
