@@ -3886,7 +3886,7 @@ function TextChat({
                   className="chat-composer-clear-btn"
                   onClick={clearComposer}
                   title={tr("Clear the field (Esc)")}
-                  aria-label={tr("Clear the field")}
+                  aria-label={`${tr("Clear")} Esc — ${tr("Clear the field")}`}
                 >
                   <X size={12} /> <span>{tr("Clear")}</span> <kbd>Esc</kbd>
                 </button>
