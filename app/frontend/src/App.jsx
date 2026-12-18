@@ -61,6 +61,7 @@ import {
   clearChatStore,
 } from "./utils/chatStore.mjs";
 import { sanitizeChatSettings } from "./utils/chatSettings.mjs";
+import { readSidebarSectionOpen, saveSidebarSectionOpen } from "./utils/sidebarSections.mjs";
 import { setLanguage } from "./i18n";
 import "./App.css";
 import "./ui.css";
@@ -408,7 +409,11 @@ function App() {
   const [activeConversationId, setActiveConversationId] = useState(initialChat.activeId);
   const [chatSaveError, setChatSaveError] = useState(null);
   const [chatHydrated, setChatHydrated] = useState(false);
-  const [showHistory, setShowHistory] = useState(false); // Default hide
+  const [showHistory, setShowHistory] = useState(() => readSidebarSectionOpen("chat"));
+
+  useEffect(() => {
+    saveSidebarSectionOpen("chat", showHistory);
+  }, [showHistory]);
   const [sidebarVisible, setSidebarVisible] = useState(() => {
     const saved = localStorage.getItem("sidebarVisible");
     return saved !== "false";
@@ -650,10 +655,18 @@ function App() {
   }, []);
   const [speechTranscriptions, setSpeechTranscriptions] = useState([]);
   const [selectedSpeechTranscript, setSelectedSpeechTranscript] = useState(null);
-  const [showSpeechHistory, setShowSpeechHistory] = useState(false);
+  const [showSpeechHistory, setShowSpeechHistory] = useState(() => readSidebarSectionOpen("speech"));
   const [ttsOutputs, setTtsOutputs] = useState([]);
   const [selectedTtsOutput, setSelectedTtsOutput] = useState(null);
-  const [showTtsHistory, setShowTtsHistory] = useState(false);
+  const [showTtsHistory, setShowTtsHistory] = useState(() => readSidebarSectionOpen("tts"));
+
+  useEffect(() => {
+    saveSidebarSectionOpen("speech", showSpeechHistory);
+  }, [showSpeechHistory]);
+
+  useEffect(() => {
+    saveSidebarSectionOpen("tts", showTtsHistory);
+  }, [showTtsHistory]);
 
   const sanitizeMessageForStorage = (message) => {
     if (!Array.isArray(message?.content)) return message;
