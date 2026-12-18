@@ -852,11 +852,11 @@ function App() {
 
   const handleDeleteConversation = useCallback(async (id, e) => {
     if (e) e.stopPropagation();
-    const title = conversations.find((conversation) => conversation.id === id)?.title || "this conversation";
+    const title = conversations.find((conversation) => conversation.id === id)?.title || tr("Untitled chat");
     const ok = await showConfirm({
-      title: "Delete conversation?",
-      message: `Delete "${title}"? This removes it from this browser and the app folder. It cannot be undone.`,
-      confirmLabel: "Delete",
+      title: tr("Delete conversation?"),
+      message: `${title} — ${tr("Delete this conversation from this browser and the app folder? It cannot be undone.")}`,
+      confirmLabel: tr("Delete"),
       danger: true,
     });
     if (!ok) return false;
@@ -873,9 +873,9 @@ function App() {
 
   const handleClearConversations = useCallback(async () => {
     const ok = await showConfirm({
-      title: "Delete all conversations?",
-      message: "This deletes every saved chat from this browser and the app folder. It cannot be undone.",
-      confirmLabel: "Delete all",
+      title: tr("Delete all conversations?"),
+      message: tr("This deletes every saved chat from this browser and the app folder. It cannot be undone."),
+      confirmLabel: tr("Delete all"),
       danger: true,
     });
     if (!ok) return false;
@@ -905,12 +905,12 @@ function App() {
     if (e) e.stopPropagation();
     const itemId = item.filename || item.metadata || item.textFile;
     if (!itemId) return false;
-    const name = item.displayName || item.sourceFilename || "this transcription";
+    const name = item.displayName || item.sourceFilename || tr("this transcription");
 
     const ok = await showConfirm({
-      title: "Delete Transcription",
-      message: `Are you sure you want to delete "${name}"? This action cannot be undone.`,
-      confirmLabel: "Delete",
+      title: tr("Delete Transcription"),
+      message: `${name} — ${tr("Delete this transcription from the app folder? It cannot be undone.")}`,
+      confirmLabel: tr("Delete"),
       danger: true
     });
     if (!ok) return false;
@@ -930,7 +930,7 @@ function App() {
       return true;
     } catch (err) {
       console.error("Failed to delete speech transcription:", err);
-      showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Delete Failed"), message: err.message || String(err), danger: true });
       return false;
     }
   }, [showConfirm, showAlert, setSelectedSpeechTranscript, refreshSpeechTranscriptions]);
@@ -953,12 +953,12 @@ function App() {
     if (e) e.stopPropagation();
     const itemId = item.filename || item.metadata;
     if (!itemId) return false;
-    const name = item.displayName || item.audioFile || "this audio file";
+    const name = item.displayName || item.audioFile || tr("this audio file");
 
     const ok = await showConfirm({
-      title: "Delete TTS Output",
-      message: `Are you sure you want to delete "${name}"? This action cannot be undone.`,
-      confirmLabel: "Delete",
+      title: tr("Delete TTS Output"),
+      message: `${name} — ${tr("Delete this audio file from the app folder? It cannot be undone.")}`,
+      confirmLabel: tr("Delete"),
       danger: true
     });
     if (!ok) return false;
@@ -976,7 +976,7 @@ function App() {
       return true;
     } catch (err) {
       console.error("Failed to delete TTS output:", err);
-      showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Delete Failed"), message: err.message || String(err), danger: true });
       return false;
     }
   }, [showConfirm, showAlert, refreshTtsOutputs]);
