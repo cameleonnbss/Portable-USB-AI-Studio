@@ -1618,6 +1618,12 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
   opacity: 0.75;
 }
 
+/* 1.95.0 — a split row keeps the history toggle at the right edge, so the
+   active dot moves just before it instead of sitting on the chevron. */
+.app-container > .sidebar .nav-item.nav-item-with-action.active::after {
+  right: 40px;
+}
+
 .app-container > .sidebar .nav-item.active svg {
   opacity: 1;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));

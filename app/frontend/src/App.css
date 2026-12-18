@@ -649,6 +649,35 @@ body {
   border-radius: 0 4px 4px 0;
 }
 
+/* 1.95.0 — rows with a history toggle hold two sibling buttons instead of a
+   button inside a role="button" row, so no interactive control is nested. */
+.nav-item-with-action {
+  padding: 0 6px 0 0;
+}
+
+.nav-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px 10px 16px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item-main > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .sidebar-footer {
   padding: 18px 12px 0 12px;
   border-top: 1px solid var(--border-color);
@@ -4588,6 +4617,20 @@ html[data-theme^="dark"] .settings-subsection:hover {
   margin-top: 6px;
   font-weight: 500;
   opacity: 0.85;
+}
+
+.sidebar-history-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 7px 8px 7px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .sidebar-history-delete {

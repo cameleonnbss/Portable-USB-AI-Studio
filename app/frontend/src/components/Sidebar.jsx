@@ -124,24 +124,22 @@ function Sidebar({
           {plugins?.textChat?.enabled !== false && (
           <div className="nav-item-wrapper" style={{ display: "flex", flexDirection: "column" }}>
             <div
-              className={`nav-item ${activeTab === "chat" ? "active" : ""}`}
-              role="button"
-              tabIndex={0}
-              aria-current={activeTab === "chat" ? "page" : undefined}
-              onClick={() => navigate("chat")}
-              onKeyDown={(event) => activateNavKey(event, "chat")}
+              className={`nav-item nav-item-with-action ${activeTab === "chat" ? "active" : ""}`}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <button
+                type="button"
+                className="nav-item-main"
+                aria-current={activeTab === "chat" ? "page" : undefined}
+                onClick={() => navigate("chat")}
+              >
                 <MessageSquare size={20} />
                 <span>{t("nav.chat")}</span>
-              </div>
+              </button>
               {plugins?.chatHistory?.enabled !== false && (
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowHistory(!showHistory);
-                }}
+                type="button"
+                onClick={() => setShowHistory(!showHistory)}
                 style={{
                   background: "none",
                   border: "none",
@@ -157,6 +155,7 @@ function Sidebar({
                 className="history-toggle-arrow"
                 aria-label={showHistory ? tr("Hide chat history") : tr("Show chat history")}
                 aria-expanded={showHistory}
+                aria-controls="sidebar-chat-history"
                 title={showHistory ? tr("Hide Chat History") : tr("Show Chat History")}
               >
                 {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -167,6 +166,7 @@ function Sidebar({
             {/* Sidebar Chat History List */}
             {showHistory && plugins?.chatHistory?.enabled !== false && (
               <div 
+                id="sidebar-chat-history"
                 className="sidebar-history-list" 
                 style={{ 
                   paddingLeft: "14px", 
@@ -190,47 +190,43 @@ function Sidebar({
                     return (
                       <div
                         key={conv.id}
-                        onClick={() => {
-                          setActiveConversationId(conv.id);
-                          navigate("chat");
-                        }}
-                        onKeyDown={(event) => activateHistoryKey(event, () => {
-                          setActiveConversationId(conv.id);
-                          navigate("chat");
-                        })}
                         style={{
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
-                          padding: "6px 8px 6px 10px",
                           borderRadius: "var(--md-shape-corner-small)",
                           fontSize: "0.78rem",
-                          cursor: "pointer",
                           background: isActive ? "var(--md-sys-color-secondary-container)" : "transparent",
                           color: isActive ? "var(--md-sys-color-on-secondary-container)" : "var(--md-sys-color-on-surface-variant)",
                           border: isActive ? "1px solid var(--md-sys-color-outline-variant)" : "1px solid transparent",
                           transition: "background 0.2s"
                         }}
                         className="sidebar-history-item"
-                        role="button"
-                        tabIndex={0}
-                        aria-current={isActive ? "page" : undefined}
-                        title={conv.title}
                       >
-                        <span style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          flex: 1,
-                          fontWeight: isActive ? 600 : 400
-                        }}>
-                          {conv.title}
-                        </span>
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteConversation(conv.id, e);
+                          type="button"
+                          className="sidebar-history-open"
+                          onClick={() => {
+                            setActiveConversationId(conv.id);
+                            navigate("chat");
                           }}
+                          aria-current={isActive ? "page" : undefined}
+                          title={conv.title}
+                        >
+                          <span style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            flex: 1,
+                            minWidth: 0,
+                            fontWeight: isActive ? 600 : 400
+                          }}>
+                            {conv.title}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => onDeleteConversation(conv.id, e)}
                           style={{
                             background: "none",
                             border: "none",
@@ -242,6 +238,7 @@ function Sidebar({
                             alignItems: "center"
                           }}
                           className="sidebar-history-delete"
+                          aria-label={`${tr("Delete Conversation")} ${conv.title}`}
                           title={tr("Delete Conversation")}
                         >
                           <Trash2 size={12} />
@@ -272,24 +269,22 @@ function Sidebar({
           {plugins?.speechRecognition?.enabled !== false && (
           <div className="nav-item-wrapper" style={{ display: "flex", flexDirection: "column" }}>
             <div
-              className={`nav-item ${activeTab === "speech" ? "active" : ""}`}
-              role="button"
-              tabIndex={0}
-              aria-current={activeTab === "speech" ? "page" : undefined}
-              onClick={() => navigate("speech")}
-              onKeyDown={(event) => activateNavKey(event, "speech")}
+              className={`nav-item nav-item-with-action ${activeTab === "speech" ? "active" : ""}`}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <button
+                type="button"
+                className="nav-item-main"
+                aria-current={activeTab === "speech" ? "page" : undefined}
+                onClick={() => navigate("speech")}
+              >
                 <Mic size={20} />
                 <span>{t("nav.speech")}</span>
-              </div>
+              </button>
               {plugins?.speechHistory?.enabled !== false && (
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowSpeechHistory(!showSpeechHistory);
-                }}
+                type="button"
+                onClick={() => setShowSpeechHistory(!showSpeechHistory)}
                 style={{
                   background: "none",
                   border: "none",
@@ -305,6 +300,7 @@ function Sidebar({
                 className="history-toggle-arrow"
                 aria-label={showSpeechHistory ? tr("Hide transcriptions") : tr("Show transcriptions")}
                 aria-expanded={showSpeechHistory}
+                aria-controls="sidebar-speech-history"
                 title={showSpeechHistory ? tr("Hide Transcriptions") : tr("Show Transcriptions")}
               >
                 {showSpeechHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -314,6 +310,7 @@ function Sidebar({
 
             {showSpeechHistory && plugins?.speechHistory?.enabled !== false && (
               <div
+                id="sidebar-speech-history"
                 className="sidebar-history-list"
                 style={{
                   paddingLeft: "14px",
@@ -340,49 +337,44 @@ function Sidebar({
                     return (
                       <div
                         key={itemId}
-                        onClick={() => {
-                          setSelectedSpeechTranscript(item);
-                          navigate("speech");
-                        }}
-                        onKeyDown={(event) => activateHistoryKey(event, () => {
-                          setSelectedSpeechTranscript(item);
-                          navigate("speech");
-                        })}
                         style={{
                           display: "flex",
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "space-between",
-                          padding: "7px 8px 7px 10px",
                           borderRadius: "var(--md-shape-corner-small)",
                           fontSize: "0.78rem",
-                          cursor: "pointer",
                           background: isActive ? "var(--md-sys-color-secondary-container)" : "transparent",
                           color: isActive ? "var(--md-sys-color-on-secondary-container)" : "var(--md-sys-color-on-surface-variant)",
                           border: isActive ? "1px solid var(--md-sys-color-outline-variant)" : "1px solid transparent",
                           transition: "background 0.2s"
                         }}
                         className="sidebar-history-item"
-                        role="button"
-                        tabIndex={0}
-                        aria-current={isActive ? "page" : undefined}
-                        title={title}
                       >
-                        <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: isActive ? 600 : 400 }}>
-                            {title}
-                          </span>
-                          {date && (
-                            <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {date}
-                            </span>
-                          )}
-                        </div>
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteSpeechTranscription?.(item, e);
+                          type="button"
+                          className="sidebar-history-open"
+                          onClick={() => {
+                            setSelectedSpeechTranscript(item);
+                            navigate("speech");
                           }}
+                          aria-current={isActive ? "page" : undefined}
+                          title={title}
+                        >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: isActive ? 600 : 400 }}>
+                              {title}
+                            </span>
+                            {date && (
+                              <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {date}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => onDeleteSpeechTranscription?.(item, e)}
                           style={{
                             background: "none",
                             border: "none",
@@ -394,6 +386,7 @@ function Sidebar({
                             alignItems: "center"
                           }}
                           className="sidebar-history-delete"
+                          aria-label={`${tr("Delete Transcription")} ${title}`}
                           title={tr("Delete Transcription")}
                         >
                           <Trash2 size={12} />
@@ -410,24 +403,22 @@ function Sidebar({
           {plugins?.ttsSpeech?.enabled !== false && (
           <div className="nav-item-wrapper" style={{ display: "flex", flexDirection: "column" }}>
             <div
-              className={`nav-item ${activeTab === "tts" ? "active" : ""}`}
-              role="button"
-              tabIndex={0}
-              aria-current={activeTab === "tts" ? "page" : undefined}
-              onClick={() => navigate("tts")}
-              onKeyDown={(event) => activateNavKey(event, "tts")}
+              className={`nav-item nav-item-with-action ${activeTab === "tts" ? "active" : ""}`}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box" }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <button
+                type="button"
+                className="nav-item-main"
+                aria-current={activeTab === "tts" ? "page" : undefined}
+                onClick={() => navigate("tts")}
+              >
                 <Volume2 size={20} />
                 <span>{t("nav.tts")}</span>
-              </div>
+              </button>
               {plugins?.ttsHistory?.enabled !== false && (
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowTtsHistory(!showTtsHistory);
-                }}
+                type="button"
+                onClick={() => setShowTtsHistory(!showTtsHistory)}
                 style={{
                   background: "none",
                   border: "none",
@@ -443,6 +434,7 @@ function Sidebar({
                 className="history-toggle-arrow"
                 aria-label={showTtsHistory ? tr("Hide TTS outputs") : tr("Show TTS outputs")}
                 aria-expanded={showTtsHistory}
+                aria-controls="sidebar-tts-history"
                 title={showTtsHistory ? tr("Hide TTS Outputs") : tr("Show TTS Outputs")}
               >
                 {showTtsHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -452,6 +444,7 @@ function Sidebar({
 
             {showTtsHistory && plugins?.ttsHistory?.enabled !== false && (
               <div
+                id="sidebar-tts-history"
                 className="sidebar-history-list"
                 style={{
                   paddingLeft: "14px",
@@ -478,49 +471,44 @@ function Sidebar({
                     return (
                       <div
                         key={itemId}
-                        onClick={() => {
-                          setSelectedTtsOutput(item);
-                          navigate("tts");
-                        }}
-                        onKeyDown={(event) => activateHistoryKey(event, () => {
-                          setSelectedTtsOutput(item);
-                          navigate("tts");
-                        })}
                         style={{
                           display: "flex",
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "space-between",
-                          padding: "7px 8px 7px 10px",
                           borderRadius: "var(--md-shape-corner-small)",
                           fontSize: "0.78rem",
-                          cursor: "pointer",
                           background: isActive ? "var(--md-sys-color-secondary-container)" : "transparent",
                           color: isActive ? "var(--md-sys-color-on-secondary-container)" : "var(--md-sys-color-on-surface-variant)",
                           border: isActive ? "1px solid var(--md-sys-color-outline-variant)" : "1px solid transparent",
                           transition: "background 0.2s"
                         }}
                         className="sidebar-history-item"
-                        role="button"
-                        tabIndex={0}
-                        aria-current={isActive ? "page" : undefined}
-                        title={title}
                       >
-                        <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: isActive ? 600 : 400 }}>
-                            {title}
-                          </span>
-                          {date && (
-                            <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {date}
-                            </span>
-                          )}
-                        </div>
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteTtsOutput?.(item, e);
+                          type="button"
+                          className="sidebar-history-open"
+                          onClick={() => {
+                            setSelectedTtsOutput(item);
+                            navigate("tts");
                           }}
+                          aria-current={isActive ? "page" : undefined}
+                          title={title}
+                        >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: isActive ? 600 : 400 }}>
+                              {title}
+                            </span>
+                            {date && (
+                              <span style={{ fontSize: "0.68rem", color: "var(--md-sys-color-on-surface-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {date}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => onDeleteTtsOutput?.(item, e)}
                           style={{
                             background: "none",
                             border: "none",
@@ -532,6 +520,7 @@ function Sidebar({
                             alignItems: "center"
                           }}
                           className="sidebar-history-delete"
+                          aria-label={`${tr("Delete TTS Output")} ${title}`}
                           title={tr("Delete TTS Output")}
                         >
                           <Trash2 size={12} />

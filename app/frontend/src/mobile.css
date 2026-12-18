@@ -152,6 +152,14 @@
     transform: none !important;
   }
 
+  .nav-item.nav-item-with-action {
+    padding: 0 6px 0 0 !important;
+  }
+
+  .nav-item-main {
+    padding: 11px 7px 11px 13px !important;
+  }
+
   .nav-item span {
     display: inline !important;
     font-size: 0.95rem !important;
