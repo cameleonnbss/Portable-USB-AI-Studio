@@ -728,6 +728,9 @@ function CodeAgent({ showAlert = async () => {}, setActiveTab = () => {}, workFo
 
       <div
         className="m3-card"
+        role="region"
+        aria-label={`${t("agent.title")} transcript`}
+        tabIndex={0}
         style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "12px", minHeight: 0 }}
       >
         <ExecutionPanel messages={messages} running={running} />
