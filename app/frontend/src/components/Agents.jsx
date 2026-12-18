@@ -387,7 +387,12 @@ function Agents({ showAlert, plugins = null }) {
                       </div>
                     )}
                     <button
+                      type="button"
                       onClick={() => setExpanded(expanded === agent.id ? null : agent.id)}
+                      aria-label={expanded === agent.id ? `Hide details for ${agent.name}` : `Show details for ${agent.name}`}
+                      aria-expanded={expanded === agent.id}
+                      aria-controls={`agent-details-${agent.id}`}
+                      title={expanded === agent.id ? "Hide details" : "Show details"}
                       style={{ background: "none", border: "none", cursor: "pointer", color: "var(--md-sys-color-on-surface-variant)", display: "flex", alignItems: "center" }}
                     >
                       <ChevronDown size={16} style={{ transform: expanded === agent.id ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
@@ -407,8 +412,7 @@ function Agents({ showAlert, plugins = null }) {
                   </div>
                 )}
 
-                {expanded === agent.id && (
-                  <div style={{ marginTop: 12, fontSize: 13, color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.5 }}>
+                <div id={`agent-details-${agent.id}`} hidden={expanded !== agent.id} style={{ marginTop: 12, fontSize: 13, color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.5 }}>
                     <strong style={{ color: "var(--md-sys-color-on-surface)" }}>How to use {agent.name} with this studio:</strong>
                     <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
                       <li>{agent.modelHint}</li>
@@ -418,8 +422,7 @@ function Agents({ showAlert, plugins = null }) {
                       <li>Runs against the studio workspace folder by default.</li>
                       <li>Output appears in the console below; tasks stay for 10 minutes.</li>
                     </ul>
-                  </div>
-                )}
+                </div>
               </div>
             );
           })}
