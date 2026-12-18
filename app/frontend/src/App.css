@@ -6325,7 +6325,10 @@ html[data-theme="dark-originos"] .nav-item.active {
   padding: 18px 18px 14px;
   border-radius: 18px;
   border: 1px solid var(--border-color);
-  background: var(--md-sys-color-surface);
+  /* 1.95.0 — opaque like the dialogs: a translucent card let a dark terminal
+     behind it drop the step text under 4.5:1. */
+  background-color: var(--md-sys-color-background);
+  background-image: linear-gradient(var(--md-sys-color-surface), var(--md-sys-color-surface));
   color: var(--md-sys-color-on-surface);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
 }

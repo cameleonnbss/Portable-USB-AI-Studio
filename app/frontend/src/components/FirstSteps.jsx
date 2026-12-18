@@ -25,7 +25,7 @@ export default function FirstSteps({ onDismiss = () => {}, onOpenModels = () => 
   useLanguage();
 
   return (
-    <aside className="first-steps-card" role="dialog" aria-labelledby="first-steps-title">
+    <aside className="first-steps-card" aria-labelledby="first-steps-title">
       <button
         type="button"
         className="first-steps-close"
