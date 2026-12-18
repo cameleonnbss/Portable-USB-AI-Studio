@@ -71,6 +71,29 @@ function Sidebar({
     }
   };
 
+  // After a confirmed delete the row is gone: focus moves to the next (or
+  // previous) row in the same list, or to the section arrow when the list is
+  // now empty. Cancelling keeps the normal dialog focus return.
+  const deleteHistoryItem = (event, action) => {
+    const button = event.currentTarget;
+    const row = button.closest(".sidebar-history-item");
+    const wrapper = button.closest(".nav-item-wrapper");
+    const neighbor = row?.nextElementSibling || row?.previousElementSibling;
+    const target = neighbor?.querySelector(".sidebar-history-open") || wrapper?.querySelector(".history-toggle-arrow");
+    Promise.resolve(action()).then((deleted) => {
+      if (deleted !== true) return;
+      setTimeout(() => {
+        const fallback = wrapper?.querySelector(".history-toggle-arrow");
+        const next = target && target.isConnected ? target : fallback;
+        if (next && typeof next.focus === "function") {
+          try { next.focus({ preventScroll: true }); } catch (_) {
+            try { next.focus(); } catch (__) {}
+          }
+        }
+      }, 30);
+    }, () => {});
+  };
+
   // The build version is shown in the footer; it also makes support requests
   // and bug reports unambiguous. A Tauri build without the local server simply
   // leaves the label empty.
@@ -232,7 +255,7 @@ function Sidebar({
                         </button>
                         <button
                           type="button"
-                          onClick={(e) => onDeleteConversation(conv.id, e)}
+                          onClick={(e) => deleteHistoryItem(e, () => onDeleteConversation(conv.id, e))}
                           style={{
                             background: "none",
                             border: "none",
@@ -380,7 +403,7 @@ function Sidebar({
                         </button>
                         <button
                           type="button"
-                          onClick={(e) => onDeleteSpeechTranscription?.(item, e)}
+                          onClick={(e) => deleteHistoryItem(e, () => onDeleteSpeechTranscription?.(item, e))}
                           style={{
                             background: "none",
                             border: "none",
@@ -514,7 +537,7 @@ function Sidebar({
                         </button>
                         <button
                           type="button"
-                          onClick={(e) => onDeleteTtsOutput?.(item, e)}
+                          onClick={(e) => deleteHistoryItem(e, () => onDeleteTtsOutput?.(item, e))}
                           style={{
                             background: "none",
                             border: "none",

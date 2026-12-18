@@ -859,7 +859,7 @@ function App() {
       confirmLabel: "Delete",
       danger: true,
     });
-    if (!ok) return;
+    if (!ok) return false;
     setConversations((prev) => removeConversation(prev, id));
     deleteLlmConversation(id).catch((err) => {
       console.warn("Could not delete chat history from app folder:", err);
@@ -868,6 +868,7 @@ function App() {
       setActiveConversationId(null);
       forgetActiveConversationId();
     }
+    return true;
   }, [conversations, activeConversationId, showConfirm]);
 
   const handleClearConversations = useCallback(async () => {
@@ -903,15 +904,16 @@ function App() {
   const handleDeleteSpeechTranscription = useCallback(async (item, e) => {
     if (e) e.stopPropagation();
     const itemId = item.filename || item.metadata || item.textFile;
-    if (!itemId) return;
+    if (!itemId) return false;
+    const name = item.displayName || item.sourceFilename || "this transcription";
 
     const ok = await showConfirm({
       title: "Delete Transcription",
-      message: `Are you sure you want to delete "${item.displayName || item.sourceFilename || "this transcription"}"? This action cannot be undone.`,
+      message: `Are you sure you want to delete "${name}"? This action cannot be undone.`,
       confirmLabel: "Delete",
       danger: true
     });
-    if (!ok) return;
+    if (!ok) return false;
 
     try {
       await deleteSpeechTranscription(itemId);
@@ -924,10 +926,12 @@ function App() {
         return prev;
       });
 
-      refreshSpeechTranscriptions();
+      await refreshSpeechTranscriptions();
+      return true;
     } catch (err) {
       console.error("Failed to delete speech transcription:", err);
       showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+      return false;
     }
   }, [showConfirm, showAlert, setSelectedSpeechTranscript, refreshSpeechTranscriptions]);
 
@@ -948,15 +952,16 @@ function App() {
   const handleDeleteTtsOutput = useCallback(async (item, e) => {
     if (e) e.stopPropagation();
     const itemId = item.filename || item.metadata;
-    if (!itemId) return;
+    if (!itemId) return false;
+    const name = item.displayName || item.audioFile || "this audio file";
 
     const ok = await showConfirm({
       title: "Delete TTS Output",
-      message: `Are you sure you want to delete "${item.displayName || item.audioFile || "this audio"}"? This action cannot be undone.`,
+      message: `Are you sure you want to delete "${name}"? This action cannot be undone.`,
       confirmLabel: "Delete",
       danger: true
     });
-    if (!ok) return;
+    if (!ok) return false;
 
     try {
       await deleteTtsOutput(itemId);
@@ -967,10 +972,12 @@ function App() {
         }
         return prev;
       });
-      refreshTtsOutputs();
+      await refreshTtsOutputs();
+      return true;
     } catch (err) {
       console.error("Failed to delete TTS output:", err);
       showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+      return false;
     }
   }, [showConfirm, showAlert, refreshTtsOutputs]);
 
