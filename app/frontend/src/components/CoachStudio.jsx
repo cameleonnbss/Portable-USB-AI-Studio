@@ -36,6 +36,7 @@ import {
 } from "../services/api";
 import { trapFocus } from "../utils/focusTrap.mjs";
 import { nextTabIndex } from "../utils/tabKeys.mjs";
+import { readCoachPanel, saveCoachPanel } from "../utils/coachPanel.mjs";
 import "./CoachStudio.css";
 
 const COACH_TABS = [
@@ -160,7 +161,7 @@ function CoachStudio({ showAlert }) {
   const [memoryDraft, setMemoryDraft] = useState({ text: "", kind: "fact" });
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileDraft, setProfileDraft] = useState(null);
-  const [panel, setPanel] = useState("plan");
+  const [panel, setPanel] = useState(() => readCoachPanel());
   const [weekOpen, setWeekOpen] = useState({});
   const [skillOpen, setSkillOpen] = useState({});
   const [skillDraft, setSkillDraft] = useState(null);
@@ -176,6 +177,11 @@ function CoachStudio({ showAlert }) {
   const profileHeadingRef = useRef(null);
   const profileOpenerRef = useRef(null);
   const coachTabRefs = useRef({});
+
+  // 1.96.0 — remember the last Coach tab across reloads and restarts.
+  useEffect(() => {
+    saveCoachPanel(panel);
+  }, [panel]);
 
   // 1.95.0 — a real tab list: arrows, Home and End move the selection and
   // focus together, so one Tab stop reaches the active panel.
