@@ -4,6 +4,43 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.96.0] — 2026-12-18
+
+### Phone drawer, Coach tab memory and composer label
+
+- **Expanded histories are usable in the phone drawer.** The phone stylesheet
+  no longer hides `.sidebar-history-list`; the three history lists stay
+  visible when expanded, with a 168 px scroll window and 44 px touch controls
+  for Open and Delete. A saved chat shows its title and named delete button,
+  and opening it closes the drawer.
+- **The phone drawer works from the keyboard.** The closed sidebar is inert and
+  `aria-hidden`; opening the drawer moves focus to its **Close** button, keeps
+  `Tab` / `Shift+Tab` inside, closes on `Escape` without clearing the Chat
+  draft, and returns focus to the menu button. Choosing a screen, the Close
+  button and the scrim do the same. The **First steps** card is hidden while
+  the drawer is open and returns when it closes. On desktop a collapsed
+  sidebar is also inert, and an open one is unchanged.
+- **Coach remembers its active tab.** The last **Plan**, **Skills** or
+  **Tools** tab is saved in `localStorage` under `studio.coach.panel` and
+  restored after a reload; unknown values or a blocked storage fall back to
+  **Plan**.
+- **The composer Clear chip keeps its visible words in its name.** The
+  accessible name now starts with the visible label (`Clear Esc — Clear the
+  field`, French equivalents), fixing a French
+  `label-content-name-mismatch` axe rule on a non-empty draft.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **316 script files
+  and 12 JSON files**. **876 tests pass** (6 more than 1.95.0: new
+  `phone-nav-196.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: the closed drawer is inert, opening
+  focuses **Close**, `Tab` / `Shift+Tab` stay inside, Escape, Close, the scrim
+  and a screen choice return focus to the menu button, Escape keeps the Chat
+  draft, all three history lists are visible with 44 px controls, axe-core
+  reports **0 violation** on the drawer with histories open and First steps
+  hidden, with no horizontal overflow and 0 page error. At 1280×800: Coach
+  restores **Tools** after a reload (axe 0) and the collapsed sidebar is
+  inert. The 1.95.0 WebKit checks still pass. Capture:
+  `196-phone-drawer-history.png`.
+
 ## [1.95.0] — 2026-12-18
 
 ### Accessibility audit: zero axe-core violations on every screen
