@@ -1670,7 +1670,7 @@ function App() {
         }}
       />
 
-      {uiSettingsReady && !firstStepsDismissed && !firstLaunchOpen && (
+      {uiSettingsReady && !firstStepsDismissed && !firstLaunchOpen && !mobileNavOpen && (
         <FirstSteps
           onDismiss={dismissFirstSteps}
           onOpenModels={() => { dismissFirstSteps(); setActiveTab("models"); }}
