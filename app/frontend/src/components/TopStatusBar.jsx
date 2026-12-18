@@ -32,6 +32,7 @@ function TopStatusBar({
   setTheme,
   sidebarVisible,
   onToggleSidebar,
+  toggleRef = null,
   onOpenPalette = null,
   showTheme = true,
   onNavigate = null,
@@ -133,6 +134,7 @@ function TopStatusBar({
     <div className="top-status-bar">
       <div className="top-status-left">
         <button
+          ref={toggleRef}
           onClick={onToggleSidebar}
           className="sidebar-toggle-btn"
           title={sidebarVisible ? tr("Collapse Sidebar") : tr("Expand Sidebar (Ctrl+B)")}

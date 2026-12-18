@@ -417,6 +417,20 @@ function App() {
     typeof window !== "undefined" && window.matchMedia(PHONE_LAYOUT_QUERY).matches
   ));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileToggleRef = useRef(null);
+  const mobileDrawerRef = useRef(null);
+
+  // 1.96.0 — closing the phone drawer gives focus back to the menu button
+  // before the drawer becomes inert, so focus never falls to the page body.
+  const closeMobileNav = useCallback(() => {
+    const toggle = mobileToggleRef.current;
+    if (toggle && typeof toggle.focus === "function") {
+      try { toggle.focus({ preventScroll: true }); } catch (_) {
+        try { toggle.focus(); } catch (__) {}
+      }
+    }
+    setMobileNavOpen(false);
+  }, []);
 
   // Keep the app exactly as tall as the visible page. On a phone the visual
   // viewport shrinks when the keyboard opens, so the composer stays above it.
@@ -446,9 +460,46 @@ function App() {
   }, []);
 
   const toggleNavigation = useCallback(() => {
-    if (isPhoneLayout) setMobileNavOpen((open) => !open);
-    else setSidebarVisible((visible) => !visible);
-  }, [isPhoneLayout]);
+    if (isPhoneLayout) {
+      if (mobileNavOpen) closeMobileNav();
+      else setMobileNavOpen(true);
+    } else {
+      setSidebarVisible((visible) => !visible);
+    }
+  }, [isPhoneLayout, mobileNavOpen, closeMobileNav]);
+
+  // 1.96.0 — the phone drawer takes focus when it opens, keeps Tab / Shift+Tab
+  // inside, closes with Escape and returns focus to the menu button. A dialog
+  // opened on top keeps its own keys.
+  useEffect(() => {
+    if (!isPhoneLayout || !mobileNavOpen) return undefined;
+    const drawer = mobileDrawerRef.current;
+    const timer = setTimeout(() => {
+      const closeButton = drawer?.querySelector(".sidebar-mobile-close");
+      const target = closeButton || drawer;
+      if (target && typeof target.focus === "function") {
+        try { target.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }, 30);
+    const MODAL_SELECTOR = ".app-dialog, .guide-panel, .chat-conversations-panel, .jw-panel, .activity-popover, .guided-models, .first-launch-panel, .sc-modal, .coach-sheet, .gallery-lightbox";
+    const onKeyDown = (event) => {
+      if (document.querySelector(MODAL_SELECTOR)) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMobileNav();
+        return;
+      }
+      if (event.key === "Tab") {
+        if (trapFocus(event, mobileDrawerRef.current)) event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [isPhoneLayout, mobileNavOpen, closeMobileNav]);
 
   useEffect(() => {
     localStorage.setItem("sidebarVisible", String(sidebarVisible));
@@ -1200,13 +1251,14 @@ function App() {
 
   const sidebarContent = useMemo(() => (
     <Sidebar
+      drawerRef={mobileDrawerRef}
       collapsed={isPhoneLayout ? !mobileNavOpen : !sidebarVisible}
       activeTab={activeTab}
       onNavigate={(tab) => {
         setActiveTab(tab);
-        if (isPhoneLayout) setMobileNavOpen(false);
+        if (isPhoneLayout) closeMobileNav();
       }}
-      onCloseMobile={() => setMobileNavOpen(false)}
+      onCloseMobile={closeMobileNav}
       specs={specs}
       conversations={conversations}
       activeConversationId={activeConversationId}
@@ -1231,7 +1283,7 @@ function App() {
       onOpenHelp={openGuide}
       onOpenShortcuts={() => setShortcutsOpen(true)}
     />
-  ), [isPhoneLayout, mobileNavOpen, sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language, openGuide]);
+  ), [isPhoneLayout, mobileNavOpen, sidebarVisible, activeTab, specs, conversations, activeConversationId, showHistory, handleDeleteConversation, speechTranscriptions, selectedSpeechTranscript, showSpeechHistory, handleDeleteSpeechTranscription, ttsOutputs, selectedTtsOutput, showTtsHistory, handleDeleteTtsOutput, plugins, language, openGuide, closeMobileNav]);
 
   const handleStopServer = useCallback(async () => {
     if (!serverRunning || isStoppingServer) return;
@@ -1343,7 +1395,7 @@ function App() {
           type="button"
           className="mobile-nav-scrim"
           aria-label={tr("Close navigation")}
-          onClick={() => setMobileNavOpen(false)}
+          onClick={closeMobileNav}
         />
       )}
       {/* Sidebar with Navigation Rail & Specs */}
@@ -1360,6 +1412,7 @@ function App() {
           setTheme={setTheme}
           sidebarVisible={isPhoneLayout ? mobileNavOpen : sidebarVisible}
           onToggleSidebar={toggleNavigation}
+          toggleRef={mobileToggleRef}
           onOpenPalette={() => setPaletteOpen(true)}
           engine={engine}
           llmStatus={llmStatus}

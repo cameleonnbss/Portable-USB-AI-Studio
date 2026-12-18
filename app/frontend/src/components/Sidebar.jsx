@@ -22,6 +22,7 @@ function Sidebar({
   setActiveTab, 
   onNavigate = null,
   onCloseMobile = null,
+  drawerRef = null,
   specs,
   conversations = [],
   activeConversationId,
@@ -86,7 +87,12 @@ function Sidebar({
   }, []);
 
   return (
-    <div className={`sidebar ${collapsed ? "collapsed" : ""}`}>
+    <div
+      ref={drawerRef}
+      className={`sidebar ${collapsed ? "collapsed" : ""}`}
+      inert={collapsed ? true : undefined}
+      aria-hidden={collapsed ? "true" : undefined}
+    >
       <div>
         {/* Sidebar Header */}
         <div className="sidebar-logo">
