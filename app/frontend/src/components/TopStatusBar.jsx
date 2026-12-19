@@ -139,12 +139,14 @@ function TopStatusBar({
           className="sidebar-toggle-btn"
           title={sidebarVisible ? tr("Collapse Sidebar") : tr("Expand Sidebar (Ctrl+B)")}
           aria-label={sidebarVisible ? tr("Collapse sidebar") : tr("Expand sidebar")}
+          type="button"
         >
           {sidebarVisible ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />}
         </button>
 
         {onOpenPalette && (
           <button
+            type="button"
             onClick={onOpenPalette}
             className="sidebar-toggle-btn top-palette-btn"
             title={tr("Search tabs and commands (Ctrl+Shift+K)")}
@@ -213,15 +215,18 @@ function TopStatusBar({
         {showTheme && (
         <>
         <button
+          type="button"
           className="theme-toggle-btn"
           onClick={() => setTheme(isDark ? "light" : "dark")}
           title={isDark ? tr("Switch to light theme") : tr("Switch to dark theme")}
+          aria-label={isDark ? tr("Switch to light theme") : tr("Switch to dark theme")}
         >
           {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
 
         <div ref={menuRef} style={{ position: "relative", display: "inline-block" }}>
           <button
+            type="button"
             ref={themeTriggerRef}
             className={`theme-toggle-btn ${showThemeMenu ? "active" : ""}`}
             onClick={() => {
