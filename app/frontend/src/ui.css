@@ -653,13 +653,15 @@ html[data-theme^="dark"] .m3-btn-primary:hover:not(:disabled) {
 /* The gallery lightbox sits on a black overlay in every theme, so its buttons
    use a white-on-alpha pair instead of the theme surfaces. */
 .gallery-lightbox:focus { outline: none; }
-.lightbox-btn {
+.lightbox-btn,
+.gallery-lightbox .m3-btn-outlined {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.28);
   color: #ffffff;
 }
 
-.lightbox-btn:hover:not(:disabled) {
+.lightbox-btn:hover:not(:disabled),
+.gallery-lightbox .m3-btn-outlined:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.55);
   color: #ffffff;

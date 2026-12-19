@@ -9,13 +9,14 @@ import { Images, RefreshCw, Trash2, Search, X, Download, LoaderCircle, ImageOff 
 import { listGeneratedOutputs, deleteGeneratedOutputs, saveOutputThumbnail } from "../services/api";
 import { makeThumbnailDataUrl } from "../utils/thumbnail";
 import { trapFocus } from "../utils/focusTrap.mjs";
-import { tr, useLanguage } from "../i18n";
+import { currentLanguage, tr, useLanguage } from "../i18n";
 
 // The grid renders in pages, so a folder with 800 images does not create 800
 // cards at once. The sentinel at the bottom asks for the next page on scroll.
 const PAGE = 48;
 // One canvas upload per image per session, even if the card remounts.
 const attemptedThumbs = new Set();
+const DATE_LOCALES = { fr: "fr-FR", es: "es-ES", de: "de-DE", it: "it-IT", pt: "pt-BR", ar: "ar", zh: "zh-CN", ja: "ja-JP" };
 
 function LazyImage({ item, onOpen }) {
   const holderRef = useRef(null);
@@ -75,11 +76,11 @@ function LazyImage({ item, onOpen }) {
     <div className="gallery-thumb-frame" ref={holderRef}>
       {!loaded && !failed && <span className="gallery-thumb-skeleton" aria-hidden="true" />}
       {failed ? (
-        <span className="gallery-thumb-failed"><ImageOff size={18} /> No preview</span>
+        <span className="gallery-thumb-failed"><ImageOff size={18} /> {tr("No preview")}</span>
       ) : (
         <img
           src={src || undefined}
-          alt={item.prompt || "generated image"}
+          alt={item.prompt || tr("generated image")}
           loading="lazy"
           decoding="async"
           className={`gallery-thumb-img ${loaded ? "loaded" : ""}`}
@@ -94,7 +95,7 @@ function LazyImage({ item, onOpen }) {
           onError={handleError}
           role="button"
           tabIndex={0}
-          aria-label={`Open ${item.prompt || "generated image"} full size`}
+          aria-label={`${tr("Open full size")}: ${item.prompt || tr("generated image")}`}
         />
       )}
     </div>
@@ -123,7 +124,7 @@ function Gallery({ showAlert = async () => {} }) {
     setError("");
     try {
       const list = await listGeneratedOutputs();
-      if (!Array.isArray(list)) throw new Error("The local server returned an invalid gallery response.");
+      if (!Array.isArray(list)) throw new Error(tr("The local server returned an invalid gallery response."));
       setItems(list);
       setSelected((prev) => {
         if (prev.size === 0) return prev;
@@ -132,7 +133,7 @@ function Gallery({ showAlert = async () => {} }) {
       });
     } catch (err) {
       setItems([]);
-      setError(err?.message || "Could not load the gallery from the local server.");
+      setError(err?.message || tr("Could not load the gallery from the local server."));
     } finally {
       setLoading(false);
     }
@@ -224,9 +225,10 @@ function Gallery({ showAlert = async () => {} }) {
       await deleteGeneratedOutputs(toDelete);
       setSelected(new Set());
       await refresh();
-      showAlert({ title: "Deleted", message: `${toDelete.length} image${toDelete.length > 1 ? "s" : ""} removed from the USB drive.` });
+      const message = tr(toDelete.length === 1 ? "{count} image removed from the USB drive." : "{count} images removed from the USB drive.").replace("{count}", toDelete.length);
+      showAlert({ title: tr("Deleted"), message });
     } catch (err) {
-      showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Delete Failed"), message: err.message || String(err), danger: true });
     } finally {
       setDeleting(false);
     }
@@ -234,7 +236,7 @@ function Gallery({ showAlert = async () => {} }) {
 
   const fmtDate = (iso) => {
     try {
-      return new Date(iso).toLocaleString();
+      return new Date(iso).toLocaleString(DATE_LOCALES[currentLanguage()] || undefined);
     } catch (_) {
       return "";
     }
@@ -258,44 +260,44 @@ function Gallery({ showAlert = async () => {} }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={tr("Search by prompt, model, seed…")}
-            aria-label="Search the gallery"
+            aria-label={tr("Search the gallery")}
             style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "inherit", fontSize: 13 }}
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              aria-label="Clear search"
-              title="Clear search"
+              aria-label={tr("Clear search")}
+              title={tr("Clear search")}
               style={{ background: "none", border: "none", padding: 0, display: "flex", alignItems: "center", cursor: "pointer", color: "var(--md-sys-color-outline)" }}
             >
               <X size={14} />
             </button>
           )}
         </div>
-        <select aria-label="Filter by model" value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} style={{ height: 32, fontSize: 12, background: "var(--md-sys-color-surface-container-low)", color: "inherit", border: "1px solid var(--md-sys-color-outline-variant)", borderRadius: 8, padding: "0 8px" }}>
-          <option value="all">All models</option>
-          {models.map((m) => <option key={m} value={m}>{m}</option>)}
+        <select aria-label={tr("Filter by model")} value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} style={{ height: 32, fontSize: 12, background: "var(--md-sys-color-surface-container-low)", color: "inherit", border: "1px solid var(--md-sys-color-outline-variant)", borderRadius: 8, padding: "0 8px" }}>
+          <option value="all">{tr("All models")}</option>
+          {models.map((m) => <option key={m} value={m}>{m === "unknown" ? tr("unknown") : m}</option>)}
         </select>
         <button className="m3-btn m3-btn-outlined" onClick={refresh} disabled={loading} style={{ display: "flex", gap: 5, alignItems: "center", height: 32, fontSize: 12 }}>
-          <RefreshCw size={13} className={loading ? "progress-spinner" : ""} /> Refresh
+          <RefreshCw size={13} className={loading ? "progress-spinner" : ""} /> {tr("Refresh")}
         </button>
         <button className="m3-btn m3-btn-tonal" onClick={removeSelected} disabled={selected.size === 0 || deleting} style={{ display: "flex", gap: 5, alignItems: "center", height: 32, fontSize: 12 }}>
-          {deleting ? <LoaderCircle size={13} className="progress-spinner" /> : <Trash2 size={13} />} Delete ({selected.size})
+          {deleting ? <LoaderCircle size={13} className="progress-spinner" /> : <Trash2 size={13} />} {tr("Delete")} ({selected.size})
         </button>
       </div>
 
       {error && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--md-sys-color-error)", background: "rgba(211,47,47,0.08)", border: "1px solid rgba(211,47,47,0.3)", borderRadius: 8, padding: "8px 10px" }}>
           <span style={{ flex: 1 }}>{error}</span>
-          <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} style={{ height: 26, fontSize: 11 }}>Retry</button>
+          <button type="button" className="m3-btn m3-btn-outlined" onClick={refresh} style={{ height: 26, fontSize: 11 }}>{tr("Retry")}</button>
         </div>
       )}
 
       <div style={{ flex: 1, overflow: "auto" }}>
         {loading ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--md-sys-color-on-surface-variant)" }}>
-            <LoaderCircle size={16} className="progress-spinner" /> Loading gallery…
+            <LoaderCircle size={16} className="progress-spinner" /> {tr("Loading gallery…")}
           </div>
         ) : filtered.length === 0 ? (
           <div style={{ color: "var(--md-sys-color-on-surface-variant)", fontSize: 13, padding: 24, textAlign: "center" }}>
@@ -310,14 +312,14 @@ function Gallery({ showAlert = async () => {} }) {
                   <div key={item.url} className={`gallery-card ${isSel ? "selected" : ""}`}>
                     <LazyImage item={item} onOpen={(opener) => openLightbox(item, opener)} />
                     <label className="gallery-check">
-                      <input type="checkbox" checked={isSel} onChange={() => toggleSelect(item.url)} style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }} />
+                      <input type="checkbox" aria-label={`${tr("Select")}: ${item.prompt || tr("generated image")}`} checked={isSel} onChange={() => toggleSelect(item.url)} style={{ width: 15, height: 15, accentColor: "var(--md-sys-color-primary)" }} />
                     </label>
                     <div className="gallery-caption">
-                      {item.prompt || "no prompt"}
+                      {item.prompt || tr("No prompt")}
                     </div>
                     <div className="gallery-meta">
                       <span>{item.model || "—"}</span>
-                      {item.seed != null && <span>seed {item.seed}</span>}
+                      {item.seed != null && <span>{tr("seed")} {item.seed}</span>}
                     </div>
                   </div>
                 );
@@ -325,14 +327,14 @@ function Gallery({ showAlert = async () => {} }) {
             </div>
             {limit < filtered.length && (
               <div className="gallery-more">
-                <span>Showing {shown.length} of {filtered.length}</span>
+                <span>{tr("Showing {shown} of {total}").replace("{shown}", shown.length).replace("{total}", filtered.length)}</span>
                 <button
                   type="button"
                   className="m3-btn m3-btn-outlined"
                   onClick={() => setLimit((current) => Math.min(current + PAGE, filtered.length))}
                   style={{ height: 30, fontSize: 12 }}
                 >
-                  Load more
+                  {tr("Load more")}
                 </button>
                 <div ref={sentinelRef} className="gallery-sentinel" aria-hidden="true" />
               </div>
@@ -349,7 +351,7 @@ function Gallery({ showAlert = async () => {} }) {
           onClick={closeLightbox}
           role="dialog"
           aria-modal="true"
-          aria-label="Image preview"
+          aria-label={tr("Image preview")}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12, padding: 24, overflowY: "auto", overscrollBehavior: "contain" }}
         >
           {/* Stops clicks inside the preview from closing it (download / text selection). */}
@@ -357,17 +359,17 @@ function Gallery({ showAlert = async () => {} }) {
             onClick={(event) => event.stopPropagation()}
             style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: "92%", margin: "auto" }}
           >
-            <img src={lightbox.url} alt={lightbox.prompt || "generated image"} decoding="async" style={{ maxWidth: "100%", maxHeight: "min(78vh, calc(100dvh - 190px))", borderRadius: 10, objectFit: "contain" }} />
+            <img src={lightbox.url} alt={lightbox.prompt || tr("generated image")} decoding="async" style={{ maxWidth: "100%", maxHeight: "min(78vh, calc(100dvh - 190px))", borderRadius: 10, objectFit: "contain" }} />
             <div style={{ maxWidth: 640, color: "#ccc", fontSize: 13, textAlign: "center" }}>{lightbox.prompt || "—"}</div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "center", fontSize: 12, color: "#999" }}>
-              {lightbox.model && <span>Model: {lightbox.model}</span>}
-              {lightbox.seed != null && <span>Seed: {lightbox.seed}</span>}
+              {lightbox.model && <span>{tr("Model")}: {lightbox.model}</span>}
+              {lightbox.seed != null && <span>{tr("Seed")}: {lightbox.seed}</span>}
               {lightbox.createdAt && <span>{fmtDate(lightbox.createdAt)}</span>}
               <a className="m3-btn m3-btn-outlined lightbox-btn" href={lightbox.url} download style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12, textDecoration: "none" }}>
-                <Download size={13} /> Download
+                <Download size={13} /> {tr("Download")}
               </a>
               <button ref={lightboxCloseRef} className="m3-btn m3-btn-outlined" onClick={closeLightbox} style={{ display: "inline-flex", gap: 5, alignItems: "center", height: 30, fontSize: 12 }}>
-                <X size={13} /> Close
+                <X size={13} /> {tr("Close")}
               </button>
             </div>
           </div>
