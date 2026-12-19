@@ -4,6 +4,33 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.3] — 2026-12-19
+
+### Valid image size fields, translated chat actions and model search
+
+- **Image Width and Height stay valid.** Clearing the field or typing a value
+  below 64 or above 2048 no longer turns the size into `NaN`: the value snaps
+  to a multiple of 64 between 64 and 2048, and an empty field keeps the last
+  valid size.
+- **Chat tooltips and message actions follow the language.** The conversation
+  settings tooltip, Edit and Regenerate buttons, Copy failure alert, Stop
+  answer tooltip, voice controls, Save current and Send message are translated
+  in all nine languages.
+- **Model Manager discovery controls follow the language.** The Hugging Face
+  search field and its clear button, the Vision and Uncensored filters, Clear
+  filters, loading and fallback notices, Qwen quantization selector, URL
+  download field, Stop Download and the download buttons are translated in
+  all nine languages.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **326 script files
+  and 12 JSON files**. **913 tests pass** (5 more than 2.0.2: new
+  `ui-203.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: Width and Height keep a finite multiple
+  of 64 after clearing, 0, 96 and 9999; chat tooltips and action labels are
+  French; Model Manager search, filters, clear button and Qwen select are
+  French; axe-core reports 0 violation on the Image settings, Chat and Model
+  Manager screens; 0 page error. The 1.95–2.02 WebKit checks all pass again on
+  the 2.0.3 build.
+
 ## [2.0.2] — 2026-12-19
 
 ### Labelled settings, translated install banner and gallery, lightbox fix
