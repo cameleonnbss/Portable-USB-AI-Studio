@@ -4,6 +4,44 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] — 2026-12-19
+
+### Reduce animations setting, accessible slider and translated chat header
+
+- **Reduce animations setting.** Settings → Appearance has a new **Motion**
+  section with a real checkbox **Reduce animations**. It sets
+  `data-reduce-motion="true"` on the page, collapses transitions, spinners and
+  smooth scrolling across the studio, and is saved in `localStorage`
+  (`studio.reduceMotion`) and `app/config/ui-settings.json`; it survives a
+  reload and a copied studio. The server accepts only a boolean and drops other
+  values. All nine languages translate the label and description.
+- **Font size slider has a name.** The range input in Settings → Appearance now
+  has an `aria-label` from the translated **Font Size** label; axe-core reports
+  0 violation on the appearance screen.
+- **Cancelling a conversation delete returns focus.** After **Cancel** in the
+  delete confirmation, focus goes back to the row’s `…` actions button instead
+  of the page body; confirming still moves focus to the next row or the search
+  field.
+- **Remaining chat header labels follow the language.** **Open conversations**,
+  **Conversations**, **Start New Chat**, **Select GGUF Model**, **Switch back to
+  a local model**, **Saved instructions**, **Instruction name** and **The model
+  is still writing** use translated phrases in all nine languages.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **322 script files
+  and 12 JSON files**. **898 tests pass** (7 more than 1.99.0: new
+  `ui-200.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: the Reduce animations checkbox started
+  unchecked with `data-reduce-motion="false"`; ticking it set the attribute and
+  `studio.reduceMotion` to true, collapsed transitions to 0.000001s, saved
+  `reduceMotion: true` in `app/config/ui-settings.json`, and axe-core reported
+  **0 violation**; a reload restored the checked box and the attribute;
+  unticking it restored normal motion and saved `reduceMotion: false`; the chat
+  header read « Ouvrir les conversations », « Nouvelle conversation » and
+  « Choisir un modèle GGUF »; cancelling a conversation delete returned focus to
+  the row’s `…` button with both rows still present; confirming still focused
+  the next row, then the search field; 0 page error. The 1.95.0 to 1.99.0
+  WebKit checks still pass. Captures: `200-phone-settings-motion.png`,
+  `200-phone-conversation-cancel.png`.
+
 ## [1.99.0] — 2026-12-19
 
 ### Translated activity centre, visible toasts and conversation delete focus
