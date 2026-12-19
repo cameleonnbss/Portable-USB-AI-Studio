@@ -553,6 +553,30 @@ export default function ConversationPanel({
     }
   };
 
+  // After a confirmed delete the row is gone: focus moves to the next (or
+  // previous) conversation, or to the search field when the list is empty.
+  const deleteConversationRow = (event, id) => {
+    const row = event.currentTarget.closest(".chat-conversation-row");
+    const neighbor = row?.nextElementSibling || row?.previousElementSibling;
+    const target = neighbor?.querySelector(".chat-conversation-open")
+      || panelRef.current?.querySelector(".chat-conversations-search input")
+      || panelRef.current?.querySelector(".chat-conversations-close");
+    setMenuId(null);
+    Promise.resolve(onDelete?.(id)).then((deleted) => {
+      if (deleted !== true) return;
+      setTimeout(() => {
+        const fallback = panelRef.current?.querySelector(".chat-conversations-search input")
+          || panelRef.current?.querySelector(".chat-conversations-close");
+        const next = target && target.isConnected ? target : fallback;
+        if (next && typeof next.focus === "function") {
+          try { next.focus({ preventScroll: true }); } catch (_) {
+            try { next.focus(); } catch (__) {}
+          }
+        }
+      }, 30);
+    }, () => {});
+  };
+
   const renderRow = (row) => {
     const isActive = row.id === activeConversationId;
     const model = modelLabel(row.model);
@@ -715,7 +739,7 @@ export default function ConversationPanel({
                     type="button"
                     role="menuitem"
                     className="danger"
-                    onClick={() => { setMenuId(null); onDelete?.(row.id); }}
+                    onClick={(event) => deleteConversationRow(event, row.id)}
                   >
                     <Trash2 size={13} /> {tr("Delete")}
                   </button>
