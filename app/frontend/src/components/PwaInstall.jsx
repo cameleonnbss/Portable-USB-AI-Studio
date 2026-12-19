@@ -5,6 +5,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Download, X } from "lucide-react";
+import { tr, useLanguage } from "../i18n";
 import {
   isStandaloneDisplay,
   markPwaInstalled,
@@ -15,6 +16,7 @@ import {
 } from "../utils/pwa.mjs";
 
 export default function PwaInstall() {
+  useLanguage();
   const [installEvent, setInstallEvent] = useState(null);
   const [hidden, setHidden] = useState(() => shouldHideInstallPrompt({
     standalone: isStandaloneDisplay(),
@@ -75,13 +77,13 @@ export default function PwaInstall() {
     <aside className="pwa-install-banner" role="status" aria-live="polite">
       <Download size={17} aria-hidden="true" />
       <div className="pwa-install-copy">
-        <strong>Install this app</strong>
-        <span>Opens like an app. The local server stays the source of truth.</span>
+        <strong>{tr("Install this app")}</strong>
+        <span>{tr("Opens like an app. The local server stays the source of truth.")}</span>
       </div>
       <button type="button" className="pwa-install-action" onClick={install} disabled={installing}>
-        {installing ? "Opening…" : "Install"}
+        {installing ? tr("Opening…") : tr("Install")}
       </button>
-      <button type="button" className="pwa-install-dismiss" onClick={dismiss} aria-label="Not now" title="Not now">
+      <button type="button" className="pwa-install-dismiss" onClick={dismiss} aria-label={tr("Not now")} title={tr("Not now")}>
         <X size={16} />
       </button>
     </aside>
