@@ -4,6 +4,39 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] — 2026-12-19
+
+### Reliable model delete test, keyboard switches and translated model picker
+
+- **Model delete test is reliable on any runner.** `model-library-delete.test.cjs`
+  no longer compares the runner's free-space delta (which other processes can
+  change) against a 95 % threshold. It still checks the exact deleted size,
+  `reclaimedBytes === BODY.length`, the removal of the model, its SHA-256
+  sidecar and any `.part` file, and now validates that `diskBefore` and
+  `diskAfter` report numeric `freeBytes` / `totalBytes` (or `null` when the
+  platform cannot report them).
+- **Settings switches are keyboard accessible.** The toggles in the
+  image-generation and speech sections are real `<button role="switch">`
+  elements instead of a clickable `<label>` with `role="checkbox"`; they take
+  keyboard focus, flip with `Space` or `Enter`, expose `aria-checked`, and keep
+  their existing look. The image width, height and random seed fields now have
+  associated labels and the detail steps slider has an accessible name, so
+  axe-core reports 0 violation on the expanded image settings.
+- **Model picker labels follow the language.** **No model loaded (Select GGUF)**,
+  **Use local**, **Loading…**, **Not loaded** and **Ready** are translated in all
+  nine languages (French, Spanish, German, Italian, Portuguese, Arabic, Chinese,
+  Japanese and English fallback).
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **323 script files
+  and 12 JSON files**. **902 tests pass** (4 more than 2.0.0: new
+  `ui-201.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: the image settings toggles are
+  `button[role="switch"]` with `aria-checked`, take focus, flip with `Space` or
+  `Enter`, and axe-core reports 0 violation on the expanded image settings; the
+  chat model picker shows **Aucun modèle chargé (choisir un GGUF)** in the
+  trigger and the menu, and the status badge shows **Non chargé**; 0 page error.
+  The 1.95–2.00 WebKit checks all pass again on the 2.0.1 build, and
+  `model-library-delete.test.cjs` passed 3 times in a row.
+
 ## [2.0.0] — 2026-12-19
 
 ### Reduce animations setting, accessible slider and translated chat header
