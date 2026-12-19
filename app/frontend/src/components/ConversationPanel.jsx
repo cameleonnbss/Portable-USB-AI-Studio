@@ -557,13 +557,24 @@ export default function ConversationPanel({
   // previous) conversation, or to the search field when the list is empty.
   const deleteConversationRow = (event, id) => {
     const row = event.currentTarget.closest(".chat-conversation-row");
+    const trigger = row?.querySelector('button[aria-haspopup="menu"]');
     const neighbor = row?.nextElementSibling || row?.previousElementSibling;
     const target = neighbor?.querySelector(".chat-conversation-open")
       || panelRef.current?.querySelector(".chat-conversations-search input")
       || panelRef.current?.querySelector(".chat-conversations-close");
     setMenuId(null);
     Promise.resolve(onDelete?.(id)).then((deleted) => {
-      if (deleted !== true) return;
+      if (deleted !== true) {
+        // Cancelled: the menu item is gone, so focus returns to the row's … button.
+        setTimeout(() => {
+          if (trigger && trigger.isConnected && typeof trigger.focus === "function") {
+            try { trigger.focus({ preventScroll: true }); } catch (_) {
+              try { trigger.focus(); } catch (__) {}
+            }
+          }
+        }, 30);
+        return;
+      }
       setTimeout(() => {
         const fallback = panelRef.current?.querySelector(".chat-conversations-search input")
           || panelRef.current?.querySelector(".chat-conversations-close");

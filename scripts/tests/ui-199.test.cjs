@@ -101,7 +101,7 @@ test("a confirmed delete in the conversation panel moves focus to the next row o
   assert.match(panel, /const neighbor = row\?\.nextElementSibling \|\| row\?\.previousElementSibling;/);
   assert.match(panel, /const target = neighbor\?\.querySelector\("\.chat-conversation-open"\)\s*\|\| panelRef\.current\?\.querySelector\("\.chat-conversations-search input"\)\s*\|\| panelRef\.current\?\.querySelector\("\.chat-conversations-close"\);/);
   assert.match(panel, /setMenuId\(null\);\s*Promise\.resolve\(onDelete\?\.\(id\)\)\.then\(\(deleted\) => \{/);
-  assert.match(panel, /if \(deleted !== true\) return;/);
+  assert.match(panel, /if \(deleted !== true\) \{/);
   assert.match(panel, /const next = target && target\.isConnected \? target : fallback;/);
   assert.match(panel, /onClick=\{\(event\) => deleteConversationRow\(event, row\.id\)\}/);
   assert.doesNotMatch(panel, /onClick=\{\(\) => \{ setMenuId\(null\); onDelete\?\.\(row\.id\); \}\}/);
