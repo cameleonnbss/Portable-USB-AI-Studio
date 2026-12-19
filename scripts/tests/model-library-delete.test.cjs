@@ -137,7 +137,14 @@ test("a model used by a conversation is refused, then force delete frees its byt
   assert.equal(forced.data.reclaimedBytes, BODY.length, "the reported recovery is the real deleted file size");
   assert.equal(fs.existsSync(path.join(models, "delete-me.gguf")), false);
   assert.equal(fs.existsSync(path.join(models, "delete-me.gguf.sha256.json")), false);
-  const freed = forced.data.diskAfter.freeBytes - forced.data.diskBefore.freeBytes;
-  assert.ok(freed >= BODY.length * 0.95, `expected about ${BODY.length} freed bytes, got ${freed}`);
+  // Free space on a shared runner also moves for other processes, so the test
+  // checks the exact reported recovery and the shape of the disk snapshots
+  // instead of a free-space delta that can be noisy or negative.
+  for (const snapshot of [forced.data.diskBefore, forced.data.diskAfter]) {
+    assert.equal(typeof snapshot, "object");
+    assert.ok(snapshot !== null, "the delete reports a disk snapshot");
+    assert.ok(snapshot.freeBytes === null || (Number.isFinite(snapshot.freeBytes) && snapshot.freeBytes >= 0), "freeBytes is a number or null");
+    assert.ok(snapshot.totalBytes === null || (Number.isFinite(snapshot.totalBytes) && snapshot.totalBytes >= 0), "totalBytes is a number or null");
+  }
   assert.deepEqual(fs.readdirSync(models).filter((name) => name.includes(".part")), []);
 });
