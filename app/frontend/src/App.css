@@ -4323,6 +4323,39 @@ html[data-theme^="dark"] .settings-section-header:hover {
   margin: 0 auto;
 }
 
+/* --- Reduce animations setting --- */
+.settings-reduce-motion {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 480px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--md-sys-color-surface-variant);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+}
+
+.settings-reduce-motion input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--md-sys-color-primary);
+  cursor: pointer;
+}
+
+.settings-reduce-motion .settings-option-label {
+  display: block;
+  font-weight: 600;
+}
+
+.settings-reduce-motion .settings-option-desc {
+  display: block;
+  margin-top: 3px;
+}
+
 /* --- Premium Toggle Switch --- */
 .premium-toggle {
   display: flex;
@@ -4877,6 +4910,16 @@ html[data-theme="material-expressive"] .app-container > .sidebar .nav-item.activ
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* The same calm motion when the user turns it on in Settings → Appearance. */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* Liquid Glass — translucent panels that take their colour from what is behind

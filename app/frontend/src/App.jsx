@@ -43,7 +43,7 @@ import {
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, clearLlmConversations, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput, stopServer, stopLlm, startLlm, getPlugins, getUiSettings, saveUiSettings, getLlmStatus } from "./services/api";
 import { runShortcut, themeShortcutTarget } from "./utils/shortcuts.mjs";
 import { nextRetryDelay } from "./utils/serverWatch.mjs";
-import { collectUiSettings, applyUiSettings, PREFERRED_MODEL_KEY, WORK_FOLDER_KEY } from "./utils/uiSettings.mjs";
+import { collectUiSettings, applyUiSettings, PREFERRED_MODEL_KEY, WORK_FOLDER_KEY, REDUCE_MOTION_KEY } from "./utils/uiSettings.mjs";
 import { consumeProfileReset, isProfileSwitchPending } from "./utils/profileStorage.mjs";
 import {
   loadChatStore,
@@ -542,6 +542,15 @@ function App() {
     localStorage.setItem("fontSize", String(fontSize));
   }, [fontSize]);
 
+  const [reduceMotion, setReduceMotion] = useState(() => {
+    try { return localStorage.getItem(REDUCE_MOTION_KEY) === "true"; } catch (_) { return false; }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-reduce-motion", reduceMotion ? "true" : "false");
+    try { localStorage.setItem(REDUCE_MOTION_KEY, String(reduceMotion)); } catch (_) {}
+  }, [reduceMotion]);
+
   // Restore the interface settings kept on the server, then keep that copy
   // current so a backup always holds the settings on screen.
   useEffect(() => {
@@ -552,6 +561,7 @@ function App() {
         const changed = applyUiSettings(settings);
         if (settings.theme && (changed.includes("theme") || !localStorage.getItem("theme"))) setTheme(settings.theme);
         if (settings.fontSize) setFontSize(Number(settings.fontSize));
+        if (typeof settings.reduceMotion === "boolean") setReduceMotion(settings.reduceMotion);
         if (settings.sidebarVisible !== undefined) setSidebarVisible(settings.sidebarVisible === true);
         if (settings.language) setLanguage(settings.language);
         if (settings.textSettings) setTextSettings((prev) => ({ ...prev, ...settings.textSettings }));
@@ -574,11 +584,11 @@ function App() {
       // The server already serves the new profile: an old debounced write
       // must not put this user's settings into it.
       if (isProfileSwitchPending()) return;
-      saveUiSettings({ ...collectUiSettings(), preferredModel, workFolder, firstStepsDismissed })
+      saveUiSettings({ ...collectUiSettings(), reduceMotion, preferredModel, workFolder, firstStepsDismissed })
         .catch((err) => console.warn("Could not save interface settings:", err));
     }, 900);
     return () => clearTimeout(timer);
-  }, [uiSettingsReady, theme, fontSize, sidebarVisible, language, textSettings, speechSettings, ttsSettings, preferredModel, workFolder, firstStepsDismissed]);
+  }, [uiSettingsReady, theme, fontSize, reduceMotion, sidebarVisible, language, textSettings, speechSettings, ttsSettings, preferredModel, workFolder, firstStepsDismissed]);
 
   const dismissFirstSteps = useCallback(() => {
     setFirstStepsDismissed(true);
@@ -1662,6 +1672,8 @@ function App() {
             setTheme={setTheme}
             fontSize={fontSize}
             setFontSize={setFontSize}
+            reduceMotion={reduceMotion}
+            setReduceMotion={setReduceMotion}
             preferredModel={preferredModel}
             setPreferredModel={setPreferredModel}
             workFolder={workFolder}

@@ -279,6 +279,8 @@ function Settings({
   setTheme,
   fontSize,
   setFontSize,
+  reduceMotion = false,
+  setReduceMotion,
   preferredModel = "",
   setPreferredModel,
   workFolder = "",
@@ -2759,7 +2761,7 @@ function Settings({
       <SectionHeader 
         icon={Palette} 
         title={translate("settings.appearance")} 
-        count={3}
+        count={4}
         color="var(--md-sys-color-primary)"
         isExpanded={expandedSections.appearance}
         onToggle={() => toggleSection("appearance")}
@@ -2895,6 +2897,25 @@ function Settings({
                 {translate("settings.fontSizeHint")}
               </span>
             </div>
+
+            <div style={{ height: "1px", background: "var(--border-color)", margin: "24px 0" }} />
+
+            {/* Motion Sub-section */}
+            <div className="settings-subsection-title">
+              <Sparkles size={16} />
+              {tr("Motion")}
+            </div>
+            <label className="settings-reduce-motion">
+              <input
+                type="checkbox"
+                checked={reduceMotion === true}
+                onChange={(event) => setReduceMotion?.(event.target.checked)}
+              />
+              <span>
+                <span className="settings-option-label">{tr("Reduce animations")}</span>
+                <span className="settings-option-desc">{tr("Turns off transitions, spinners and smooth scrolling across the studio.")}</span>
+              </span>
+            </label>
           </div>
         </div>
       )}

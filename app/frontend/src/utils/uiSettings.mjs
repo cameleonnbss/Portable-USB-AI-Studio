@@ -11,6 +11,7 @@
 export const THEME_KEY = "theme";
 export const LANGUAGE_KEY = "ui_language";
 export const FONT_SIZE_KEY = "fontSize";
+export const REDUCE_MOTION_KEY = "studio.reduceMotion";
 export const SIDEBAR_KEY = "sidebarVisible";
 export const TEXT_SETTINGS_KEY = "textSettings";
 export const SPEECH_SETTINGS_KEY = "speechSettings";
@@ -57,6 +58,8 @@ export function collectUiSettings(storage = null) {
   if (language) snapshot.language = language;
   const fontSize = Number(readText(store, FONT_SIZE_KEY));
   if (Number.isFinite(fontSize) && fontSize > 0) snapshot.fontSize = fontSize;
+  const reduceMotion = readText(store, REDUCE_MOTION_KEY);
+  if (reduceMotion === "true" || reduceMotion === "false") snapshot.reduceMotion = reduceMotion === "true";
   const sidebarVisible = readText(store, SIDEBAR_KEY);
   if (sidebarVisible === "true" || sidebarVisible === "false") snapshot.sidebarVisible = sidebarVisible === "true";
   const preferredModel = readText(store, PREFERRED_MODEL_KEY);
@@ -103,6 +106,7 @@ export function applyUiSettings(settings = {}, storage = null) {
   if (typeof settings.theme === "string") writeText(THEME_KEY, settings.theme);
   if (typeof settings.language === "string") writeText(LANGUAGE_KEY, settings.language);
   if (settings.fontSize !== undefined) writeText(FONT_SIZE_KEY, settings.fontSize);
+  if (typeof settings.reduceMotion === "boolean") writeText(REDUCE_MOTION_KEY, settings.reduceMotion);
   if (typeof settings.sidebarVisible === "boolean") writeText(SIDEBAR_KEY, settings.sidebarVisible);
   if (typeof settings.preferredModel === "string") writeText(PREFERRED_MODEL_KEY, settings.preferredModel);
   if (typeof settings.workFolder === "string") writeText(WORK_FOLDER_KEY, settings.workFolder);
