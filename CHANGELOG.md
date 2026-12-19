@@ -4,6 +4,42 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.99.0] — 2026-12-19
+
+### Translated activity centre, visible toasts and conversation delete focus
+
+- **The activity centre follows the chosen language.** The top-bar button label
+  and tooltip (**Activity**, **1 job running**, **N jobs running**), the popover
+  title, the Close label, the empty text, the **Running** and **Finished**
+  sections, job kinds (**Download**, **Video**, **Install**, **Copy**, **Job**),
+  statuses (**Running**, **Waiting**, **Finished**, **Failed**, **Stopped**), row
+  titles (**Open …**) and the toast **View** / **Dismiss** labels now use
+  translated phrases in all nine languages. The server still sends its English
+  `kindLabel`; the client translates by job kind.
+- **Activity toasts stay clickable on phones.** Toasts render in a body portal,
+  so their layer sits above the Jarvis floating button. Before, at 390×844, the
+  Jarvis button covered the toast **Dismiss** button.
+- **Deleting a conversation keeps focus in the panel.** After a confirmed
+  delete, focus moves to the next (or previous) conversation row, or to the
+  search field when the list is empty. Cancelling leaves focus unchanged.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **321 script files
+  and 12 JSON files**. **891 tests pass** (4 more than 1.98.0: new
+  `ui-199.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: with one running download and one finished
+  video, the activity button read « 1 tâche en cours », the popover showed
+  « Activité », « Fermer l’activité », « En cours (1) », « Terminé »,
+  « Téléchargement », « Vidéo », « 42% » and « Ouvrir … »; axe-core reports
+  **0 violation**; Escape returned focus to the activity button; a newly
+  finished install raised a toast « Installation · Terminé » with « Voir » and
+  « Fermer », and Dismiss closed it; deleting the first of two conversations
+  focused « Conversation B », deleting the last focused the search field;
+  axe-core reports **0 violation** on the empty panel; switching to Spanish
+  showed « 1 tarea en curso », « Actividad », « Cerrar actividad »,
+  « En curso (1) », « Terminado », « Descarga » and « Vídeo »; 0 page error.
+  The 1.95.0, 1.96.0, 1.97.0 and 1.98.0 WebKit checks still pass. Captures:
+  `199-phone-activity-fr.png`, `199-phone-activity-toast.png`,
+  `199-phone-conversations-empty.png`.
+
 ## [1.98.0] — 2026-12-18
 
 ### Chat draft memory, translated alerts and named top bar controls
