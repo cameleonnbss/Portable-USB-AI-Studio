@@ -4,6 +4,38 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.98.0] — 2026-12-18
+
+### Chat draft memory, translated alerts and named top bar controls
+
+- **The unsent Chat draft survives reloads.** The composer saves its text in
+  `localStorage` under `studio.chat.draft`, including line breaks. A reload
+  restores the text and enables Send and the Clear chip. Editing an old
+  message does not overwrite the saved draft; cancelling the edit clears the
+  composer and the saved draft, like Clear, Escape and sending. Missing or
+  blocked storage gives an empty composer.
+- **The remaining app alerts follow the chosen language.** **Could not save
+  this choice**, **Diagnostics Failed**, **Clean Safe Files?**, **Cleanup
+  Failed** and the cleanup dialog now use translated titles, labels and
+  message. The cleanup message lists the item count and the freed space; all
+  phrases exist in the nine languages.
+- **Top bar controls declare their role and name.** The light/dark switch has
+  an explicit `aria-label` equal to its tooltip (French in the French UI), and
+  the sidebar toggle, command palette button, theme switch and theme menu
+  trigger are `type="button"`.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **320 script files
+  and 12 JSON files**. **887 tests pass** (6 more than 1.97.0: new
+  `ui-198.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: the fresh composer had no draft; a
+  multiline draft was saved raw; editing an old message kept the saved draft;
+  cancelling the edit cleared both; a reload restored the exact multiline
+  draft with Send and the French Clear chip ready; axe-core reports
+  **0 violation** on the restored draft; Clear removed the draft and the next
+  reload stayed empty; the theme switch had a French accessible name equal to
+  its tooltip, flipped light→dark and updated its name; all top bar controls
+  had `type="button"`; 0 page error. The 1.95.0, 1.96.0 and 1.97.0 WebKit
+  checks still pass. Capture: `198-phone-draft-restored.png`.
+
 ## [1.97.0] — 2026-12-18
 
 ### Sidebar history keeps its state, focus and language
