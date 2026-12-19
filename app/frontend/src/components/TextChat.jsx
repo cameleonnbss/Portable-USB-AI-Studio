@@ -2821,7 +2821,7 @@ function TextChat({
                       ? `Loading ${loadingModel}…`
                       : selectedModel
                         ? selectedModel
-                        : "No model loaded (Select GGUF)"}
+                        : tr("No model loaded (Select GGUF)")}
                 </span>
                 <ChevronDown size={14} className={`chat-model-select-arrow ${showModelMenu ? "open" : ""}`} />
               </button>
@@ -2853,7 +2853,7 @@ function TextChat({
                       setShowModelMenu(false);
                     }}
                   >
-                    No model loaded (Select GGUF)
+                    {tr("No model loaded (Select GGUF)")}
                   </button>
                   {models.map((m) => {
                     const isActive = m.filename === status.settings?.model && status.ready;
@@ -2898,7 +2898,7 @@ function TextChat({
                 title={tr("Switch back to a local model")}
                 style={{ height: "34px", padding: "0 10px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)", flexShrink: 0 }}
               >
-                <Cloud size={13} /> Use local
+                <Cloud size={13} /> {tr("Use local")}
               </button>
             )}
             {!cloudActive && selectedModel && (!status.ready || status.settings?.model !== selectedModel) && !loadingModel && (
