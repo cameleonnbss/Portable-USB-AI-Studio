@@ -3258,16 +3258,16 @@ function ModelManager({
               type="search"
               value={modelSearch}
               onChange={(event) => setModelSearch(event.target.value)}
-              placeholder="Search Hugging Face GGUF models..."
-              aria-label="Search Hugging Face models"
+              placeholder={tr("Search Hugging Face GGUF models...")}
+              aria-label={tr("Search Hugging Face models")}
             />
             {modelSearch && (
-              <button type="button" onClick={() => setModelSearch("")} title="Clear search" aria-label="Clear model search">
+              <button type="button" onClick={() => setModelSearch("")} title={tr("Clear search")} aria-label={tr("Clear model search")}>
                 <X size={16} />
               </button>
             )}
           </div>
-          <div className="model-filter-row" aria-label="Model filters">
+          <div className="model-filter-row" aria-label={tr("Model filters")}>
             {MODEL_FILTERS.map((filter) => {
               const selected = selectedFilters.includes(filter.id);
               return (
@@ -3278,26 +3278,26 @@ function ModelManager({
                   onClick={() => toggleModelFilter(filter.id)}
                   aria-pressed={selected}
                 >
-                  {filter.label}
+                  {tr(filter.label)}
                   {selected && <X size={14} />}
                 </button>
               );
             })}
             {selectedFilters.length > 0 && (
               <button type="button" className="model-filter-clear" onClick={() => setSelectedFilters([])}>
-                Clear filters
+                {tr("Clear filters")}
               </button>
             )}
           </div>
           {isSearchingModels && (
             <div className="model-discovery-loading">
               <RefreshCw className="progress-spinner" size={16} />
-              <span>Loading models from Hugging Face...</span>
+              <span>{tr("Loading models from Hugging Face...")}</span>
             </div>
           )}
           {modelSearchError && (
             <div className="model-search-warning">
-              {modelSearchError} Showing the built-in fallback catalog.
+              {modelSearchError} {tr("Showing the built-in fallback catalog.")}
             </div>
           )}
         </div>
@@ -3309,7 +3309,7 @@ function ModelManager({
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
               <h4 style={{ fontWeight: 700, margin: 0, flex: 1 }}>Qwen Abliterated — choose size &amp; quantization</h4>
               <span style={{ fontSize: "0.68rem", fontWeight: 700, color: "#2e7d32", background: "#e8f5e9", border: "1px solid #c8e6c9", padding: "2px 8px", borderRadius: "999px" }}>
-                Uncensored
+                {tr("Uncensored")}
               </span>
             </div>
             <p style={{ fontSize: "0.76rem", color: "var(--md-sys-color-outline)", margin: "0 0 4px", lineHeight: 1.4 }}>
@@ -3325,7 +3325,7 @@ function ModelManager({
                   value=""
                   onChange={(event) => { if (event.target.value) setQwenQuantAll(event.target.value); }}
                   disabled={downloadingModelId !== null || queueRunning}
-                  aria-label="Set the quantization for every Qwen size"
+                  aria-label={tr("Set the quantization for every Qwen size")}
                   style={{ height: 32, fontSize: "0.75rem" }}
                 >
                   <option value="">choose…</option>
@@ -3460,7 +3460,7 @@ function ModelManager({
                           disabled={installed || downloadingModelId !== null || queueRunning}
                         >
                           {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
-                          <span>{installed ? "Downloaded" : downloading ? "Downloading" : `Download ${selectedVariant.quant}`}</span>
+                          <span>{installed ? tr("Downloaded") : downloading ? tr("Downloading") : `${tr("Download")} ${selectedVariant.quant}`}</span>
                         </button>
                         <a
                           href={`https://huggingface.co/${modelSize.repo}`}
@@ -3578,7 +3578,7 @@ function ModelManager({
                       disabled={installed || downloadingModelId !== null}
                     >
                       {installed ? <HardDrive size={14} /> : downloading ? <RefreshCw className="progress-spinner" size={14} /> : <DownloadCloud size={14} />}
-                      <span>{installed ? "Downloaded" : downloading ? "Downloading" : needsProjector ? "Download Vision File" : "Download"}</span>
+                      <span>{installed ? tr("Downloaded") : downloading ? tr("Downloading") : needsProjector ? tr("Download Vision File") : tr("Download")}</span>
                     </button>
                     <a
                       href={model.pageUrl || model.url}
@@ -3877,7 +3877,7 @@ function ModelManager({
               </div>
               <button className="m3-btn m3-btn-error" style={{ height: "34px", padding: "0 14px", marginTop: "10px" }} onClick={handleCancelDownload}>
                 <Square size={14} />
-                <span>Stop Download</span>
+                <span>{tr("Stop Download")}</span>
               </button>
             </div>
           ) : (
@@ -3886,7 +3886,7 @@ function ModelManager({
                 type="text"
                 className="m3-input"
                 style={{ flex: 1, height: "40px" }}
-                placeholder="Paste a Hugging Face model link or direct URL..."
+                placeholder={tr("Paste a Hugging Face model link or direct URL...")}
                 value={downloadUrl}
                 onChange={(e) => setDownloadUrl(e.target.value)}
                 disabled={downloadingModelId !== null}
@@ -3897,7 +3897,7 @@ function ModelManager({
                 style={{ height: "40px" }}
                 disabled={downloadingModelId !== null}
               >
-                Download
+                {tr("Download")}
               </button>
             </form>
           )}

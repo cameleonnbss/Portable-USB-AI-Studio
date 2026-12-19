@@ -3143,7 +3143,7 @@ function TextChat({
             className="chat-conversation-settings-toggle"
             onClick={() => setShowChatSettings((value) => !value)}
             aria-expanded={showChatSettings}
-            title="System instructions, temperature, reply length and local model for this conversation"
+            title={tr("System instructions, temperature, reply length and local model for this conversation")}
           >
             <SlidersHorizontal size={14} />
             <span>{tr("Instructions & settings")}</span>
@@ -3219,7 +3219,7 @@ function TextChat({
                       >
                         <Pencil size={13} /> {tr("Rename")}
                       </button>
-                      <button type="button" className="m3-btn m3-btn-outlined chat-settings-danger" onClick={handleDeletePrompt} disabled={!selectedPromptId} title="Delete this instruction"><Trash2 size={13} /></button>
+                      <button type="button" className="m3-btn m3-btn-outlined chat-settings-danger" onClick={handleDeletePrompt} disabled={!selectedPromptId} title={tr("Delete this instruction")}><Trash2 size={13} /></button>
                     </div>
                     <div className="chat-prompt-library-row">
                       <input
@@ -3230,7 +3230,7 @@ function TextChat({
                         maxLength={80}
                         aria-label={tr("Instruction name")}
                       />
-                      <button type="button" className="m3-btn m3-btn-outlined" onClick={handleSavePrompt}>Save current</button>
+                      <button type="button" className="m3-btn m3-btn-outlined" onClick={handleSavePrompt}>{tr("Save current")}</button>
                     </div>
                     <div className="chat-prompt-library-actions">
                       <button type="button" className="m3-btn m3-btn-outlined" onClick={handleExportPromptLibrary} disabled={promptLibrary.length === 0}>
@@ -3640,17 +3640,17 @@ function TextChat({
                         <div className="chat-message-actions">
                           <CopyMessageButton
                             text={messageText(message)}
-                            onError={(err) => showAlert?.({ title: "Copy failed", message: err.message || String(err), danger: true })}
+                            onError={(err) => showAlert?.({ title: tr("Copy failed"), message: err.message || String(err), danger: true })}
                           />
                           {message.role === "user" && canEditMessage(message) && !isBusy && (
                             <button
                               type="button"
                               className="chat-copy-btn"
                               onClick={() => beginEditMessage(index)}
-                              title="Edit this message and send it again"
+                              title={tr("Edit this message and send it again")}
                             >
                               <Pencil size={12} />
-                              <span>Edit</span>
+                              <span>{tr("Edit")}</span>
                             </button>
                           )}
                           {message.role === "assistant" && !message.summary && !isBusy && regenerationPlan(messages, index) && (
@@ -3658,10 +3658,10 @@ function TextChat({
                               type="button"
                               className="chat-copy-btn"
                               onClick={() => handleRegenerate(index)}
-                              title="Generate this answer again"
+                              title={tr("Generate this answer again")}
                             >
                               <RotateCcw size={12} />
-                              <span>Regenerate</span>
+                              <span>{tr("Regenerate")}</span>
                             </button>
                           )}
                         </div>
@@ -3732,8 +3732,8 @@ function TextChat({
                 tokens: liveTokens,
                 elapsedSeconds: generationElapsed,
               })}</span>
-              <button type="button" className="chat-live-stop" onClick={handleStopGeneration} title="Stop the answer now">
-                <Square size={11} fill="currentColor" /> Stop
+              <button type="button" className="chat-live-stop" onClick={handleStopGeneration} title={tr("Stop the answer now")}>
+                <Square size={11} fill="currentColor" /> {tr("Stop")}
               </button>
             </div>
           )}
@@ -3942,7 +3942,7 @@ function TextChat({
                   title={listening ? "Stop listening" : "Voice input (speak into your microphone)"}
                 >
                   {listening ? <Square size={13} fill="currentColor" /> : <Mic size={14} />}
-                  <span>{listening ? "Listening…" : "Voice"}</span>
+                  <span>{listening ? tr("Listening…") : tr("Voice")}</span>
                 </button>
 
                 <select
@@ -3951,7 +3951,7 @@ function TextChat({
                   disabled={listening}
                   className="chat-composer-deepthink-btn"
                   style={{ fontSize: 12, border: "1px solid var(--md-sys-color-outline-variant)", background: "var(--md-sys-color-surface-variant)", color: "var(--md-sys-color-on-surface)", borderRadius: 8, padding: "6px 8px", cursor: "pointer" }}
-                  title="Voice input + reply language"
+                  title={tr("Voice input + reply language")}
                 >
                   <option value="en-US">EN</option>
                   <option value="fr-FR">FR</option>
@@ -4007,7 +4007,7 @@ function TextChat({
                     className="chat-composer-send-btn"
                     onClick={handleSend}
                     disabled={(!input.trim() && attachments.length === 0) || isBusy || attachmentReading}
-                    title="Send message"
+                    title={tr("Send message")}
                     aria-label={tr("Send message")}
                   >
                     <Send size={17} />
