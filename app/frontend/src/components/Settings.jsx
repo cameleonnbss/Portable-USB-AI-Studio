@@ -2886,6 +2886,7 @@ function Settings({
               <input
                 type="range"
                 className="m3-slider"
+                aria-label={translate("settings.fontSize")}
                 value={fontSize || 16}
                 onChange={(e) => setFontSize(parseInt(e.target.value))}
                 min="12"
