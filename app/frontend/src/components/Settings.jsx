@@ -55,6 +55,7 @@ import { THEMES } from "../themes";
 import { applyUiSettings, collectUiSettings } from "../utils/uiSettings.mjs";
 import { prepareProfileReset, cancelProfileReset } from "../utils/profileStorage.mjs";
 import { LANGUAGES, setLanguage as applyLanguage, t as translate, tr } from "../i18n";
+import { normalizeImageDimension } from "../utils/imageDimensions.mjs";
 
 const ASPECT_RATIOS = [
   { id: "1:1", label: "1:1 Square", width: 512, height: 512, sdxl_width: 1024, sdxl_height: 1024, desc: "Social posts & avatars" },
@@ -1303,7 +1304,7 @@ function Settings({
                     type="number"
                     className="m3-input"
                     value={constraints.width}
-                    onChange={(e) => updateConstraint("width", Math.round(parseInt(e.target.value) / 64) * 64)}
+                    onChange={(e) => updateConstraint("width", normalizeImageDimension(e.target.value, constraints.width))}
                     min="64"
                     max="2048"
                     step="64"
@@ -1316,7 +1317,7 @@ function Settings({
                     type="number"
                     className="m3-input"
                     value={constraints.height}
-                    onChange={(e) => updateConstraint("height", Math.round(parseInt(e.target.value) / 64) * 64)}
+                    onChange={(e) => updateConstraint("height", normalizeImageDimension(e.target.value, constraints.height))}
                     min="64"
                     max="2048"
                     step="64"
