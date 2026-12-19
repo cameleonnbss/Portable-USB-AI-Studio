@@ -2753,8 +2753,8 @@ function TextChat({
                 color: showConversationPanel ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-surface)",
                 border: "1px solid var(--border-color)", flexShrink: 0
               }}
-              title="Conversations"
-              aria-label="Open conversations"
+              title={tr("Conversations")}
+              aria-label={tr("Open conversations")}
             >
               <History size={17} />
             </button>
@@ -2787,7 +2787,7 @@ function TextChat({
                 color: "var(--md-sys-color-on-surface)",
                 border: "1px solid var(--border-color)", flexShrink: 0
               }}
-              title="Start New Chat"
+              title={tr("Start New Chat")}
               aria-label={tr("Start a new conversation")}
               disabled={isBusy}
             >
@@ -2810,7 +2810,7 @@ function TextChat({
                 }}
                 className={`chat-model-select-trigger ${showModelMenu ? "active" : ""}`}
                 disabled={isBusy}
-                title="Select GGUF Model"
+                title={tr("Select GGUF Model")}
                 aria-haspopup="menu"
                 aria-expanded={showModelMenu}
               >
@@ -2830,7 +2830,7 @@ function TextChat({
                 <div
                   className="chat-model-dropdown-menu"
                   role="menu"
-                  aria-label="Select GGUF Model"
+                  aria-label={tr("Select GGUF Model")}
                   ref={modelMenuListRef}
                   onKeyDown={(event) => {
                     const menu = event.currentTarget;
@@ -2895,7 +2895,7 @@ function TextChat({
                 className="m3-btn m3-btn-outlined"
                 onClick={() => setCloudActive(false)}
                 disabled={isBusy}
-                title="Switch back to a local model"
+                title={tr("Switch back to a local model")}
                 style={{ height: "34px", padding: "0 10px", fontSize: "0.78rem", borderRadius: "var(--md-shape-corner-medium)", flexShrink: 0 }}
               >
                 <Cloud size={13} /> Use local
@@ -3201,7 +3201,7 @@ function TextChat({
                           setSelectedPromptId(id);
                           setPromptName(findPrompt(promptLibrary, id)?.name || "");
                         }}
-                        aria-label="Saved instructions"
+                        aria-label={tr("Saved instructions")}
                         className="chat-settings-select"
                       >
                         <option value="">Choose a saved instruction…</option>
@@ -3228,7 +3228,7 @@ function TextChat({
                         onChange={(event) => setPromptName(event.target.value)}
                         placeholder="Name this instruction"
                         maxLength={80}
-                        aria-label="Instruction name"
+                        aria-label={tr("Instruction name")}
                       />
                       <button type="button" className="m3-btn m3-btn-outlined" onClick={handleSavePrompt}>Save current</button>
                     </div>
@@ -3539,7 +3539,7 @@ function TextChat({
                             <MarkdownRenderer content={displayContent} />
                           )}
                           {message.generationStats?.status === "streaming" && (
-                            <span className="chat-stream-cursor" aria-label="The model is still writing" />
+                            <span className="chat-stream-cursor" aria-label={tr("The model is still writing")} />
                           )}
                         </div>
                       )}
