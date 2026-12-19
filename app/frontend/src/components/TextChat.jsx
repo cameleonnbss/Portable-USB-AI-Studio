@@ -43,6 +43,7 @@ import {
 import { CHAT_STORE_KEY, LEGACY_CHAT_KEY, saveChatStore, upsertConversation } from "../utils/chatStore.mjs";
 import { copyText } from "../utils/clipboard.mjs";
 import { composerClearVisible, composerEscapeAction } from "../utils/composerInput.mjs";
+import { readChatDraft, saveChatDraft, clearChatDraft } from "../utils/chatDraft.mjs";
 import { trapFocus } from "../utils/focusTrap.mjs";
 import { focusMenuItem, handleMenuNavigation, menuOpenIndex } from "../utils/menuKeys.mjs";
 import { conversationStats } from "../utils/conversationStats.mjs";
@@ -345,9 +346,17 @@ function TextChat({
   const [visibleStart, setVisibleStart] = useState(0);
   const pendingScrollRef = useRef(null);
   const snapToBottomRef = useRef(false);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => readChatDraft());
   const [isBusy, setIsBusy] = useState(false);
   const [editingIndex, setEditingIndex] = useState(null);
+
+  // 1.98.0 — keep the unsent text across reloads. Editing an old message must
+  // not replace the saved draft with that old message.
+  useEffect(() => {
+    if (editingIndex !== null) return;
+    if (input) saveChatDraft(input);
+    else clearChatDraft();
+  }, [input, editingIndex]);
   const [generationElapsed, setGenerationElapsed] = useState(0);
   const [showConversationPanel, setShowConversationPanel] = useState(false);
   const [guidedOpen, setGuidedOpen] = useState(false);
