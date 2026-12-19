@@ -584,7 +584,7 @@ function App() {
     setFirstStepsDismissed(true);
     try { localStorage.setItem("studio.firstSteps.dismissed", "1"); } catch (_) {}
     saveUiSettings({ ...collectUiSettings(), firstStepsDismissed: true }).catch((err) => {
-      showAlert({ title: "Could not save this choice", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Could not save this choice"), message: err.message || String(err), danger: true });
     });
   }, [showAlert]);
 
@@ -1087,7 +1087,7 @@ function App() {
       setDiagnosticsCopied(true);
       setTimeout(() => setDiagnosticsCopied(false), 1800);
     } catch (err) {
-      showAlert({ title: "Diagnostics Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Diagnostics Failed"), message: err.message || String(err), danger: true });
     }
   }, [showAlert]);
 
@@ -1095,9 +1095,9 @@ function App() {
     if (cleanupItems.length === 0) return;
     const totalBytes = cleanupItems.reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0);
     const ok = await showConfirm({
-      title: "Clean Safe Files?",
-      message: `Delete ${cleanupItems.length} temporary/cache item${cleanupItems.length === 1 ? "" : "s"} and free about ${formatBytes(totalBytes)}?\n\nModels and generated outputs are not included.`,
-      confirmLabel: "Clean",
+      title: tr("Clean Safe Files?"),
+      message: `${tr("Delete these temporary and cache files?")}\n${tr("Items")}: ${cleanupItems.length}\n${tr("Space freed")}: ~${formatBytes(totalBytes)}\n\n${tr("Models and generated outputs are not included.")}`,
+      confirmLabel: tr("Clean"),
       danger: true,
     });
     if (!ok) return;
@@ -1107,7 +1107,7 @@ function App() {
       await cleanupCandidates(cleanupItems.map((item) => item.id));
       await refreshReadiness();
     } catch (err) {
-      showAlert({ title: "Cleanup Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: tr("Cleanup Failed"), message: err.message || String(err), danger: true });
     } finally {
       setIsReadinessBusy(false);
     }
