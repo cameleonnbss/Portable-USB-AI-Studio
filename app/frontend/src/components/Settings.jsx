@@ -1529,8 +1529,9 @@ function Settings({
             </div>
             <div className="m3-field-group">
               <div className="m3-text-field">
-                <label className="m3-text-field-label">System Prompt</label>
+                <label className="m3-text-field-label" htmlFor="settings-text-system-prompt">System Prompt</label>
                 <textarea
+                   id="settings-text-system-prompt"
                    className="m3-input"
                    value={pendingTextSettings.systemPrompt || ""}
                    onChange={(e) => updateTextSetting("systemPrompt", e.target.value)}
@@ -1551,6 +1552,7 @@ function Settings({
                 <input
                   type="range"
                   className="m3-slider"
+                  aria-label="Context Size"
                   value={pendingTextSettings.contextSize || 0}
                   onChange={(e) => updateTextSetting("contextSize", parseInt(e.target.value))}
                   min="0"
@@ -1580,6 +1582,7 @@ function Settings({
                 <input
                   type="range"
                   className="m3-slider"
+                  aria-label="Temperature"
                   value={pendingTextSettings.temperature}
                   onChange={(e) => updateTextSetting("temperature", parseFloat(e.target.value))}
                   min="0"
@@ -1619,6 +1622,7 @@ function Settings({
                     <input
                       type="range"
                       className="m3-slider"
+                      aria-label="Max Response Tokens"
                       value={pendingTextSettings.maxTokens || 1024}
                       onChange={(e) => updateTextSetting("maxTokens", parseInt(e.target.value))}
                       min="64"
@@ -1638,8 +1642,9 @@ function Settings({
               </div>
 
               <div className="m3-text-field">
-                <label className="m3-text-field-label">Seed</label>
+                <label className="m3-text-field-label" htmlFor="settings-text-seed">Seed</label>
                 <input
+                  id="settings-text-seed"
                   type="number"
                   className="m3-input"
                   value={pendingTextSettings.seed}
@@ -1709,6 +1714,7 @@ function Settings({
                 <input
                   type="range"
                   className="m3-slider"
+                  aria-label="CPU Threads"
                   value={pendingTextSettings.threads || 4}
                   onChange={(e) => updateTextSetting("threads", parseInt(e.target.value))}
                   min="1"
@@ -1725,6 +1731,7 @@ function Settings({
                 <input
                   type="range"
                   className="m3-slider"
+                  aria-label="GPU Layers"
                   value={pendingTextSettings.gpuLayers === -1 ? 50 : pendingTextSettings.gpuLayers}
                   onChange={(e) => {
                     const val = parseInt(e.target.value);
@@ -1747,6 +1754,7 @@ function Settings({
                 <input
                   type="range"
                   className="m3-slider"
+                  aria-label="Batch Size"
                   value={pendingTextSettings.batchSize || 512}
                   onChange={(e) => updateTextSetting("batchSize", parseInt(e.target.value))}
                   min="64"
@@ -1876,8 +1884,9 @@ function Settings({
                   </div>
                   <div className="m3-field-group">
                     <div className="m3-text-field">
-                      <label className="m3-text-field-label">Default Backend</label>
+                      <label className="m3-text-field-label" htmlFor="settings-speech-backend">Default Backend</label>
                       <select
+                        id="settings-speech-backend"
                         className="m3-input"
                         value={speechSettings.backendPreference || "auto"}
                         onChange={(e) => updateSpeechSetting("backendPreference", e.target.value)}
@@ -1893,8 +1902,9 @@ function Settings({
                     </div>
 
                     <div className="m3-text-field">
-                      <label className="m3-text-field-label">Default Language</label>
+                      <label className="m3-text-field-label" htmlFor="settings-speech-language">Default Language</label>
                       <select 
+                        id="settings-speech-language"
                         className="m3-input" 
                         value={speechSettings.language || "auto"} 
                         onChange={(e) => updateSpeechSetting("language", e.target.value)}
@@ -1918,6 +1928,7 @@ function Settings({
                       <input
                         type="range"
                         className="m3-slider"
+                        aria-label="CPU Threads"
                         value={speechSettings.threads || 4}
                         onChange={(e) => updateSpeechSetting("threads", parseInt(e.target.value))}
                         min="1"
@@ -1998,8 +2009,9 @@ function Settings({
                   </div>
                   <div className="m3-field-group">
                     <div className="m3-text-field">
-                      <label className="m3-text-field-label">Default Voice</label>
+                      <label className="m3-text-field-label" htmlFor="settings-tts-voice">Default Voice</label>
                       <select
+                        id="settings-tts-voice"
                         className="m3-input"
                         value={ttsSettings?.voice || "ff_siwis"}
                         onChange={(e) => updateTtsSetting("voice", e.target.value)}
@@ -2032,6 +2044,7 @@ function Settings({
                     <input
                       type="range"
                       className="m3-slider"
+                      aria-label="Speed"
                       value={ttsSettings?.speed || 1}
                       onChange={(e) => updateTtsSetting("speed", parseFloat(e.target.value))}
                       min="0.5"
