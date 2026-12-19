@@ -173,7 +173,7 @@ test("the activity centre focuses its close button, traps Tab, closes with Escap
   assert.match(activity, /if \(event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*closeActivity\(true\);/);
   assert.match(activity, /aria-haspopup="dialog"\s*aria-controls="activity-popover"/);
   assert.match(activity, /<div ref=\{popoverRef\} id="activity-popover" className="activity-popover" role="dialog" aria-labelledby="activity-title">/);
-  assert.match(activity, /<strong id="activity-title">Activity<\/strong>/);
+  assert.match(activity, /<strong id="activity-title">\{tr\("Activity"\)\}<\/strong>/);
   assert.match(activity, /<button ref=\{closeRef\} type="button" className="activity-close" onClick=\{\(\) => closeActivity\(true\)\}/);
   assert.match(activity, /onOpen=\{\(tab\) => openTab\(tab, true\)\}/);
 });

@@ -15,18 +15,34 @@ import {
   Download, LoaderCircle, PackageCheck, X,
 } from "lucide-react";
 import { trapFocus } from "../utils/focusTrap.mjs";
+import { tr, useLanguage } from "../i18n";
 
 const POLL_MS = 2000;
 const SEEN_KEY = "studio.activity.seen";
 const TOAST_MS = 9000;
 
-const STATUS_LABELS = {
-  running: "Running",
-  queued: "Waiting",
-  done: "Finished",
-  failed: "Failed",
-  cancelled: "Stopped",
+const STATUS_KEYS = {
+  running: "Job running",
+  queued: "Job waiting",
+  done: "Job finished",
+  failed: "Job failed",
+  cancelled: "Job stopped",
 };
+
+const KIND_KEYS = {
+  download: "Download job",
+  video: "Video job",
+  install: "Install job",
+  migration: "Copy job",
+};
+
+function statusLabel(status) {
+  return tr(STATUS_KEYS[status] || "Job finished");
+}
+
+function kindLabel(kind) {
+  return tr(KIND_KEYS[kind] || "Job");
+}
 
 function KindIcon({ kind }) {
   if (kind === "video") return <Clapperboard size={12} />;
@@ -43,13 +59,13 @@ function ActivityRow({ item, onOpen }) {
       type="button"
       className={`activity-row ${item.status}`}
       onClick={() => onOpen(item.tab)}
-      title={`Open ${item.title}`}
+      title={`${tr("Open")} ${item.title}`}
     >
       <span className="activity-row-top">
-        <span className="activity-kind"><KindIcon kind={item.kind} />{item.kindLabel}</span>
+        <span className="activity-kind"><KindIcon kind={item.kind} />{kindLabel(item.kind)}</span>
         <span className="activity-title">{item.title}</span>
         <span className="activity-pct">
-          {running && item.progress != null ? `${item.progress}%` : STATUS_LABELS[item.status] || ""}
+          {running && item.progress != null ? `${item.progress}%` : statusLabel(item.status)}
         </span>
       </span>
       {showBar && (
@@ -63,6 +79,7 @@ function ActivityRow({ item, onOpen }) {
 }
 
 export default function ActivityCenter({ onNavigate = null }) {
+  useLanguage();
   const [state, setState] = useState({ active: [], recent: [] });
   const [open, setOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -196,6 +213,9 @@ export default function ActivityCenter({ onNavigate = null }) {
   }, []);
 
   const running = state.active.length;
+  const activityLabel = running > 0
+    ? (running === 1 ? tr("1 job running") : `${running} ${tr("jobs running")}`)
+    : tr("Activity");
 
   return (
     <div className="activity-center" ref={rootRef}>
@@ -207,8 +227,8 @@ export default function ActivityCenter({ onNavigate = null }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="activity-popover"
-        aria-label={running > 0 ? `${running} jobs running` : "Activity"}
-        title={running > 0 ? `${running} jobs running` : "Activity"}
+        aria-label={activityLabel}
+        title={activityLabel}
       >
         {running > 0 ? <LoaderCircle size={18} className="progress-spinner" /> : <Activity size={18} />}
         {running > 0 && <span className="activity-badge">{running}</span>}
@@ -217,19 +237,19 @@ export default function ActivityCenter({ onNavigate = null }) {
       {open && (
         <div ref={popoverRef} id="activity-popover" className="activity-popover" role="dialog" aria-labelledby="activity-title">
           <div className="activity-head">
-            <strong id="activity-title">Activity</strong>
-            <button ref={closeRef} type="button" className="activity-close" onClick={() => closeActivity(true)} aria-label="Close activity">
+            <strong id="activity-title">{tr("Activity")}</strong>
+            <button ref={closeRef} type="button" className="activity-close" onClick={() => closeActivity(true)} aria-label={tr("Close activity")}>
               <X size={14} />
             </button>
           </div>
 
           {running === 0 && state.recent.length === 0 && (
-            <p className="activity-empty">Nothing is running. Downloads, video renders and installs appear here.</p>
+            <p className="activity-empty">{tr("Nothing is running. Downloads, video renders and installs appear here.")}</p>
           )}
 
           {running > 0 && (
             <>
-              <div className="activity-section">Running ({running})</div>
+              <div className="activity-section">{tr("Running now")} ({running})</div>
               {state.active.map((item) => (
                 <ActivityRow key={item.id} item={item} onOpen={(tab) => openTab(tab, true)} />
               ))}
@@ -238,7 +258,7 @@ export default function ActivityCenter({ onNavigate = null }) {
 
           {state.recent.length > 0 && (
             <>
-              <div className="activity-section">Finished</div>
+              <div className="activity-section">{tr("Finished")}</div>
               {state.recent.map((item) => (
                 <ActivityRow key={`${item.id}|${item.finishedAt}`} item={item} onOpen={(tab) => openTab(tab, true)} />
               ))}
@@ -259,11 +279,11 @@ export default function ActivityCenter({ onNavigate = null }) {
             </span>
             <div className="activity-toast-body">
               <span className="activity-toast-title">{toast.title}</span>
-              <span className="activity-toast-meta">{toast.kindLabel} · {STATUS_LABELS[toast.status] || "Finished"}</span>
+              <span className="activity-toast-meta">{kindLabel(toast.kind)} · {statusLabel(toast.status)}</span>
             </div>
             <div className="activity-toast-actions">
-              <button type="button" className="activity-toast-btn" onClick={() => openTab(toast.tab)}>View</button>
-              <button type="button" className="activity-toast-close" onClick={() => dismiss(toast.key)} aria-label="Dismiss">
+              <button type="button" className="activity-toast-btn" onClick={() => openTab(toast.tab)}>{tr("View")}</button>
+              <button type="button" className="activity-toast-close" onClick={() => dismiss(toast.key)} aria-label={tr("Dismiss")}>
                 <X size={14} />
               </button>
             </div>
