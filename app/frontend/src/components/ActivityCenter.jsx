@@ -10,6 +10,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity, AlertTriangle, CheckCircle2, Clapperboard, DatabaseBackup,
   Download, LoaderCircle, PackageCheck, X,
@@ -267,29 +268,32 @@ export default function ActivityCenter({ onNavigate = null }) {
         </div>
       )}
 
-      <div className="activity-toasts" aria-live="polite">
-        {toasts.map((toast) => (
-          <div key={toast.key} className={`activity-toast ${toast.status}`} role="status">
-            <span className="activity-toast-icon">
-              {toast.status === "failed"
-                ? <AlertTriangle size={16} />
-                : toast.status === "cancelled"
-                  ? <X size={16} />
-                  : <CheckCircle2 size={16} />}
-            </span>
-            <div className="activity-toast-body">
-              <span className="activity-toast-title">{toast.title}</span>
-              <span className="activity-toast-meta">{kindLabel(toast.kind)} · {statusLabel(toast.status)}</span>
+      {typeof document !== "undefined" && createPortal(
+        <div className="activity-toasts" aria-live="polite">
+          {toasts.map((toast) => (
+            <div key={toast.key} className={`activity-toast ${toast.status}`} role="status">
+              <span className="activity-toast-icon">
+                {toast.status === "failed"
+                  ? <AlertTriangle size={16} />
+                  : toast.status === "cancelled"
+                    ? <X size={16} />
+                    : <CheckCircle2 size={16} />}
+              </span>
+              <div className="activity-toast-body">
+                <span className="activity-toast-title">{toast.title}</span>
+                <span className="activity-toast-meta">{kindLabel(toast.kind)} · {statusLabel(toast.status)}</span>
+              </div>
+              <div className="activity-toast-actions">
+                <button type="button" className="activity-toast-btn" onClick={() => openTab(toast.tab)}>{tr("View")}</button>
+                <button type="button" className="activity-toast-close" onClick={() => dismiss(toast.key)} aria-label={tr("Dismiss")}>
+                  <X size={14} />
+                </button>
+              </div>
             </div>
-            <div className="activity-toast-actions">
-              <button type="button" className="activity-toast-btn" onClick={() => openTab(toast.tab)}>{tr("View")}</button>
-              <button type="button" className="activity-toast-close" onClick={() => dismiss(toast.key)} aria-label={tr("Dismiss")}>
-                <X size={14} />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
