@@ -176,20 +176,21 @@ function HardwareTierBadge({ specs }) {
 // ─── Premium Toggle Component ───
 function PremiumToggle({ checked, onChange, label, description }) {
   return (
-    <label className="premium-toggle" style={{ cursor: "pointer" }}>
-      <div
-        className={`premium-toggle-checkbox ${checked ? "checked" : ""}`}
-        onClick={() => onChange(!checked)}
-        role="checkbox"
-        aria-checked={checked}
-      >
+    <button
+      type="button"
+      className="premium-toggle"
+      role="switch"
+      aria-checked={checked === true}
+      onClick={() => onChange(!checked)}
+    >
+      <span className={`premium-toggle-checkbox ${checked ? "checked" : ""}`} aria-hidden="true">
         {checked && <Check size={14} />}
-      </div>
-      <div style={{ flex: 1 }}>
-        <div className="premium-toggle-label">{label}</div>
-        {description && <div className="premium-toggle-desc">{description}</div>}
-      </div>
-    </label>
+      </span>
+      <span style={{ flex: 1 }}>
+        <span className="premium-toggle-label">{label}</span>
+        {description && <span className="premium-toggle-desc">{description}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -1296,8 +1297,9 @@ function Settings({
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                 <div className="m3-text-field">
-                  <label className="m3-text-field-label">Width</label>
+                  <label className="m3-text-field-label" htmlFor="settings-image-width">Width</label>
                   <input
+                    id="settings-image-width"
                     type="number"
                     className="m3-input"
                     value={constraints.width}
@@ -1308,8 +1310,9 @@ function Settings({
                   />
                 </div>
                 <div className="m3-text-field">
-                  <label className="m3-text-field-label">Height</label>
+                  <label className="m3-text-field-label" htmlFor="settings-image-height">Height</label>
                   <input
+                    id="settings-image-height"
                     type="number"
                     className="m3-input"
                     value={constraints.height}
@@ -1338,6 +1341,7 @@ function Settings({
                 <input
                   type="range"
                   className="m3-slider"
+                  aria-label="Detail Steps"
                   value={constraints.steps}
                   onChange={(e) => updateConstraint("steps", parseInt(e.target.value))}
                   min="1"
@@ -1352,9 +1356,10 @@ function Settings({
               </div>
 
               <div className="m3-text-field">
-                <label className="m3-text-field-label">Random Seed</label>
+                <label className="m3-text-field-label" htmlFor="settings-image-seed">Random Seed</label>
                 <div style={{ display: "flex", gap: "8px" }}>
                   <input
+                    id="settings-image-seed"
                     type="number"
                     className="m3-input"
                     value={constraints.seed}
