@@ -5,7 +5,7 @@
  * JS, CSS, fonts, icons) is cached. Every /api/ request goes to the network and
  * is never served from this cache.
  */
-const CACHE = "studio-shell-v1-2.0.1";
+const CACHE = "studio-shell-v1-2.0.2";
 const SHELL = [
   "/",
   "/manifest.webmanifest",

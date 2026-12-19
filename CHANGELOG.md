@@ -4,6 +4,41 @@ All notable changes to **Uncensored AI Studio** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.2] — 2026-12-19
+
+### Labelled settings, translated install banner and gallery, lightbox fix
+
+- **More Settings controls have accessible names.** In Settings → Text,
+  **System Prompt**, **Seed**, **Context Size**, **Temperature**, **Max Response
+  Tokens**, **CPU Threads**, **GPU Layers** and **Batch Size** are linked to
+  their labels; the Speech and TTS sections now label **Default Backend**,
+  **Default Language**, **CPU Threads**, **Default Voice** and **Speed**.
+  axe-core reports 0 violation with the Text, Speech and TTS sections expanded.
+- **Install banner follows the language.** **Install this app**, its
+  description, **Install**, **Opening…** and **Not now** are translated in all
+  nine languages, and the banner updates when the language changes.
+- **The gallery is fully translated.** Search, model filter, selection
+  checkboxes, captions, **No preview**, **Showing {shown} of {total}**,
+  **Load more**, delete alerts, error messages, lightbox metadata and buttons
+  follow the chosen language in all nine languages; gallery dates use the
+  selected locale. Every image card now has a named selection checkbox, and
+  the lightbox **Close** button uses the light-on-dark button style so it is
+  readable on the dark overlay.
+- **More chat labels follow the language.** The model loading label uses the
+  translated **Loading…** phrase, the stop button tooltip uses **Stop
+  generation**, and the instruction name field uses **Name this instruction**.
+  Missing translations for **Retry**, **Close**, **Model**, **Install**,
+  **Stop generation** and **unknown** are filled in for every language.
+- **Lint, tests and build.** `node scripts/lint.cjs`: OK, **324 script files
+  and 12 JSON files**. **908 tests pass** (6 more than 2.0.1: new
+  `ui-202.test.cjs`). Frontend build passes.
+- **Real WebKit check.** At 390×844: the expanded Text, Speech and TTS
+  settings have labelled controls and 0 axe-core violation; the synthetic
+  install banner shows French text and dismisses; the gallery shows French
+  labels, captions, selection names, lightbox buttons and a light Close button,
+  then switches to Spanish; 0 page error. The 1.95–2.01 WebKit checks all pass
+  again on the 2.0.2 build.
+
 ## [2.0.1] — 2026-12-19
 
 ### Reliable model delete test, keyboard switches and translated model picker
