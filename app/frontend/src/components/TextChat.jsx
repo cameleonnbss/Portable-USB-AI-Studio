@@ -2818,7 +2818,7 @@ function TextChat({
                   {cloudActive
                     ? `Cloud · ${cloud.model || "API"}`
                     : loadingModel
-                      ? `Loading ${loadingModel}…`
+                      ? `${tr("Loading…")} ${loadingModel}`
                       : selectedModel
                         ? selectedModel
                         : tr("No model loaded (Select GGUF)")}
@@ -3226,7 +3226,7 @@ function TextChat({
                         className="chat-settings-input"
                         value={promptName}
                         onChange={(event) => setPromptName(event.target.value)}
-                        placeholder="Name this instruction"
+                        placeholder={tr("Name this instruction")}
                         maxLength={80}
                         aria-label={tr("Instruction name")}
                       />
@@ -3999,7 +3999,7 @@ function TextChat({
 
               <div className="chat-composer-toolbar-right">
                 {isBusy && (status.ready || cloudActive) ? (
-                  <button className="chat-composer-stop-btn" onClick={handleStopGeneration} title="Stop generation" aria-label={tr("Stop generation")}>
+                  <button className="chat-composer-stop-btn" onClick={handleStopGeneration} title={tr("Stop generation")} aria-label={tr("Stop generation")}>
                     <Square size={15} fill="currentColor" />
                   </button>
                 ) : (
